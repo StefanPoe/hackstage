@@ -32,10 +32,10 @@ The Boss dispatches tasks using `/Users/stefanpoe/.gemini/antigravity/scratch/ha
     -w mac2 \
     -m claude-sonnet-5-5-high \
     --mode auto \
-    --sandbox \
-    --cwd ~/hackstage \
+    --cwd '~/hackstage' \
     -p "Your task instructions here"
   ```
+  *(Note: omit `--sandbox` when the worker needs to `git fetch` / `git push` to GitHub, and always quote `'~/hackstage'` so local zsh doesn't expand `~` to the Boss MacBook's username. `--cwd` defaults to `~/hackstage` if omitted.)*
 
 ### Verified Model IDs on All 3 Workers
 - **Gemini 4 Neon:** `gemini-4-neon-low`, `gemini-4-neon-medium`, `gemini-4-neon-high`, `gemini-4-neon-xhigh`
