@@ -86,6 +86,18 @@ except Exception:  # pragma: no cover
     RapidOCR = None  # type: ignore[assignment]
     RAPIDOCR_AVAILABLE = False
 
+try:  # pragma: no cover
+    import objc as _objc  # type: ignore[import-not-found]
+    import Vision as _Vision  # type: ignore[import-not-found]
+    from Foundation import NSData as _NSData  # type: ignore[import-not-found]
+
+    APPLE_VISION_AVAILABLE = sys.platform == "darwin"
+except Exception:  # pragma: no cover
+    _objc = None
+    _Vision = None
+    _NSData = None
+    APPLE_VISION_AVAILABLE = False
+
 # ``database`` lives in backend/ which is the app's working directory. Fall back
 # to adding it to sys.path when imported as ``backend.cv_engine.detector``.
 try:
@@ -178,12 +190,18 @@ def _safe_token(text: str, max_len: int = 40) -> str:
 
 def engine_capabilities() -> dict[str, Any]:
     """Which optional backends are active in this process."""
+    ocr_disabled = os.environ.get("SPONSURF_DISABLE_OCR", "") == "1"
+    apple_ok = APPLE_VISION_AVAILABLE and CV2_AVAILABLE and not ocr_disabled and not _APPLE_VISION_FAILED
+    rapid_ok = RAPIDOCR_AVAILABLE and not ocr_disabled
+    ocr_backend = "apple_vision" if apple_ok else ("rapidocr" if rapid_ok else "none")
     return {
         "numpy": NUMPY_AVAILABLE,
         "opencv": getattr(cv2, "__version__", None) if CV2_AVAILABLE else None,
         "pillow": PIL_AVAILABLE,
         "rapidfuzz": RAPIDFUZZ_AVAILABLE,
-        "ocr": RAPIDOCR_AVAILABLE and os.environ.get("SPONSURF_DISABLE_OCR", "") != "1",
+        "ocr": apple_ok or rapid_ok,
+        "ocr_backend": ocr_backend,
+        "apple_vision_ocr": apple_ok,
         "orb_logo_matching": CV2_AVAILABLE,
         "hog_people": HOG_AVAILABLE,
     }
@@ -676,12 +694,77 @@ def _match_logo(
 
 
 # --------------------------------------------------------------------------- #
-# OCR (optional rapidocr)
+# OCR (macOS Apple Vision Neural Engine primary, RapidOCR fallback)
 # --------------------------------------------------------------------------- #
 
 _OCR_ENGINE: Any = None
 _OCR_FAILED = False
+_APPLE_VISION_FAILED = False
 _OCR_LOCK = threading.Lock()
+
+
+def _run_apple_vision_ocr(frame: "np.ndarray") -> list[dict[str, Any]]:
+    """Run macOS native Apple Vision text recognition (Neural Engine)."""
+    global _APPLE_VISION_FAILED
+    if not (APPLE_VISION_AVAILABLE and CV2_AVAILABLE and NUMPY_AVAILABLE) or _APPLE_VISION_FAILED:
+        return []
+    h, w = frame.shape[:2]
+    scale = min(1.0, OCR_MAX_DIM / float(max(h, w)))
+    small = frame
+    if scale < 1.0:
+        small = cv2.resize(
+            frame,
+            (max(1, round(w * scale)), max(1, round(h * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+    ok, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    if not ok:
+        return []
+    items: list[dict[str, Any]] = []
+    try:
+        with _objc.autorelease_pool():
+            raw = buf.tobytes()
+            data = _NSData.dataWithBytes_length_(raw, len(raw))
+            handler = _Vision.VNImageRequestHandler.alloc().initWithData_options_(data, None)
+            req = _Vision.VNRecognizeTextRequest.alloc().init()
+            req.setRecognitionLevel_(0)  # VNRequestTextRecognitionLevelAccurate
+            req.setUsesLanguageCorrection_(False)
+            req.setMinimumTextHeight_(0.012)
+            success, err = handler.performRequests_error_([req], None)
+            if not success:
+                raise RuntimeError(f"Apple Vision OCR error: {err}")
+            for obs in req.results() or []:
+                cands = obs.topCandidates_(1)
+                if not cands:
+                    continue
+                cand = cands[0]
+                text = str(cand.string()).strip()
+                score = float(cand.confidence())
+                if not text or score < OCR_MIN_SCORE:
+                    continue
+                r = obs.boundingBox()
+                # Vision boundingBox uses normalized bottom-left origin -> top-left pixels
+                x0 = float(r.origin.x) * w
+                y0 = (1.0 - float(r.origin.y + r.size.height)) * h
+                bw = float(r.size.width) * w
+                bh = float(r.size.height) * h
+                items.append(
+                    {
+                        "text": text,
+                        "score": score,
+                        "box": {
+                            "x": int(max(0, round(x0))),
+                            "y": int(max(0, round(y0))),
+                            "w": int(max(1, round(bw))),
+                            "h": int(max(1, round(bh))),
+                        },
+                    }
+                )
+    except Exception as exc:  # pragma: no cover
+        logger.warning("Apple Vision OCR failed, falling back to RapidOCR: %s", exc)
+        _APPLE_VISION_FAILED = True
+        return []
+    return items
 
 
 def _get_ocr_engine() -> Any:
@@ -699,9 +782,15 @@ def _get_ocr_engine() -> Any:
 
 
 def _run_ocr(frame: "np.ndarray") -> list[dict[str, Any]]:
-    """Return ``[{text, score, box:{x,y,w,h}}]`` (empty when OCR is unavailable)."""
+    """Return ``[{text, score, box:{x,y,w,h}}]`` using Apple Vision (macOS) or RapidOCR."""
+    if os.environ.get("SPONSURF_DISABLE_OCR", "") == "1" or not NUMPY_AVAILABLE:
+        return []
+    if APPLE_VISION_AVAILABLE and not _APPLE_VISION_FAILED:
+        apple_items = _run_apple_vision_ocr(frame)
+        if not _APPLE_VISION_FAILED:
+            return apple_items
     engine = _get_ocr_engine()
-    if engine is None or not NUMPY_AVAILABLE:
+    if engine is None:
         return []
     h, w = frame.shape[:2]
     scale = min(1.0, OCR_MAX_DIM / float(max(h, w)))

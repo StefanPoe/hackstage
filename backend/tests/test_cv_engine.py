@@ -27,6 +27,7 @@ needs_cv = pytest.mark.skipif(not detector.CV2_AVAILABLE, reason="opencv-python 
 needs_hog = pytest.mark.skipif(not detector.HOG_AVAILABLE, reason="OpenCV HOGDescriptor unavailable (OpenCV 5.x)")
 
 VALID_KINDS = set(detector.DETECTION_KINDS)
+_REAL_RUN_OCR = detector._run_ocr
 
 
 # --------------------------------------------------------------------------- #
@@ -606,3 +607,24 @@ def test_simulator_is_reproducible_with_seed():
     run2 = media_ingest.generate_simulated_detections(brands, "s", "cctv", seed=42)
     strip = lambda ds: [(d["brand_id"], d["kind"], d["value"], d["confidence"]) for d in ds]  # noqa: E731
     assert strip(run1) == strip(run2)
+
+
+@pytest.mark.skipif(not (detector.APPLE_VISION_AVAILABLE and detector.CV2_AVAILABLE), reason="Apple Vision OCR only on macOS")
+def test_apple_vision_ocr_reads_brand_text(monkeypatch):
+    import cv2
+    import numpy as np
+
+    monkeypatch.delenv("SPONSURF_DISABLE_OCR", raising=False)
+    monkeypatch.setattr(detector, "_run_ocr", _REAL_RUN_OCR)
+    caps = detector.engine_capabilities()
+    assert caps["apple_vision_ocr"] is True
+    assert caps["ocr_backend"] == "apple_vision"
+
+    frame = np.full((240, 640, 3), 255, dtype=np.uint8)
+    cv2.putText(frame, "REDBULL STAGE", (40, 145), cv2.FONT_HERSHEY_SIMPLEX, 2.0, (10, 10, 10), 5, cv2.LINE_AA)
+
+    brands = [{"id": "rb1", "name": "RedBull", "keywords_json": '["redbull"]'}]
+    res = detector.analyze_frame(frame, brands, source_id="src-ocr", save_evidence=False)
+    matched = [d for d in res["detections"] if d["brand_id"] == "rb1"]
+    assert matched, f"Expected Apple Vision OCR to detect RedBull, got: {res}"
+    assert res["boxes"], "Expected at least one OCR bounding box"
