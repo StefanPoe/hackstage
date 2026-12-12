@@ -5,20 +5,19 @@
       <stop offset="100%" stop-color="#171B19" />
     </linearGradient>
     <linearGradient id="border" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7C98B3" stop-opacity="0.75" />
-      <stop offset="100%" stop-color="#80D39B" stop-opacity="0.75" />
+      <stop offset="0%" stop-color="#726E97" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#7F557D" stop-opacity="0.85" />
     </linearGradient>
     <linearGradient id="topWave" x1="8" y1="8" x2="31" y2="21" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#B5CBE0" />
-      <stop offset="100%" stop-color="#7C98B3" />
+      <stop offset="0%" stop-color="#B4B0D6" />
+      <stop offset="100%" stop-color="#726E97" />
     </linearGradient>
     <linearGradient id="botWave" x1="32" y1="32" x2="9" y2="19" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#B1EBC3" />
-      <stop offset="100%" stop-color="#80D39B" />
+      <stop offset="0%" stop-color="#C9A0C7" />
+      <stop offset="100%" stop-color="#7F557D" />
     </linearGradient>
   </defs>
 
-  <!-- Carbon Black machined emblem tile -->
   <rect x="1.25" y="1.25" width="37.5" height="37.5" rx="9" fill="url(#bg)" stroke="url(#border)" stroke-width="1.25" />
 
   <!-- Top wave curling RIGHT (upper arc of the S) -->
@@ -27,7 +26,7 @@
     fill="url(#topWave)"
   />
 
-  <!-- Opposite bottom wave curling LEFT (lower arc of the S, 180-deg counterpart) -->
+  <!-- Opposite bottom wave curling LEFT (lower arc of the S) -->
   <path
     d="M29 21.2C29.2 27.4 24.4 31.8 17.8 31.8C13.6 31.8 10.4 29.9 8.8 26.6C10.3 27.9 12.4 28.6 14.9 28.4C12.9 27.2 11.8 25.5 12.1 23.6C13.8 25.7 16.2 26.5 19.1 26C22.2 25.5 23.6 23.6 22.5 22.1C21.5 20.8 18.5 20.7 14.6 19.8C18.9 19 24.4 18.7 29 21.2Z"
     fill="url(#botWave)"

@@ -2,9 +2,9 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight, Camera, ShieldCheck } from "lucide-react";
 
 const KPI_CELLS = [
-  { label: "ACTIVE FEEDS", value: "--", source: "CV", dot: "bg-[#7C98B3]" },
-  { label: "PARTNER BRANDS", value: "--", source: "STATUS", dot: "bg-[#80D39B]" },
-  { label: "AVG CONTRACT PROGRESS", value: "--", source: "STATUS", dot: "bg-[#80D39B]" },
+  { label: "ACTIVE FEEDS", value: "--", source: "CV", dot: "bg-[#726E97]" },
+  { label: "PARTNER BRANDS", value: "--", source: "STATUS", dot: "bg-[#7F557D]" },
+  { label: "AVG CONTRACT PROGRESS", value: "--", source: "STATUS", dot: "bg-[#7F557D]" },
   { label: "OPEN ALERTS", value: "--", source: "CV + STATUS", dot: "bg-zinc-400" },
 ];
 
@@ -38,19 +38,19 @@ export function MainDashPage() {
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <Link
             to="/cv"
-            className="btn-chrome-steel inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-[#D6E4F0]"
+            className="btn-chrome-indigo inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-[#E0DEF2]"
           >
-            <Camera className="h-3.5 w-3.5 text-[#7C98B3]" />
+            <Camera className="h-3.5 w-3.5 text-[#B4B0D6]" />
             Computer Vision
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#7C98B3]" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-[#B4B0D6]" />
           </Link>
           <Link
             to="/status"
-            className="btn-chrome-mint inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-[#D8F3E1]"
+            className="btn-chrome-plum inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-[#EED7ED]"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-[#80D39B]" />
+            <ShieldCheck className="h-3.5 w-3.5 text-[#C9A0C7]" />
             Status
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#80D39B]" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-[#C9A0C7]" />
           </Link>
         </div>
       </div>
@@ -77,15 +77,15 @@ export function MainDashPage() {
 
       {/* Two Operational Module Panels */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Computer Vision Module Panel (#7C98B3) */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#7C98B3] bg-[#252B28]">
+        {/* Computer Vision Module Panel (#726E97) */}
+        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#726E97] bg-[#252B28]">
           <div className="flex items-center justify-between border-b border-[#343D38] bg-[#2B322E] px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <Camera className="h-4 w-4 text-[#7C98B3]" />
+              <Camera className="h-4 w-4 text-[#B4B0D6]" />
               <span className="text-sm font-semibold text-zinc-100">
                 Computer Vision
               </span>
-              <span className="rounded border border-[#7C98B3]/40 bg-[#7C98B3]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#A8C1D8]">
+              <span className="rounded border border-[#726E97]/60 bg-[#726E97]/25 px-1.5 py-0.5 font-mono text-[10px] text-[#CFCCE8]">
                 STANDBY
               </span>
             </div>
@@ -94,7 +94,7 @@ export function MainDashPage() {
               className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
             >
               OPEN MODULE
-              <ArrowUpRight className="h-3 w-3 text-[#7C98B3]" />
+              <ArrowUpRight className="h-3 w-3 text-[#B4B0D6]" />
             </Link>
           </div>
 
@@ -120,21 +120,21 @@ export function MainDashPage() {
 
           <div className="mt-auto flex items-center justify-between border-t border-[#343D38] bg-[#1B201D] px-4 py-2 font-mono text-[11px] text-zinc-400">
             <span>/api/cv</span>
-            <Link to="/cv" className="text-[#7C98B3] hover:text-[#A8C1D8]">
+            <Link to="/cv" className="text-[#B4B0D6] hover:text-[#DCDAEE]">
               Configure feeds →
             </Link>
           </div>
         </div>
 
-        {/* Sponsor Status Module Panel (#80D39B) */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#80D39B] bg-[#252B28]">
+        {/* Sponsor Status Module Panel (#7F557D) */}
+        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#7F557D] bg-[#252B28]">
           <div className="flex items-center justify-between border-b border-[#343D38] bg-[#2B322E] px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-[#80D39B]" />
+              <ShieldCheck className="h-4 w-4 text-[#C9A0C7]" />
               <span className="text-sm font-semibold text-zinc-100">
                 Sponsor Status
               </span>
-              <span className="rounded border border-[#80D39B]/40 bg-[#80D39B]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#A7E6BA]">
+              <span className="rounded border border-[#7F557D]/60 bg-[#7F557D]/25 px-1.5 py-0.5 font-mono text-[10px] text-[#DEC0DC]">
                 STANDBY
               </span>
             </div>
@@ -143,7 +143,7 @@ export function MainDashPage() {
               className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
             >
               OPEN MODULE
-              <ArrowUpRight className="h-3 w-3 text-[#80D39B]" />
+              <ArrowUpRight className="h-3 w-3 text-[#C9A0C7]" />
             </Link>
           </div>
 
@@ -169,7 +169,7 @@ export function MainDashPage() {
 
           <div className="mt-auto flex items-center justify-between border-t border-[#343D38] bg-[#1B201D] px-4 py-2 font-mono text-[11px] text-zinc-400">
             <span>/api/status</span>
-            <Link to="/status" className="text-[#80D39B] hover:text-[#A7E6BA]">
+            <Link to="/status" className="text-[#C9A0C7] hover:text-[#E8CEE6]">
               Inspect brands & alerts →
             </Link>
           </div>

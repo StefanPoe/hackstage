@@ -17,16 +17,16 @@ export function SponsurfLogo({ className = "h-7 w-7" }: SponsurfLogoProps) {
           <stop offset="100%" stopColor="#171B19" />
         </linearGradient>
         <linearGradient id="ssBorder" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#7C98B3" stopOpacity="0.75" />
-          <stop offset="100%" stopColor="#80D39B" stopOpacity="0.75" />
+          <stop offset="0%" stopColor="#726E97" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#7F557D" stopOpacity="0.85" />
         </linearGradient>
         <linearGradient id="ssTopWave" x1="8" y1="8" x2="31" y2="21" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#B5CBE0" />
-          <stop offset="100%" stopColor="#7C98B3" />
+          <stop offset="0%" stopColor="#B4B0D6" />
+          <stop offset="100%" stopColor="#726E97" />
         </linearGradient>
         <linearGradient id="ssBotWave" x1="32" y1="32" x2="9" y2="19" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#B1EBC3" />
-          <stop offset="100%" stopColor="#80D39B" />
+          <stop offset="0%" stopColor="#C9A0C7" />
+          <stop offset="100%" stopColor="#7F557D" />
         </linearGradient>
       </defs>
 

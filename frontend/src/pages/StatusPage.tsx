@@ -30,7 +30,7 @@ export function StatusPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#343D38] pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded border border-[#80D39B]/40 bg-[#80D39B]/15 text-[#80D39B]">
+          <div className="flex h-8 w-8 items-center justify-center rounded border border-[#7F557D]/60 bg-[#7F557D]/25 text-[#C9A0C7]">
             <ShieldCheck className="h-4 w-4" />
           </div>
           <div>
@@ -47,12 +47,12 @@ export function StatusPage() {
           to="/"
           className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-xs text-zinc-100"
         >
-          <ArrowLeft className="h-3.5 w-3.5 text-[#80D39B]" />
+          <ArrowLeft className="h-3.5 w-3.5 text-[#C9A0C7]" />
           Main Dash
         </Link>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#80D39B] bg-[#252B28]">
+      <div className="overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#7F557D] bg-[#252B28]">
         <div className="border-b border-[#343D38] bg-[#2B322E] px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
           Planned Status Modules
         </div>
@@ -64,7 +64,7 @@ export function StatusPage() {
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] text-[#80D39B]">{m.id}</span>
+                  <span className="font-mono text-[11px] text-[#C9A0C7]">{m.id}</span>
                   <span className="text-sm font-medium text-zinc-100">{m.title}</span>
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-400">{m.detail}</p>
