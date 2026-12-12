@@ -1,4 +1,3 @@
-import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -16,7 +15,7 @@ from ws_manager import broadcaster
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    status_engine.bind_loop(asyncio.get_running_loop())
+    status_engine.bind_loop()
     yield
 
 
