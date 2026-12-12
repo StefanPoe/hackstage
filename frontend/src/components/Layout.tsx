@@ -53,24 +53,24 @@ export function Layout({ system }: LayoutProps) {
         {/* Compact Top Bar */}
         <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between border-b border-[#2F2D2A] bg-[#121110]/95 px-6 backdrop-blur">
           <div className="flex items-center gap-3">
-            <Link to="/" className="flex items-center gap-2.5">
+            <Link to="/" className="flex items-center gap-2">
               <SponsurfLogo className="h-7 w-7" />
-              <span className="text-[13px] font-semibold tracking-wider text-zinc-100">
+              <span className="text-[13px] font-semibold tracking-tight text-zinc-100">
                 SPONSURF
               </span>
             </Link>
-            <span className="font-mono text-xs text-zinc-600">/</span>
-            <span className="font-mono text-xs font-medium text-[#B4B0D6]">
+            <span className="font-mono text-xs text-zinc-500">/</span>
+            <span className="font-mono text-xs font-medium text-zinc-400">
               {crumb}
             </span>
           </div>
 
           <div className="flex items-center gap-4 font-mono text-[11px]">
-            <div className="flex items-center gap-2 text-zinc-300">
+            <div className="flex items-center gap-2 text-zinc-400">
               <span
-                className={`h-1.5 w-1.5 rounded-full ${
+                className={`h-2 w-2 rounded-full ${
                   system.apiOnline && system.wsOnline
-                    ? "bg-[#B4B0D6]"
+                    ? "bg-[#726E97]"
                     : "bg-zinc-500"
                 }`}
               />
@@ -78,13 +78,13 @@ export function Layout({ system }: LayoutProps) {
                 {system.apiOnline && system.wsOnline ? "SYNCED" : "CONNECTING"}
               </span>
             </div>
-            <div className="h-3.5 w-px bg-[#2F2D2A]" />
-            <span className="text-zinc-300 tabular-nums">{clock}</span>
+            <div className="h-4 w-px bg-[#2F2D2A]" />
+            <span className="text-zinc-400 tabular-nums">{clock}</span>
           </div>
         </header>
 
         <main className="flex-1 p-6">
-          <div className="mx-auto max-w-5xl">
+          <div className="mx-auto max-w-6xl">
             <Outlet />
           </div>
         </main>
@@ -95,12 +95,12 @@ export function Layout({ system }: LayoutProps) {
         {/* Notification Header */}
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#2F2D2A] px-4">
           <div className="flex items-center gap-2">
-            <Bell className="h-3.5 w-3.5 text-[#C9A0C7]" />
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
+            <Bell className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+            <span className="text-xs font-medium text-zinc-100">
               Notification Log
             </span>
           </div>
-          <span className="rounded border border-[#7F557D]/60 bg-[#7F557D]/25 px-1.5 py-0.5 font-mono text-[10px] text-[#DEC0DC] tabular-nums">
+          <span className="rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
             {totalCount}
           </span>
         </div>
@@ -114,14 +114,14 @@ export function Layout({ system }: LayoutProps) {
                 ? "border-rose-500/50 bg-rose-500/15 text-rose-300"
                 : alert.severity === "warning"
                   ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
-                  : "border-[#7F557D]/60 bg-[#7F557D]/25 text-[#DEC0DC]";
+                  : "border-[#2F2D2A] bg-[#242320] text-zinc-400";
             return (
               <div
                 key={alert.id}
                 className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3"
               >
-                <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                  <span className={`rounded border px-1.5 py-0.5 uppercase ${sevClass}`}>
+                <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                  <span className={`rounded border px-2 py-1 ${sevClass}`}>
                     {alert.severity}
                   </span>
                   <span className="text-zinc-400 tabular-nums">
@@ -135,7 +135,7 @@ export function Layout({ system }: LayoutProps) {
                   {alert.message}
                 </p>
                 {alert.suggestion && (
-                  <div className="mt-2 rounded border border-[#726E97]/50 bg-[#726E97]/20 px-2 py-1.5 text-[11px] text-[#CFCCE8]">
+                  <div className="mt-2 rounded border border-[#2F2D2A] bg-[#242320] px-2 py-2 text-[11px] text-zinc-400">
                     {alert.suggestion}
                   </div>
                 )}
@@ -149,24 +149,24 @@ export function Layout({ system }: LayoutProps) {
               key={ev.id}
               className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3"
             >
-              <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                <span className="rounded border border-[#726E97]/60 bg-[#726E97]/25 px-1.5 py-0.5 text-[#CFCCE8]">
+              <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                <span className="rounded border border-[#2F2D2A] bg-[#242320] px-2 py-1 text-zinc-400">
                   {ev.module}
                 </span>
                 <span className="text-zinc-400 tabular-nums">
                   {formatClock(ev.timestamp)}
                 </span>
               </div>
-              <div className="mt-1.5 text-xs font-medium text-zinc-100">
+              <div className="mt-2 text-xs font-medium text-zinc-100">
                 {ev.title}
               </div>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
                 {ev.message}
               </p>
               {ev.module === "LEARN" && (
                 <Link
                   to="/learning"
-                  className="mt-2 inline-flex items-center rounded border border-[#726E97]/50 bg-[#726E97]/20 px-2 py-0.5 font-mono text-[10px] text-[#E0DEF2] transition hover:border-[#B4B0D6]"
+                  className="mt-2 inline-flex items-center rounded border border-[#2F2D2A] bg-[#242320] px-2 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:border-[#3F3D38] hover:bg-[#2A2926]"
                 >
                   Open Self-Improvement →
                 </Link>
@@ -176,8 +176,8 @@ export function Layout({ system }: LayoutProps) {
 
           {/* System Heartbeat Entry */}
           <div className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3">
-            <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-              <span className="rounded border border-[#726E97]/60 bg-[#726E97]/25 px-1.5 py-0.5 text-[#CFCCE8]">
+            <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+              <span className="rounded border border-[#2F2D2A] bg-[#242320] px-2 py-1 text-zinc-400">
                 SYS
               </span>
               <span className="text-zinc-400 tabular-nums">{connectedAt}</span>
@@ -195,20 +195,20 @@ export function Layout({ system }: LayoutProps) {
 
         {/* Compact Backend Link Footer */}
         <div className="border-t border-[#2F2D2A] p-3">
-          <div className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+          <div className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3">
             <div className="mb-2 flex items-center justify-between">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+              <span className="text-[11px] font-medium text-zinc-400">
                 Backend Link
               </span>
-              <span className="font-mono text-[10px] text-zinc-500">:8000</span>
+              <span className="font-mono text-[11px] text-zinc-500 tabular-nums">:8000</span>
             </div>
-            <div className="space-y-1.5 font-mono text-[11px]">
+            <div className="space-y-2 font-mono text-[11px]">
               <div className="flex items-center justify-between">
                 <span className="text-zinc-400">REST API</span>
-                <span className="flex items-center gap-1.5 text-zinc-200">
+                <span className="flex items-center gap-2 text-zinc-100">
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      system.apiOnline ? "bg-[#C9A0C7]" : "bg-zinc-600"
+                    className={`h-2 w-2 rounded-full ${
+                      system.apiOnline ? "bg-[#7F557D]" : "bg-zinc-600"
                     }`}
                   />
                   {system.apiOnline ? "UP" : "DOWN"}
@@ -216,10 +216,10 @@ export function Layout({ system }: LayoutProps) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-zinc-400">WebSocket</span>
-                <span className="flex items-center gap-1.5 text-zinc-200">
+                <span className="flex items-center gap-2 text-zinc-100">
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${
-                      system.wsOnline ? "bg-[#B4B0D6]" : "bg-zinc-600"
+                    className={`h-2 w-2 rounded-full ${
+                      system.wsOnline ? "bg-[#726E97]" : "bg-zinc-600"
                     }`}
                   />
                   {system.wsOnline ? "LIVE" : "WAIT"}
