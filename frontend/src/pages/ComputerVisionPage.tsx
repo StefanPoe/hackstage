@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -28,6 +28,7 @@ import type {
   SourceState,
   SourceType,
 } from "../types/contracts";
+import { LiveVideoMonitor } from "../components/LiveVideoMonitor";
 
 type InputTab = "cctv" | "simulator";
 
@@ -42,31 +43,6 @@ interface CvStatusResponse {
   simulator_ticks?: number;
   engine_mode?: string;
   supported_sources: SourceType[];
-}
-
-interface OverlayBox {
-  label: string;
-  kind: string;
-  brand_id?: string | null;
-  brand_name?: string | null;
-  confidence: number;
-  bbox?: [number, number, number, number];
-  x?: number;
-  y?: number;
-  w?: number;
-  h?: number;
-  frame_width?: number;
-  frame_height?: number;
-}
-
-interface AnalyzeFrameResponse {
-  source_id: string;
-  source?: MediaSource;
-  boxes: OverlayBox[];
-  people_count: number;
-  detections: DetectionEvent[];
-  evidence_url?: string | null;
-  message: string;
 }
 
 interface ActionNotice {
@@ -152,6 +128,12 @@ function extractMetaString(
   return typeof val === "string" && val.trim() ? val.trim() : null;
 }
 
+function isPlayableArchiveVideo(s: MediaSource): boolean {
+  if (s.source_type !== "cctv") return false;
+  const url = (s.url ?? "").toLowerCase();
+  return /\.(mp4|mov|webm|m4v)(\?.*)?$/.test(url);
+}
+
 export function ComputerVisionPage() {
   // Core CV + Brand state
   const [status, setStatus] = useState<CvStatusResponse | null>(null);
@@ -168,22 +150,11 @@ export function ComputerVisionPage() {
   const [detectionSourceFilter, setDetectionSourceFilter] = useState<string>("all");
   const [lightboxEvent, setLightboxEvent] = useState<DetectionEvent | null>(null);
 
-  // Webcam state & refs
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const analyzingRef = useRef<boolean>(false);
-
-  const [cameraActive, setCameraActive] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
+  // Webcam & archive monitor config state
   const [cameraLabel, setCameraLabel] = useState("Main Stage Webcam");
   const [cameraStandBrandId, setCameraStandBrandId] = useState<string>("");
-  const [webcamSourceId, setWebcamSourceId] = useState<string>("src_webcam_live");
-  const [overlayBoxes, setOverlayBoxes] = useState<OverlayBox[]>([]);
-  const [lastScanStatus, setLastScanStatus] = useState<string>("Camera idle");
-  const [lastScanLatencyMs, setLastScanLatencyMs] = useState<number | null>(null);
-  const [lastPeopleCount, setLastPeopleCount] = useState<number>(0);
+  const webcamSourceId = "src_webcam_live";
+  const [selectedArchiveId, setSelectedArchiveId] = useState<string>("");
 
   // CCTV upload form state
   const [cctvFile, setCctvFile] = useState<File | null>(null);
@@ -337,290 +308,6 @@ export function ComputerVisionPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightboxEvent]);
 
-  // Draw bounding boxes onto the synchronized webcam canvas overlay
-  const drawOverlay = useCallback((boxes: OverlayBox[]) => {
-    const canvas = overlayCanvasRef.current;
-    const video = videoRef.current;
-    if (!canvas || !video) return;
-
-    const width = video.videoWidth || video.clientWidth || 640;
-    const height = video.videoHeight || video.clientHeight || 360;
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, width, height);
-
-    // Subtle corner frame reticles when camera is live
-    ctx.strokeStyle = "rgba(180, 176, 214, 0.35)";
-    ctx.lineWidth = 1.5;
-    const m = 14;
-    const cLen = 18;
-    const corners: Array<[number, number, number, number]> = [
-      [m, m, 1, 1],
-      [width - m, m, -1, 1],
-      [m, height - m, 1, -1],
-      [width - m, height - m, -1, -1],
-    ];
-    for (const [cx, cy, dx, dy] of corners) {
-      ctx.beginPath();
-      ctx.moveTo(cx, cy + dy * cLen);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx + dx * cLen, cy);
-      ctx.stroke();
-    }
-
-    for (const box of boxes) {
-      let x: number;
-      let y: number;
-      let w: number;
-      let h: number;
-
-      if (Array.isArray(box.bbox) && box.bbox.length === 4) {
-        const [nx, ny, nw, nh] = box.bbox;
-        x = Math.max(2, nx * width);
-        y = Math.max(2, ny * height);
-        w = Math.max(18, nw * width);
-        h = Math.max(18, nh * height);
-      } else if (
-        typeof box.x === "number" &&
-        typeof box.y === "number" &&
-        typeof box.w === "number" &&
-        typeof box.h === "number"
-      ) {
-        const sx = box.frame_width ? width / box.frame_width : 1;
-        const sy = box.frame_height ? height / box.frame_height : 1;
-        x = Math.max(2, box.x * sx);
-        y = Math.max(2, box.y * sy);
-        w = Math.max(18, box.w * sx);
-        h = Math.max(18, box.h * sy);
-      } else {
-        continue;
-      }
-
-      const isLogo =
-        box.kind === "logo_screentime" ||
-        box.kind === "logo" ||
-        box.kind === "text";
-
-      const strokeColor = isLogo ? "#B4B0D6" : "#C9A0C7";
-      const fillColor = isLogo
-        ? "rgba(114, 110, 151, 0.16)"
-        : "rgba(127, 85, 125, 0.16)";
-      const badgeBg = isLogo ? "#726E97" : "#7F557D";
-
-      ctx.fillStyle = fillColor;
-      ctx.fillRect(x, y, w, h);
-
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x, y, w, h);
-
-      // Corner brackets
-      const tick = Math.min(14, w * 0.25, h * 0.25);
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(x, y + tick);
-      ctx.lineTo(x, y);
-      ctx.lineTo(x + tick, y);
-      ctx.moveTo(x + w - tick, y);
-      ctx.lineTo(x + w, y);
-      ctx.lineTo(x + w, y + tick);
-      ctx.moveTo(x, y + h - tick);
-      ctx.lineTo(x, y + h);
-      ctx.lineTo(x + tick, y + h);
-      ctx.moveTo(x + w - tick, y + h);
-      ctx.lineTo(x + w, y + h);
-      ctx.lineTo(x + w, y + h - tick);
-      ctx.stroke();
-
-      // Label tag
-      const pct = Math.round(box.confidence * 100);
-      const label = `${box.label} ${pct}%`;
-      ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
-      const textWidth = ctx.measureText(label).width;
-      const tagH = 18;
-      const tagY = Math.max(0, y - tagH);
-      ctx.fillStyle = badgeBg;
-      ctx.fillRect(x, tagY, textWidth + 12, tagH);
-      ctx.fillStyle = "#F4F4F5";
-      ctx.fillText(label, x + 6, tagY + 13);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (cameraActive) {
-      drawOverlay(overlayBoxes);
-    }
-  }, [cameraActive, overlayBoxes, drawOverlay]);
-
-  // Capture & analyze a single webcam frame
-  const captureAndAnalyzeFrame = useCallback(async () => {
-    if (analyzingRef.current) return;
-    const video = videoRef.current;
-    if (!video || video.readyState < 2 || video.videoWidth === 0) return;
-
-    analyzingRef.current = true;
-    const t0 = performance.now();
-    try {
-      let captureCanvas = captureCanvasRef.current;
-      if (!captureCanvas) {
-        captureCanvas = document.createElement("canvas");
-        captureCanvasRef.current = captureCanvas;
-      }
-      const targetW = Math.min(video.videoWidth, 640);
-      const scale = targetW / video.videoWidth;
-      const targetH = Math.max(120, Math.round(video.videoHeight * scale));
-      captureCanvas.width = targetW;
-      captureCanvas.height = targetH;
-
-      const ctx = captureCanvas.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(video, 0, 0, targetW, targetH);
-
-      const blob = await new Promise<Blob | null>((resolve) =>
-        captureCanvas?.toBlob((b) => resolve(b), "image/jpeg", 0.8),
-      );
-      if (!blob) return;
-
-      const formData = new FormData();
-      formData.append("file", blob, "webcam_frame.jpg");
-      formData.append("source_id", webcamSourceId);
-      formData.append("source_name", cameraLabel.trim() || "Live Webcam CCTV Feed");
-      formData.append("frame_interval_sec", "1.5");
-      if (cameraStandBrandId) {
-        formData.append("brand_id", cameraStandBrandId);
-      }
-
-      const res = await fetch("/api/cv/analyze-frame", {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) {
-        setLastScanStatus(`Frame error (${res.status})`);
-        return;
-      }
-
-      const data = (await res.json()) as AnalyzeFrameResponse;
-      const elapsed = Math.round(performance.now() - t0);
-      setLastScanLatencyMs(elapsed);
-      setOverlayBoxes(data.boxes ?? []);
-      setLastPeopleCount(data.people_count ?? 0);
-      setLastScanStatus(data.message || "Frame scanned");
-      if (data.source_id && data.source_id !== webcamSourceId) {
-        setWebcamSourceId(data.source_id);
-      }
-      if (data.source) {
-        const src = data.source;
-        setSources((prev) => {
-          const idx = prev.findIndex((s) => s.id === src.id);
-          if (idx === -1) return [src, ...prev];
-          const copy = [...prev];
-          copy[idx] = src;
-          return copy;
-        });
-      }
-      if (data.detections && data.detections.length > 0) {
-        setDetections((prev) => {
-          const existing = new Set(prev.map((d) => d.id));
-          const fresh = data.detections.filter((d) => !existing.has(d.id));
-          return [...fresh, ...prev].slice(0, 100);
-        });
-      }
-    } catch {
-      setLastScanStatus("Backend unreachable during frame scan");
-    } finally {
-      analyzingRef.current = false;
-    }
-  }, [cameraLabel, cameraStandBrandId, webcamSourceId]);
-
-  // Stop webcam helper
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
-        track.stop();
-      }
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    const canvas = overlayCanvasRef.current;
-    if (canvas) {
-      const ctx = canvas.getContext("2d");
-      ctx?.clearRect(0, 0, canvas.width, canvas.height);
-    }
-    setCameraActive(false);
-    setOverlayBoxes([]);
-    setLastPeopleCount(0);
-    setLastScanStatus("Camera stopped");
-  }, []);
-
-  // Start webcam helper
-  const startCamera = useCallback(async () => {
-    setCameraError(null);
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError(
-        "Browser camera API unavailable. Ensure you are on localhost or HTTPS.",
-      );
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "environment",
-          width: { ideal: 960 },
-          height: { ideal: 540 },
-        },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-      setLastScanStatus("Camera live — scanning every 1.5s");
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Camera permission denied";
-      setCameraError(`Unable to start webcam: ${msg}`);
-      setCameraActive(false);
-    }
-  }, []);
-
-  // Bind MediaStream to <video> when active and schedule 1.5s polling
-  useEffect(() => {
-    if (!cameraActive) return;
-    const video = videoRef.current;
-    const stream = streamRef.current;
-    if (video && stream && video.srcObject !== stream) {
-      video.srcObject = stream;
-      void video.play().catch(() => {
-        // Autoplay promise handled silently
-      });
-    }
-
-    const intervalId = window.setInterval(() => {
-      void captureAndAnalyzeFrame();
-    }, 1500);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [cameraActive, captureAndAnalyzeFrame]);
-
-  // Cleanup camera on unmount
-  useEffect(() => {
-    return () => {
-      if (streamRef.current) {
-        for (const track of streamRef.current.getTracks()) {
-          track.stop();
-        }
-        streamRef.current = null;
-      }
-    };
-  }, []);
-
   // Tab 1: Upload CCTV video/image
   const handleCctvUpload = async (e: FormEvent) => {
     e.preventDefault();
@@ -757,6 +444,36 @@ export function ComputerVisionPage() {
     if (sourceFilter === "all") return sources;
     return sources.filter((s) => s.source_type === sourceFilter);
   }, [sources, sourceFilter]);
+
+  const archiveVideos = useMemo(
+    () => sources.filter(isPlayableArchiveVideo),
+    [sources],
+  );
+
+  const selectedArchive = useMemo(
+    () =>
+      archiveVideos.find((s) => s.id === selectedArchiveId) ??
+      archiveVideos[0] ??
+      null,
+    [archiveVideos, selectedArchiveId],
+  );
+
+  const webcamSourceObj = useMemo<MediaSource>(() => {
+    const existing = sources.find((s) => s.id === webcamSourceId);
+    if (existing) {
+      return {
+        ...existing,
+        name: cameraLabel.trim() || existing.name,
+      };
+    }
+    return {
+      id: webcamSourceId,
+      name: cameraLabel.trim() || "Main Stage Webcam",
+      source_type: "cctv",
+      url: "webcam://local-browser",
+      state: "live",
+    };
+  }, [sources, webcamSourceId, cameraLabel]);
 
   const filteredDetections = useMemo(() => {
     return detections.filter((d) => {
@@ -969,145 +686,65 @@ export function ComputerVisionPage() {
 
         {/* TAB 1: CCTV & Live Webcam */}
         {activeTab === "cctv" && (
-          <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            {/* Left: Live Webcam Preview + Canvas Overlay */}
-            <div className="space-y-3 p-4 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                  <span className="text-xs font-medium text-zinc-100">
-                    Live webcam feed
-                  </span>
-                  <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
-                    1.5s auto-scan
-                  </span>
+          <div>
+            <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+              {/* Left: Live Webcam Monitor */}
+              <div className="space-y-3 p-4 lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                    <span className="text-xs font-medium text-zinc-100">
+                      Live webcam feed
+                    </span>
+                    <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+                      1.5s auto-scan
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  {cameraActive && (
-                    <button
-                      type="button"
-                      onClick={() => void captureAndAnalyzeFrame()}
-                      className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+                {/* Camera Config Inputs */}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                      Camera label
+                    </label>
+                    <input
+                      type="text"
+                      value={cameraLabel}
+                      onChange={(e) => setCameraLabel(e.target.value)}
+                      placeholder="Main Stage Webcam"
+                      className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                      Stand crowd attribution (optional)
+                    </label>
+                    <select
+                      value={cameraStandBrandId}
+                      onChange={(e) => setCameraStandBrandId(e.target.value)}
+                      className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
                     >
-                      <Activity className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                      Scan Now
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => (cameraActive ? stopCamera() : void startCamera())}
-                    className={
-                      cameraActive
-                        ? "inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-rose-300 transition-colors hover:bg-[#363430]"
-                        : "inline-flex items-center gap-2 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
-                    }
-                  >
-                    {cameraActive ? (
-                      <>
-                        <Square className="h-4 w-4" strokeWidth={1.5} />
-                        Stop Camera
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-4 w-4" strokeWidth={1.5} />
-                        Start Camera
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Camera Config Inputs */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                    Camera label
-                  </label>
-                  <input
-                    type="text"
-                    value={cameraLabel}
-                    onChange={(e) => setCameraLabel(e.target.value)}
-                    placeholder="Main Stage Webcam"
-                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                    Stand crowd attribution (optional)
-                  </label>
-                  <select
-                    value={cameraStandBrandId}
-                    onChange={(e) => setCameraStandBrandId(e.target.value)}
-                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
-                  >
-                    <option value="">Auto-detect logos only</option>
-                    {brands.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        Count stand crowd for: {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Viewport + Synchronized Bounding Box Canvas */}
-              <div className="relative aspect-video w-full overflow-hidden rounded-md border border-[#2F2D2A] bg-[#151412]">
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  muted
-                  playsInline
-                  className={`h-full w-full object-cover ${
-                    cameraActive ? "opacity-100" : "opacity-0"
-                  }`}
-                />
-                <canvas
-                  ref={overlayCanvasRef}
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-                />
-
-                {!cameraActive && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[#2F2D2A] bg-[#1E1D1B] text-zinc-400">
-                      <Camera className="h-5 w-5" strokeWidth={1.5} />
-                    </div>
-                    <p className="mt-3 text-xs font-medium text-zinc-100">
-                      Browser webcam standby
-                    </p>
-                    <p className="mt-1 max-w-sm text-[11px] text-zinc-400">
-                      Click <span className="font-mono text-zinc-100">Start Camera</span> to
-                      stream live frames to <code className="text-zinc-400">/api/cv/analyze-frame</code>{" "}
-                      every 1.5s with real-time bounding-box overlays.
-                    </p>
+                      <option value="">Auto-detect logos only</option>
+                      {brands.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          Count stand crowd for: {b.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                )}
-
-                {cameraActive && (
-                  <div className="pointer-events-none absolute left-2 top-2 flex items-center gap-2 rounded border border-[#2F2D2A] bg-[#151412]/90 px-2 py-1 font-mono text-[11px] text-zinc-100 tabular-nums">
-                    <span className="h-2 w-2 rounded-full bg-rose-400" />
-                    Live · {overlayBoxes.length} box{overlayBoxes.length === 1 ? "" : "es"}
-                  </div>
-                )}
-              </div>
-
-              {cameraError && (
-                <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                  {cameraError}
                 </div>
-              )}
 
-              {/* Live Scanner Telemetry Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 font-mono text-[11px] text-zinc-400">
-                <span className="truncate">{lastScanStatus}</span>
-                <div className="flex shrink-0 items-center gap-3 tabular-nums">
-                  <span>People: {lastPeopleCount}</span>
-                  <span>
-                    Latency: {lastScanLatencyMs !== null ? `${lastScanLatencyMs}ms` : "--"}
-                  </span>
-                </div>
+                <LiveVideoMonitor
+                  mode="webcam"
+                  source={webcamSourceObj}
+                  brandId={cameraStandBrandId || undefined}
+                  onDetection={() => void fetchAll()}
+                  onSourceUpdated={(upd) =>
+                    setSources((prev) => prev.map((s) => (s.id === upd.id ? upd : s)))
+                  }
+                />
               </div>
-            </div>
 
             {/* Right: Upload CCTV Video (MP4/MOV) or Snapshot */}
             <div className="space-y-3 p-4 lg:col-span-5">
@@ -1192,6 +829,63 @@ export function ComputerVisionPage() {
                   }`}
                 >
                   {cctvNotice.text}
+                </div>
+              )}
+            </div>
+            </div>
+
+            {/* Archive Video Live Detection */}
+            <div className="space-y-3 border-t border-[#2F2D2A] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                  <span className="text-xs font-medium text-zinc-100">
+                    Archive Video Live Detection
+                  </span>
+                  <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+                    {archiveVideos.length} clip{archiveVideos.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+
+                {archiveVideos.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {archiveVideos.map((clip) => {
+                      const isSelected = selectedArchive?.id === clip.id;
+                      return (
+                        <button
+                          key={clip.id}
+                          type="button"
+                          onClick={() => setSelectedArchiveId(clip.id)}
+                          className={`rounded-none px-3 py-1.5 font-mono text-[11px] transition-colors ${
+                            isSelected
+                              ? "bg-[#726E97] text-white"
+                              : "border border-[#3F3D38] bg-[#2A2926] text-zinc-400 hover:bg-[#363430] hover:text-zinc-100"
+                          }`}
+                        >
+                          {clip.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {selectedArchive ? (
+                <LiveVideoMonitor
+                  key={selectedArchive.id}
+                  mode="archive"
+                  source={selectedArchive}
+                  brandId={cameraStandBrandId || undefined}
+                  onDetection={() => void fetchAll()}
+                  onSourceUpdated={(upd) =>
+                    setSources((prev) => prev.map((s) => (s.id === upd.id ? upd : s)))
+                  }
+                />
+              ) : (
+                <div className="rounded border border-dashed border-[#2F2D2A] bg-[#151412] px-4 py-8 text-center text-xs text-zinc-500">
+                  No uploaded archive videos (.mp4, .mov, .webm, .m4v) yet. Upload a
+                  recorded CCTV clip above to run live bounding-box detection, 4-corner
+                  stand perimeter, and dwell-time counting.
                 </div>
               )}
             </div>

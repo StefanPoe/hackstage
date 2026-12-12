@@ -15,10 +15,12 @@ from pydantic import BaseModel, Field
 
 import database
 from schemas import (
+    DEFAULT_PERIMETER,
     DetectionEvent,
     DetectionKind,
     MediaSource,
     MediaSourceCreate,
+    SourcePerimeterUpdate,
     SourceState,
     SourceType,
 )
@@ -192,7 +194,37 @@ def _sanitize_filename(filename: Optional[str], fallback: str = "upload.bin") ->
     return cleaned or fallback
 
 
+def _parse_perimeter(raw: Any) -> list[list[float]]:
+    data = raw
+    if isinstance(raw, str):
+        data = _safe_json_loads(raw, DEFAULT_PERIMETER)
+    if isinstance(data, list) and len(data) >= 3:
+        pts: list[list[float]] = []
+        for pt in data:
+            if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                try:
+                    x = max(0.0, min(1.0, float(pt[0])))
+                    y = max(0.0, min(1.0, float(pt[1])))
+                    pts.append([round(x, 4), round(y, 4)])
+                except (TypeError, ValueError):
+                    continue
+        if len(pts) >= 3:
+            return pts
+    return [list(pt) for pt in DEFAULT_PERIMETER]
+
+
+def _parse_min_dwell(raw: Any) -> int:
+    try:
+        v = int(raw)
+        if v in (5, 15, 30):
+            return v
+    except (TypeError, ValueError):
+        pass
+    return 5
+
+
 def _row_to_source(row: Any) -> MediaSource:
+    keys = row.keys() if hasattr(row, "keys") else ()
     return MediaSource(
         id=row["id"],
         name=row["name"],
@@ -201,6 +233,8 @@ def _row_to_source(row: Any) -> MediaSource:
         state=row["state"],
         fps=row["fps"],
         last_checked_at=_parse_optional_datetime(row["last_checked_at"]),
+        perimeter=_parse_perimeter(row["perimeter_json"]) if "perimeter_json" in keys else [list(pt) for pt in DEFAULT_PERIMETER],
+        min_dwell_sec=_parse_min_dwell(row["min_dwell_sec"]) if "min_dwell_sec" in keys else 5,
     )
 
 
@@ -1419,6 +1453,66 @@ async def update_source_state(
     return source
 
 
+@router.put("/sources/{source_id}/perimeter", response_model=MediaSource)
+async def update_source_perimeter(
+    source_id: str,
+    payload: SourcePerimeterUpdate,
+) -> MediaSource:
+    database.init_db()
+    conn = database.get_connection()
+    try:
+        existing = conn.execute(
+            "SELECT * FROM media_sources WHERE id = ?", (source_id,)
+        ).fetchone()
+        if existing is None:
+            # Allow saving perimeter for default webcam source before first frame
+            if source_id == "src_webcam_live":
+                _ensure_source(
+                    conn=conn,
+                    source_id=source_id,
+                    name="Main Stage Webcam",
+                    source_type="cctv",
+                    url="webcam://local-browser",
+                    state="live",
+                    fps=1.0,
+                )
+                existing = conn.execute(
+                    "SELECT * FROM media_sources WHERE id = ?", (source_id,)
+                ).fetchone()
+            else:
+                raise HTTPException(status_code=404, detail="Media source not found")
+
+        current = _row_to_source(existing)
+        new_perimeter = _parse_perimeter(payload.perimeter) if payload.perimeter is not None else current.perimeter
+        new_min_dwell = _parse_min_dwell(payload.min_dwell_sec) if payload.min_dwell_sec is not None else current.min_dwell_sec
+
+        conn.execute(
+            "UPDATE media_sources SET perimeter_json = ?, min_dwell_sec = ? WHERE id = ?",
+            (json.dumps(new_perimeter), new_min_dwell, source_id),
+        )
+        conn.commit()
+        updated = conn.execute(
+            "SELECT * FROM media_sources WHERE id = ?", (source_id,)
+        ).fetchone()
+        source = _row_to_source(updated)
+    finally:
+        conn.close()
+
+    await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
+    return source
+
+
+@router.post("/sources/{source_id}/reset-tracks")
+async def reset_source_tracks(source_id: str) -> dict[str, Any]:
+    try:
+        from cv_engine import dwell_tracker  # type: ignore
+
+        dwell_tracker.tracker.reset_source(source_id)
+    except Exception:
+        pass
+    return {"source_id": source_id, "reset": True}
+
+
 @router.post("/analyze-frame")
 async def analyze_frame(
     file: UploadFile = File(...),
@@ -1513,6 +1607,9 @@ async def analyze_frame(
             )
             for item in ext_detections:
                 if not isinstance(item, dict):
+                    continue
+                if item.get("kind") == "stand_people":
+                    # Stand visitors are counted via perimeter dwell-time tracking below
                     continue
                 b_id = item.get("brand_id")
                 if not b_id or b_id not in brand_by_id:
@@ -1662,18 +1759,98 @@ async def analyze_frame(
             )
             created_events.append(ev)
 
+    # 3) Perimeter + Minimum Dwell-Time Attendee Tracking (5s / 15s / 30s)
+    tracked_people: list[dict[str, Any]] = []
+    in_perimeter_count = 0
+    counted_attendees_total = 0
+    person_boxes_norm = [
+        {
+            "bbox": b["bbox"],
+            "confidence": float(b.get("confidence", 0.7)),
+        }
+        for b in boxes
+        if b.get("kind") in ("person", "stand_people")
+        and isinstance(b.get("bbox"), (list, tuple))
+        and len(b["bbox"]) == 4
+    ]
+    try:
+        from cv_engine import dwell_tracker  # type: ignore
+
+        dwell_res = dwell_tracker.tracker.update(
+            source_id=source.id,
+            person_boxes=person_boxes_norm,
+            perimeter=source.perimeter,
+            min_dwell_sec=source.min_dwell_sec,
+            dt_sec=max(0.25, float(frame_interval_sec)),
+        )
+        tracked_people = dwell_res.get("tracked_people", [])
+        in_perimeter_count = int(dwell_res.get("in_perimeter_count", 0))
+        counted_attendees_total = int(dwell_res.get("counted_attendees_total", 0))
+        newly_counted = int(dwell_res.get("newly_counted", 0))
+
+        if newly_counted > 0:
+            # Resolve target stand brand: explicit brand_id -> brand_sources assignment -> logo hit -> single brand
+            target_brand = brand_by_id.get(brand_id) if brand_id else None
+            if target_brand is None:
+                c_b = database.get_connection()
+                try:
+                    bs_row = c_b.execute(
+                        "SELECT brand_id FROM brand_sources WHERE source_id = ? ORDER BY created_at ASC LIMIT 1",
+                        (source.id,),
+                    ).fetchone()
+                    if bs_row and bs_row["brand_id"] in brand_by_id:
+                        target_brand = brand_by_id[bs_row["brand_id"]]
+                finally:
+                    c_b.close()
+            if target_brand is None:
+                logo_ev = next((e for e in created_events if e.kind == "logo_screentime" and e.brand_id in brand_by_id), None)
+                if logo_ev is not None:
+                    target_brand = brand_by_id[logo_ev.brand_id]
+            if target_brand is None and len(brands) == 1:
+                target_brand = brands[0]
+
+            if target_brand is not None:
+                if evidence_url is None:
+                    evidence_url = _save_annotated_frame_evidence(
+                        frame_bytes, boxes, banner_label=source.name.upper()[:28]
+                    )
+                ev = await _record_and_broadcast_detection(
+                    source_id=source.id,
+                    brand_id=target_brand["id"],
+                    brand_name=target_brand["name"],
+                    kind="stand_people",
+                    value=float(newly_counted),
+                    confidence=0.90,
+                    evidence_url=evidence_url,
+                    metadata={
+                        "source_name": source.name,
+                        "source_type": source.source_type,
+                        "min_dwell_sec": source.min_dwell_sec,
+                        "in_perimeter_count": in_perimeter_count,
+                        "engine": "dwell_tracker",
+                    },
+                )
+                created_events.append(ev)
+    except Exception as exc:
+        logger.debug("Dwell tracker skipped: %s", exc)
+
     return {
         "source_id": source.id,
         "source": source.model_dump(mode="json"),
         "boxes": boxes,
         "people_count": people_count,
+        "tracked_people": tracked_people,
+        "in_perimeter_count": in_perimeter_count,
+        "counted_attendees_total": counted_attendees_total,
+        "perimeter": source.perimeter,
+        "min_dwell_sec": source.min_dwell_sec,
         "detections": [e.model_dump(mode="json") for e in created_events],
         "evidence_url": evidence_url,
         "message": (
-            f"Recorded {len(created_events)} detection(s)."
+            f"Recorded {len(created_events)} detection(s) ({in_perimeter_count} in perimeter, {counted_attendees_total} attendee(s) >= {source.min_dwell_sec}s)."
             if created_events
             else (
-                f"Frame scanned ({people_count} person box(es), no brand logo lock yet)."
+                f"Frame scanned ({people_count} person(s), {in_perimeter_count} in perimeter, min {source.min_dwell_sec}s)."
                 if people_count
                 else "Frame scanned — no sponsor match in current view."
             )

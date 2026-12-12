@@ -617,6 +617,10 @@ async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
                 state=r["state"],
                 fps=r["fps"],
                 last_checked_at=_iso(r["last_checked_at"]) if r["last_checked_at"] else None,
+                perimeter=_json_loads(r["perimeter_json"], [[0.15, 0.35], [0.85, 0.35], [0.85, 0.92], [0.15, 0.92]])
+                if "perimeter_json" in r.keys()
+                else [[0.15, 0.35], [0.85, 0.35], [0.85, 0.92], [0.15, 0.92]],
+                min_dwell_sec=int(r["min_dwell_sec"]) if "min_dwell_sec" in r.keys() and r["min_dwell_sec"] in (5, 15, 30) else 5,
             )
             for r in source_rows
         ]

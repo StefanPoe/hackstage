@@ -1,0 +1,1046 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { Link } from "react-router-dom";
+import {
+  Camera,
+  Check,
+  Crop,
+  ExternalLink,
+  Pause,
+  Play,
+  RotateCcw,
+  Scan,
+  Square,
+  Video,
+  X,
+} from "lucide-react";
+import {
+  DEFAULT_STAND_PERIMETER,
+  type AllowedMinDwellSec,
+  type MediaSource,
+  type PerimeterPoint,
+  type TrackedPersonOverlay,
+} from "../types/contracts";
+
+export interface LiveVideoMonitorProps {
+  source: MediaSource;
+  mode: "webcam" | "archive";
+  brandId?: string;
+  brandName?: string;
+  latestEvidence?: string | null;
+  onDetection?: () => void;
+  onSourceUpdated?: (updated: MediaSource) => void;
+  showCvHubLink?: boolean;
+}
+
+interface LogoBoxOverlay {
+  bbox?: [number, number, number, number];
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  frame_width?: number;
+  frame_height?: number;
+  label?: string;
+  kind?: string;
+  confidence?: number;
+}
+
+interface AnalyzeFrameResponse {
+  boxes?: LogoBoxOverlay[];
+  tracked_people?: TrackedPersonOverlay[];
+  detections?: Array<{
+    brand_id?: string;
+    brand_name?: string;
+    kind?: string;
+    confidence?: number;
+  }>;
+  in_perimeter_count?: number;
+  counted_attendees?: number;
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const DWELL_OPTIONS: AllowedMinDwellSec[] = [5, 15, 30];
+const HANDLE_HIT_RADIUS_PX = 22;
+
+function clonePerimeter(points?: PerimeterPoint[]): PerimeterPoint[] {
+  if (Array.isArray(points) && points.length >= 3) {
+    return points.map(([x, y]) => [clamp01(x), clamp01(y)]);
+  }
+  return DEFAULT_STAND_PERIMETER.map(([x, y]) => [x, y]);
+}
+
+function normalizeMinDwell(value?: number): AllowedMinDwellSec {
+  if (value === 5 || value === 15 || value === 30) {
+    return value;
+  }
+  return 15;
+}
+
+function clamp01(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.min(1, Math.max(0, v));
+}
+
+function getRenderedVideoRect(
+  containerW: number,
+  containerH: number,
+  videoW: number,
+  videoH: number,
+): Rect {
+  if (containerW <= 0 || containerH <= 0) {
+    return { x: 0, y: 0, w: 0, h: 0 };
+  }
+  if (videoW <= 0 || videoH <= 0) {
+    return { x: 0, y: 0, w: containerW, h: containerH };
+  }
+  const containerAspect = containerW / containerH;
+  const videoAspect = videoW / videoH;
+  if (videoAspect > containerAspect) {
+    const w = containerW;
+    const h = containerW / videoAspect;
+    return { x: 0, y: (containerH - h) / 2, w, h };
+  }
+  const h = containerH;
+  const w = containerH * videoAspect;
+  return { x: (containerW - w) / 2, y: 0, w, h };
+}
+
+function drawLabelTag(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  textColor = "#F4F4F5",
+  bgColor = "rgba(18, 17, 16, 0.88)",
+) {
+  ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const padX = 6;
+  const boxH = 18;
+  const tw = ctx.measureText(text).width + padX * 2;
+  const clampedX = Math.max(2, Math.min(x, Math.max(2, maxWidth - tw - 2)));
+  const clampedY = Math.max(boxH + 2, y);
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(clampedX, clampedY - boxH, tw, boxH);
+  ctx.fillStyle = textColor;
+  ctx.fillText(text, clampedX + padX, clampedY - 5);
+}
+
+export function LiveVideoMonitor({
+  source,
+  mode,
+  brandId,
+  brandName,
+  latestEvidence,
+  onDetection,
+  onSourceUpdated,
+  showCvHubLink = false,
+}: LiveVideoMonitorProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const overlayRef = useRef<HTMLCanvasElement | null>(null);
+  const captureRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const inFlightRef = useRef(false);
+  const lastVideoTimeRef = useRef<number | null>(null);
+  const draggingCornerRef = useRef<number | null>(null);
+
+  const [live, setLive] = useState(false);
+  const [archivePlaying, setArchivePlaying] = useState(mode === "archive");
+  const [cvScanEnabled, setCvScanEnabled] = useState(true);
+
+  const [perimeter, setPerimeter] = useState<PerimeterPoint[]>(() =>
+    clonePerimeter(source.perimeter),
+  );
+  const [editingPerimeter, setEditingPerimeter] = useState(false);
+  const [hoveredCorner, setHoveredCorner] = useState<number | null>(null);
+  const [savingPerimeter, setSavingPerimeter] = useState(false);
+  const [minDwell, setMinDwell] = useState<AllowedMinDwellSec>(() =>
+    normalizeMinDwell(source.min_dwell_sec),
+  );
+  const [savingDwell, setSavingDwell] = useState(false);
+
+  const [logoBoxes, setLogoBoxes] = useState<LogoBoxOverlay[]>([]);
+  const [trackedPeople, setTrackedPeople] = useState<TrackedPersonOverlay[]>([]);
+  const [inPerimeterCount, setInPerimeterCount] = useState(0);
+  const [countedAttendees, setCountedAttendees] = useState(0);
+  const [lastHit, setLastHit] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const [videoDims, setVideoDims] = useState({ width: 0, height: 0 });
+
+  // Sync perimeter & dwell from parent source updates when not editing
+  useEffect(() => {
+    if (!editingPerimeter) {
+      setPerimeter(clonePerimeter(source.perimeter));
+    }
+  }, [source.id, source.perimeter, editingPerimeter]);
+
+  useEffect(() => {
+    setMinDwell(normalizeMinDwell(source.min_dwell_sec));
+  }, [source.id, source.min_dwell_sec]);
+
+  // Reset transient overlays if source changes
+  useEffect(() => {
+    setLogoBoxes([]);
+    setTrackedPeople([]);
+    setInPerimeterCount(0);
+    setCountedAttendees(0);
+    setLastHit(null);
+    setErrorMsg(null);
+    lastVideoTimeRef.current = null;
+  }, [source.id]);
+
+  // Keep canvas synchronized with video container via ResizeObserver
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      setStageSize({ width: rect.width, height: rect.height });
+    };
+
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const syncVideoDimensions = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.videoWidth > 0 && v.videoHeight > 0) {
+      setVideoDims({ width: v.videoWidth, height: v.videoHeight });
+    }
+  }, []);
+
+  // Stop webcam helper
+  const stopWebcam = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current && mode === "webcam") {
+      videoRef.current.srcObject = null;
+    }
+    setLive(false);
+    setLogoBoxes([]);
+    setTrackedPeople([]);
+    setInPerimeterCount(0);
+    setCountedAttendees(0);
+  }, [mode]);
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+  }, []);
+
+  const startWebcam = useCallback(async () => {
+    setErrorMsg(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 360 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+        syncVideoDimensions();
+      }
+      setLive(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not access browser camera");
+    }
+  }, [syncVideoDimensions]);
+
+  const toggleArchivePlay = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video) return;
+    setErrorMsg(null);
+    if (video.paused) {
+      try {
+        await video.play();
+        setArchivePlaying(true);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Unable to play archive video");
+      }
+    } else {
+      video.pause();
+      setArchivePlaying(false);
+    }
+  }, []);
+
+  // Frame capture & /api/cv/analyze-frame loop
+  const analyzeCurrentFrame = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || inFlightRef.current) return;
+    if (mode === "archive" && video.paused) return;
+
+    const rawW = video.videoWidth || 640;
+    const rawH = video.videoHeight || 360;
+    if (rawW <= 0 || rawH <= 0) return;
+
+    inFlightRef.current = true;
+    try {
+      // Detect archive video loop and reset backend person tracks
+      if (mode === "archive") {
+        const curTime = video.currentTime;
+        if (lastVideoTimeRef.current !== null && curTime < lastVideoTimeRef.current - 1.0) {
+          lastVideoTimeRef.current = curTime;
+          setLogoBoxes([]);
+          setTrackedPeople([]);
+          setInPerimeterCount(0);
+          setCountedAttendees(0);
+          try {
+            await fetch(`/api/cv/sources/${encodeURIComponent(source.id)}/reset-tracks`, {
+              method: "POST",
+            });
+          } catch {
+            // Continue scanning even if reset call fails transiently
+          }
+        } else {
+          lastVideoTimeRef.current = curTime;
+        }
+      }
+
+      const scale = rawW > 640 ? 640 / rawW : 1;
+      const capW = Math.max(1, Math.round(rawW * scale));
+      const capH = Math.max(1, Math.round(rawH * scale));
+
+      const cap = captureRef.current ?? document.createElement("canvas");
+      captureRef.current = cap;
+      cap.width = capW;
+      cap.height = capH;
+
+      const ctx = cap.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, capW, capH);
+
+      const blob = await new Promise<Blob | null>((resolve) => {
+        try {
+          cap.toBlob((b) => resolve(b), "image/jpeg", 0.82);
+        } catch {
+          resolve(null);
+        }
+      });
+      if (!blob) return;
+
+      const form = new FormData();
+      form.append("file", blob, "frame.jpg");
+      form.append("source_id", source.id);
+      form.append("source_name", source.name);
+      form.append("frame_interval_sec", "1.0");
+      if (brandId) {
+        form.append("brand_id", brandId);
+      }
+
+      const res = await fetch("/api/cv/analyze-frame", {
+        method: "POST",
+        body: form,
+      });
+      if (!res.ok) {
+        setErrorMsg(`Scan error (${res.status})`);
+        return;
+      }
+
+      const json = (await res.json()) as AnalyzeFrameResponse;
+      const people = Array.isArray(json.tracked_people) ? json.tracked_people : [];
+      const rawBoxes = Array.isArray(json.boxes) ? json.boxes : [];
+      const filteredLogos =
+        people.length > 0
+          ? rawBoxes.filter((b) => b.kind !== "person" && b.kind !== "stand_people")
+          : rawBoxes;
+
+      setLogoBoxes(filteredLogos);
+      setTrackedPeople(people);
+      setErrorMsg(null);
+
+      const inPerim =
+        typeof json.in_perimeter_count === "number"
+          ? json.in_perimeter_count
+          : people.filter((p) => p.in_perimeter).length;
+      const counted =
+        typeof json.counted_attendees === "number"
+          ? json.counted_attendees
+          : people.filter((p) => p.counted).length;
+      setInPerimeterCount(inPerim);
+      setCountedAttendees(counted);
+
+      const detections = Array.isArray(json.detections) ? json.detections : [];
+      const matchedHits = brandId
+        ? detections.filter((d) => d.brand_id === brandId)
+        : detections;
+      const logoHit = matchedHits.find((d) => d.kind !== "stand_people") ?? matchedHits[0];
+
+      if (logoHit) {
+        const label = logoHit.brand_name ?? brandName ?? "Logo";
+        const conf = Math.round((logoHit.confidence ?? 0.8) * 100);
+        const timeStr = new Date().toLocaleTimeString([], { hour12: false });
+        setLastHit(`${label} · ${conf}% @ ${timeStr}`);
+      }
+
+      if (matchedHits.length > 0 || people.some((p) => p.just_counted)) {
+        onDetection?.();
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Frame scan failed");
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [brandId, brandName, mode, onDetection, source.id, source.name]);
+
+  const isScanningActive =
+    cvScanEnabled && (mode === "webcam" ? live : archivePlaying && Boolean(source.url));
+
+  useEffect(() => {
+    if (!isScanningActive) return;
+    const id = window.setInterval(() => {
+      void analyzeCurrentFrame();
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isScanningActive, analyzeCurrentFrame]);
+
+  // Draw synchronized overlay (Stand Perimeter + Logo boxes + Tracked people)
+  useEffect(() => {
+    const canvas = overlayRef.current;
+    if (!canvas) return;
+    const { width: cssW, height: cssH } = stageSize;
+    if (cssW <= 0 || cssH <= 0) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const rect = getRenderedVideoRect(cssW, cssH, videoDims.width, videoDims.height);
+    if (rect.w <= 0 || rect.h <= 0) return;
+
+    // (a) Stand Perimeter polygon
+    if (perimeter.length >= 3) {
+      const pts = perimeter.map(([nx, ny]) => ({
+        x: rect.x + nx * rect.w,
+        y: rect.y + ny * rect.h,
+      }));
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i += 1) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "rgba(114, 110, 151, 0.12)";
+      ctx.fill();
+
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#726E97";
+      ctx.stroke();
+      ctx.restore();
+
+      // Top-left perimeter label
+      const minX = Math.min(...pts.map((p) => p.x));
+      const minY = Math.min(...pts.map((p) => p.y));
+      drawLabelTag(
+        ctx,
+        `Stand perimeter · min ${minDwell}s`,
+        minX,
+        minY - 4,
+        cssW,
+        "#F4F4F5",
+        "rgba(21, 20, 18, 0.88)",
+      );
+
+      // Draggable square corner handles when editing
+      if (editingPerimeter) {
+        ctx.save();
+        ctx.setLineDash([]);
+        pts.forEach((pt, idx) => {
+          const active = hoveredCorner === idx || draggingCornerRef.current === idx;
+          const size = active ? 16 : 14;
+          const half = size / 2;
+          ctx.fillStyle = "#7F557D";
+          ctx.strokeStyle = "#F4F4F5";
+          ctx.lineWidth = 2;
+          ctx.fillRect(pt.x - half, pt.y - half, size, size);
+          ctx.strokeRect(pt.x - half, pt.y - half, size, size);
+        });
+        ctx.restore();
+      }
+    }
+
+    // (b1) Logo boxes (slate-indigo #B4B0D6)
+    for (const b of logoBoxes) {
+      let x: number;
+      let y: number;
+      let w: number;
+      let h: number;
+
+      if (Array.isArray(b.bbox) && b.bbox.length === 4) {
+        x = rect.x + b.bbox[0] * rect.w;
+        y = rect.y + b.bbox[1] * rect.h;
+        w = b.bbox[2] * rect.w;
+        h = b.bbox[3] * rect.h;
+      } else if (
+        typeof b.x === "number" &&
+        typeof b.y === "number" &&
+        typeof b.w === "number" &&
+        typeof b.h === "number"
+      ) {
+        const sx = b.frame_width ? rect.w / b.frame_width : 1;
+        const sy = b.frame_height ? rect.h / b.frame_height : 1;
+        x = rect.x + b.x * sx;
+        y = rect.y + b.y * sy;
+        w = b.w * sx;
+        h = b.h * sy;
+      } else {
+        continue;
+      }
+
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#B4B0D6";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, w, h);
+      ctx.restore();
+
+      const text = `${b.label ?? b.kind ?? "Logo"}${
+        typeof b.confidence === "number" ? ` ${Math.round(b.confidence * 100)}%` : ""
+      }`;
+      drawLabelTag(ctx, text, x, y, cssW, "#F4F4F5");
+    }
+
+    // (b2) Tracked people boxes
+    for (const person of trackedPeople) {
+      const [bx, by, bw, bh] = person.bbox;
+      const x = rect.x + bx * rect.w;
+      const y = rect.y + by * rect.h;
+      const w = bw * rect.w;
+      const h = bh * rect.h;
+      const dwellRounded = Math.round(person.dwell_sec);
+      const targetDwell = Math.round(person.min_dwell_sec || minDwell);
+
+      ctx.save();
+      if (person.counted) {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = "#10B981";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+        drawLabelTag(
+          ctx,
+          `Attendee #${person.track_id} · ${dwellRounded}s`,
+          x,
+          y,
+          cssW,
+          "#10B981",
+        );
+      } else if (person.in_perimeter) {
+        ctx.setLineDash([5, 3]);
+        ctx.strokeStyle = "#C9A0C7";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+        drawLabelTag(
+          ctx,
+          `#${person.track_id} · ${dwellRounded}s / ${targetDwell}s`,
+          x,
+          y,
+          cssW,
+          "#C9A0C7",
+        );
+      } else {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = "#71717A";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+        drawLabelTag(ctx, "Passerby", x, y, cssW, "#A1A1AA");
+      }
+    }
+  }, [
+    stageSize,
+    videoDims,
+    perimeter,
+    minDwell,
+    editingPerimeter,
+    hoveredCorner,
+    logoBoxes,
+    trackedPeople,
+  ]);
+
+  // Pointer interaction helpers for dragging perimeter corners
+  const getPointerInfo = useCallback(
+    (e: ReactPointerEvent<HTMLCanvasElement>) => {
+      const canvas = overlayRef.current;
+      if (!canvas) return null;
+      const bounds = canvas.getBoundingClientRect();
+      const px = e.clientX - bounds.left;
+      const py = e.clientY - bounds.top;
+      const rect = getRenderedVideoRect(
+        bounds.width,
+        bounds.height,
+        videoDims.width,
+        videoDims.height,
+      );
+      if (rect.w <= 0 || rect.h <= 0) return null;
+      return {
+        px,
+        py,
+        rect,
+        nx: clamp01((px - rect.x) / rect.w),
+        ny: clamp01((py - rect.y) / rect.h),
+      };
+    },
+    [videoDims],
+  );
+
+  const findNearestCorner = useCallback(
+    (px: number, py: number, rect: Rect): number | null => {
+      let bestIdx: number | null = null;
+      let bestDist = HANDLE_HIT_RADIUS_PX;
+      for (let i = 0; i < perimeter.length; i += 1) {
+        const cx = rect.x + perimeter[i][0] * rect.w;
+        const cy = rect.y + perimeter[i][1] * rect.h;
+        const dist = Math.hypot(px - cx, py - cy);
+        if (dist <= bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    },
+    [perimeter],
+  );
+
+  const handleCanvasPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLCanvasElement>) => {
+      if (!editingPerimeter) return;
+      const info = getPointerInfo(e);
+      if (!info) return;
+      const idx = findNearestCorner(info.px, info.py, info.rect);
+      if (idx === null) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      draggingCornerRef.current = idx;
+      setHoveredCorner(idx);
+    },
+    [editingPerimeter, findNearestCorner, getPointerInfo],
+  );
+
+  const handleCanvasPointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLCanvasElement>) => {
+      if (!editingPerimeter) return;
+      const info = getPointerInfo(e);
+      if (!info) return;
+
+      const dragIdx = draggingCornerRef.current;
+      if (dragIdx !== null) {
+        e.preventDefault();
+        setPerimeter((prev) =>
+          prev.map((pt, i) => (i === dragIdx ? [info.nx, info.ny] : pt)),
+        );
+        return;
+      }
+
+      const near = findNearestCorner(info.px, info.py, info.rect);
+      setHoveredCorner(near);
+    },
+    [editingPerimeter, findNearestCorner, getPointerInfo],
+  );
+
+  const handleCanvasPointerUp = useCallback((e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (draggingCornerRef.current !== null) {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      draggingCornerRef.current = null;
+    }
+  }, []);
+
+  // Persist min_dwell_sec immediately
+  const handleSelectMinDwell = useCallback(
+    async (val: AllowedMinDwellSec) => {
+      setMinDwell(val);
+      setSavingDwell(true);
+      setErrorMsg(null);
+      try {
+        const res = await fetch(
+          `/api/cv/sources/${encodeURIComponent(source.id)}/perimeter`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ min_dwell_sec: val }),
+          },
+        );
+        if (!res.ok) {
+          setErrorMsg(`Failed to update dwell threshold (${res.status})`);
+          return;
+        }
+        const data = (await res.json().catch(() => null)) as MediaSource | null;
+        const updated: MediaSource =
+          data && typeof data.id === "string"
+            ? data
+            : { ...source, min_dwell_sec: val, perimeter };
+        onSourceUpdated?.(updated);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to save dwell threshold");
+      } finally {
+        setSavingDwell(false);
+      }
+    },
+    [onSourceUpdated, perimeter, source],
+  );
+
+  // Persist perimeter polygon
+  const handleSavePerimeter = useCallback(async () => {
+    setSavingPerimeter(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch(
+        `/api/cv/sources/${encodeURIComponent(source.id)}/perimeter`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ perimeter }),
+        },
+      );
+      if (!res.ok) {
+        setErrorMsg(`Failed to save perimeter (${res.status})`);
+        return;
+      }
+      const data = (await res.json().catch(() => null)) as MediaSource | null;
+      const updated: MediaSource =
+        data && typeof data.id === "string"
+          ? data
+          : { ...source, perimeter, min_dwell_sec: minDwell };
+      setEditingPerimeter(false);
+      setHoveredCorner(null);
+      onSourceUpdated?.(updated);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to save perimeter");
+    } finally {
+      setSavingPerimeter(false);
+    }
+  }, [minDwell, onSourceUpdated, perimeter, source]);
+
+  const handleResetPerimeter = useCallback(() => {
+    setPerimeter(clonePerimeter(DEFAULT_STAND_PERIMETER));
+  }, []);
+
+  const handleCancelEditPerimeter = useCallback(() => {
+    setPerimeter(clonePerimeter(source.perimeter));
+    setEditingPerimeter(false);
+    setHoveredCorner(null);
+    draggingCornerRef.current = null;
+  }, [source.perimeter]);
+
+  const isFeedLive = mode === "webcam" ? live : archivePlaying && Boolean(source.url);
+  const canvasCursor = editingPerimeter
+    ? draggingCornerRef.current !== null
+      ? "cursor-grabbing"
+      : hoveredCorner !== null
+        ? "cursor-grab"
+        : "cursor-crosshair"
+    : "pointer-events-none";
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
+      {/* Monitor Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2D2A] bg-[#242320] px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={`h-2 w-2 shrink-0 rounded-full ${
+              isFeedLive ? "bg-emerald-400" : "bg-[#726E97]"
+            }`}
+          />
+          <span className="truncate text-xs font-medium text-zinc-100">{source.name}</span>
+          <span className="font-mono text-[11px] text-zinc-400">
+            {mode === "webcam"
+              ? live
+                ? "Live cam"
+                : "Webcam"
+              : archivePlaying
+                ? "Archive live"
+                : "Paused"}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {mode === "webcam" ? (
+            <button
+              type="button"
+              onClick={() => (live ? stopWebcam() : void startWebcam())}
+              className={`${
+                live
+                  ? "border border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
+                  : "bg-[#726E97] text-white hover:bg-[#807CA6]"
+              } inline-flex items-center gap-1.5 rounded-none px-3 py-1 font-mono text-[11px] font-medium transition-colors`}
+            >
+              {live ? (
+                <>
+                  <Square className="h-3 w-3" strokeWidth={1.5} /> Stop
+                </>
+              ) : (
+                <>
+                  <Camera className="h-3 w-3" strokeWidth={1.5} /> Start Live Cam
+                </>
+              )}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => void toggleArchivePlay()}
+                disabled={!source.url}
+                className="inline-flex items-center gap-1.5 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
+              >
+                {archivePlaying ? (
+                  <>
+                    <Pause className="h-3 w-3" strokeWidth={1.5} /> Pause
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3 w-3" strokeWidth={1.5} /> Play
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCvScanEnabled((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-none border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                  cvScanEnabled
+                    ? "border-[#726E97] bg-[#726E97] text-white hover:bg-[#807CA6]"
+                    : "border-[#3F3D38] bg-[#151412] text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                <Scan className="h-3 w-3" strokeWidth={1.5} />
+                Live CV Scan {cvScanEnabled ? "On" : "Off"}
+              </button>
+            </>
+          )}
+
+          {showCvHubLink && (
+            <Link
+              to="/cv"
+              className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+            >
+              CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* Video + Synchronized Overlay Stage */}
+      <div
+        ref={stageRef}
+        className="relative aspect-video w-full select-none bg-[#151412]"
+      >
+        {mode === "webcam" ? (
+          <>
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              onLoadedMetadata={syncVideoDimensions}
+              onResize={syncVideoDimensions}
+              className={`h-full w-full object-contain ${live ? "block" : "hidden"}`}
+            />
+            {!live && (
+              <div className="relative flex h-full w-full items-center justify-center">
+                {latestEvidence ? (
+                  <>
+                    <img
+                      src={latestEvidence}
+                      alt="Latest frame"
+                      className="h-full w-full object-cover opacity-55"
+                    />
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 p-4 text-center">
+                      <span className="font-mono text-[11px] text-zinc-300">
+                        Last snapshot · Click Start Live Cam for real-time feed
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-col items-center gap-2 p-4 text-center">
+                    <Camera className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />
+                    <span className="text-xs text-zinc-400">
+                      Click <span className="text-zinc-100">Start Live Cam</span> to monitor{" "}
+                      {brandName ?? source.name} live
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        ) : source.url ? (
+          <video
+            ref={videoRef}
+            src={source.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            crossOrigin="anonymous"
+            onLoadedMetadata={syncVideoDimensions}
+            onResize={syncVideoDimensions}
+            onPlay={() => setArchivePlaying(true)}
+            onPause={() => setArchivePlaying(false)}
+            className="h-full w-full object-contain"
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center">
+            <Video className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />
+            <span className="font-mono text-[11px] text-zinc-400">
+              No playable archive video URL configured
+            </span>
+          </div>
+        )}
+
+        <canvas
+          ref={overlayRef}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handleCanvasPointerMove}
+          onPointerUp={handleCanvasPointerUp}
+          onPointerCancel={handleCanvasPointerUp}
+          className={`absolute inset-0 h-full w-full ${
+            editingPerimeter ? "touch-none" : ""
+          } ${canvasCursor}`}
+        />
+      </div>
+
+      {/* Control Bar: Min Dwell + Edit Perimeter */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[11px] text-zinc-400">
+            Min time for count
+          </span>
+          <div className="inline-flex border border-[#2F2D2A] bg-[#151412]">
+            {DWELL_OPTIONS.map((val) => {
+              const active = minDwell === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  disabled={savingDwell}
+                  onClick={() => void handleSelectMinDwell(val)}
+                  className={`rounded-none border-r border-[#2F2D2A] px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors last:border-r-0 ${
+                    active
+                      ? "bg-[#726E97] font-medium text-white"
+                      : "bg-[#151412] text-zinc-400 hover:bg-[#242320] hover:text-zinc-100"
+                  }`}
+                >
+                  {val}s
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {editingPerimeter ? (
+            <>
+              <button
+                type="button"
+                disabled={savingPerimeter}
+                onClick={() => void handleSavePerimeter()}
+                className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-2.5 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
+              >
+                <Check className="h-3 w-3" strokeWidth={1.5} />
+                {savingPerimeter ? "Saving..." : "Save perimeter"}
+              </button>
+              <button
+                type="button"
+                disabled={savingPerimeter}
+                onClick={handleResetPerimeter}
+                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+              >
+                <RotateCcw className="h-3 w-3" strokeWidth={1.5} /> Reset
+              </button>
+              <button
+                type="button"
+                disabled={savingPerimeter}
+                onClick={handleCancelEditPerimeter}
+                className="inline-flex items-center gap-1 rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:text-zinc-100"
+              >
+                <X className="h-3 w-3" strokeWidth={1.5} /> Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditingPerimeter(true)}
+              className="inline-flex items-center gap-1.5 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+            >
+              <Crop className="h-3 w-3 text-zinc-400" strokeWidth={1.5} /> Edit perimeter
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Telemetry Footer */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2F2D2A] bg-[#151412] px-3 py-2 font-mono text-[11px]">
+        <div className="flex flex-wrap items-center gap-3 tabular-nums">
+          <span className="text-zinc-400">
+            In perimeter:{" "}
+            <span className="font-medium text-zinc-100">{inPerimeterCount}</span>
+          </span>
+          <span className="text-zinc-400">
+            Counted attendees:{" "}
+            <span
+              className={`font-medium ${
+                countedAttendees > 0 ? "text-emerald-400" : "text-zinc-100"
+              }`}
+            >
+              {countedAttendees}
+            </span>{" "}
+            <span className="text-zinc-500">(min {minDwell}s)</span>
+          </span>
+        </div>
+
+        <div className="min-w-0 truncate tabular-nums">
+          {errorMsg ? (
+            <span className="text-rose-300">{errorMsg}</span>
+          ) : lastHit ? (
+            <span className="text-[#B4B0D6]">Last logo hit: {lastHit}</span>
+          ) : editingPerimeter ? (
+            <span className="text-zinc-400">Drag corner handles to adjust stand zone</span>
+          ) : (
+            <span className="text-zinc-500">
+              {isScanningActive ? "Scanning 1.0s frames" : "Standby"}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

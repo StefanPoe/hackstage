@@ -1,20 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Camera, Check, ExternalLink, Plus, Settings2, Square, Video } from "lucide-react";
+import { Check, ExternalLink, Plus, Settings2, Video } from "lucide-react";
 import type { DetectionEvent, MediaSource } from "../types/contracts";
-
-interface BoxOverlay {
-  bbox?: [number, number, number, number];
-  x?: number;
-  y?: number;
-  w?: number;
-  h?: number;
-  frame_width?: number;
-  frame_height?: number;
-  label?: string;
-  kind?: string;
-  confidence?: number;
-}
+import { LiveVideoMonitor } from "./LiveVideoMonitor";
 
 interface BrandCctvMonitorProps {
   brandId: string;
@@ -35,252 +23,6 @@ function isWebcamSource(s: MediaSource): boolean {
 function isPlayableVideo(s: MediaSource): boolean {
   const url = (s.url ?? "").toLowerCase();
   return /\.(mp4|mov|webm|m4v)(\?.*)?$/.test(url);
-}
-
-function WebcamCameraCard({
-  source,
-  brandId,
-  brandName,
-  latestEvidence,
-  onDetection,
-}: {
-  source: MediaSource;
-  brandId: string;
-  brandName: string;
-  latestEvidence?: string | null;
-  onDetection: () => void;
-}) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const overlayRef = useRef<HTMLCanvasElement | null>(null);
-  const captureRef = useRef<HTMLCanvasElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const timerRef = useRef<number | null>(null);
-  const inFlightRef = useRef(false);
-
-  const [live, setLive] = useState(false);
-  const [camError, setCamError] = useState<string | null>(null);
-  const [lastHit, setLastHit] = useState<string | null>(null);
-
-  const drawBoxes = useCallback((boxes: BoxOverlay[], frameW: number, frameH: number) => {
-    const canvas = overlayRef.current;
-    if (!canvas) return;
-    canvas.width = frameW;
-    canvas.height = frameH;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, frameW, frameH);
-    for (const b of boxes) {
-      let x: number;
-      let y: number;
-      let w: number;
-      let h: number;
-
-      if (Array.isArray(b.bbox) && b.bbox.length === 4) {
-        x = b.bbox[0] * frameW;
-        y = b.bbox[1] * frameH;
-        w = b.bbox[2] * frameW;
-        h = b.bbox[3] * frameH;
-      } else if (
-        typeof b.x === "number" &&
-        typeof b.y === "number" &&
-        typeof b.w === "number" &&
-        typeof b.h === "number"
-      ) {
-        const sx = b.frame_width ? frameW / b.frame_width : 1;
-        const sy = b.frame_height ? frameH / b.frame_height : 1;
-        x = b.x * sx;
-        y = b.y * sy;
-        w = b.w * sx;
-        h = b.h * sy;
-      } else {
-        continue;
-      }
-
-      const color = b.kind === "person" || b.kind === "stand_people" ? "#C9A0C7" : "#B4B0D6";
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(x, y, w, h);
-      const text = `${b.label ?? b.kind ?? "hit"}${b.confidence ? ` ${Math.round(b.confidence * 100)}%` : ""}`;
-      ctx.font = "600 12px ui-monospace, SFMono-Regular, monospace";
-      const tw = ctx.measureText(text).width + 10;
-      const ty = Math.max(18, y);
-      ctx.fillStyle = "rgba(18, 17, 16, 0.85)";
-      ctx.fillRect(x, ty - 18, tw, 18);
-      ctx.fillStyle = "#F4F4F5";
-      ctx.fillText(text, x + 5, ty - 5);
-    }
-  }, []);
-
-  const stopCamera = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    const c = overlayRef.current;
-    if (c) {
-      c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
-    }
-    setLive(false);
-  }, []);
-
-  useEffect(() => stopCamera, [stopCamera]);
-
-  const sendFrame = useCallback(async () => {
-    const video = videoRef.current;
-    if (!video || video.readyState < 2 || inFlightRef.current) return;
-    const w = video.videoWidth || 640;
-    const h = video.videoHeight || 360;
-    const cap = captureRef.current ?? document.createElement("canvas");
-    captureRef.current = cap;
-    cap.width = w;
-    cap.height = h;
-    const ctx = cap.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, w, h);
-
-    inFlightRef.current = true;
-    try {
-      const blob = await new Promise<Blob | null>((resolve) =>
-        cap.toBlob((b) => resolve(b), "image/jpeg", 0.82),
-      );
-      if (!blob) return;
-      const form = new FormData();
-      form.append("file", blob, "frame.jpg");
-      form.append("source_id", source.id);
-      form.append("source_name", source.name);
-      form.append("brand_id", brandId);
-
-      const res = await fetch("/api/cv/analyze-frame", { method: "POST", body: form });
-      if (!res.ok) return;
-      const json = (await res.json()) as {
-        boxes?: BoxOverlay[];
-        detections?: Array<{ brand_id: string; brand_name?: string; confidence?: number }>;
-      };
-      drawBoxes(json.boxes ?? [], w, h);
-      const brandHits = (json.detections ?? []).filter((d) => d.brand_id === brandId);
-      if (brandHits.length > 0) {
-        const best = brandHits[0];
-        setLastHit(
-          `${brandName} · ${Math.round((best.confidence ?? 0.8) * 100)}% @ ${new Date().toLocaleTimeString([], { hour12: false })}`,
-        );
-        onDetection();
-      }
-    } catch {
-      // ignore transient frame errors
-    } finally {
-      inFlightRef.current = false;
-    }
-  }, [brandId, brandName, drawBoxes, onDetection, source.id, source.name]);
-
-  const startCamera = useCallback(async () => {
-    setCamError(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 360 } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      setLive(true);
-      timerRef.current = window.setInterval(() => void sendFrame(), 1500);
-    } catch (err) {
-      setCamError(err instanceof Error ? err.message : "Could not access browser camera");
-    }
-  }, [sendFrame]);
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#151412]">
-      <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${live ? "bg-emerald-400" : "bg-[#726E97]"}`}
-          />
-          <span className="truncate text-xs font-medium text-zinc-100">{source.name}</span>
-          <span className="font-mono text-[11px] text-zinc-500">
-            {live ? "Live cam" : "Webcam"}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => (live ? stopCamera() : void startCamera())}
-          className={`${
-            live
-              ? "border border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
-              : "bg-[#726E97] text-white hover:bg-[#807CA6]"
-          } inline-flex items-center gap-1 rounded-none px-3 py-1 font-mono text-[11px] font-medium transition-colors`}
-        >
-          {live ? (
-            <>
-              <Square className="h-3 w-3" strokeWidth={1.5} /> Stop
-            </>
-          ) : (
-            <>
-              <Camera className="h-3 w-3" strokeWidth={1.5} /> Start Live Cam
-            </>
-          )}
-        </button>
-      </div>
-
-      <div className="relative aspect-video w-full bg-[#151412]">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={`h-full w-full object-cover ${live ? "block" : "hidden"}`}
-        />
-        <canvas
-          ref={overlayRef}
-          className={`pointer-events-none absolute inset-0 h-full w-full ${live ? "block" : "hidden"}`}
-        />
-        {!live && (
-          <div className="relative flex h-full w-full items-center justify-center">
-            {latestEvidence ? (
-              <>
-                <img
-                  src={latestEvidence}
-                  alt="Latest frame"
-                  className="h-full w-full object-cover opacity-55"
-                />
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 p-4 text-center">
-                  <span className="font-mono text-[11px] text-zinc-400">
-                    Last snapshot · Click Start Live Cam for real-time feed
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col items-center gap-2 p-4 text-center">
-                <Camera className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />
-                <span className="text-xs text-zinc-400">
-                  Click <span className="text-zinc-100">Start Live Cam</span> to monitor {brandName} live
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {(camError || lastHit) && (
-        <div className="border-t border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2 font-mono text-[11px]">
-          {camError ? (
-            <span className="text-rose-300">{camError}</span>
-          ) : (
-            <span className="text-zinc-100 tabular-nums">Detected: {lastHit}</span>
-          )}
-        </div>
-      )}
-    </div>
-  );
 }
 
 export function BrandCctvMonitor({
@@ -473,15 +215,17 @@ export function BrandCctvMonitor({
       ) : (
         <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2">
           {assignedSources.map((src) => {
-            if (isWebcamSource(src)) {
+            if (isWebcamSource(src) || isPlayableVideo(src)) {
               return (
-                <WebcamCameraCard
+                <LiveVideoMonitor
                   key={src.id}
+                  mode={isWebcamSource(src) ? "webcam" : "archive"}
                   source={src}
                   brandId={brandId}
                   brandName={brandName}
                   latestEvidence={latestEvidenceFor(src.id)}
                   onDetection={() => void onRefresh()}
+                  showCvHubLink={!isWebcamSource(src)}
                 />
               );
             }
@@ -511,17 +255,7 @@ export function BrandCctvMonitor({
                 </div>
 
                 <div className="relative aspect-video w-full bg-[#151412]">
-                  {isPlayableVideo(src) && src.url ? (
-                    <video
-                      src={src.url}
-                      autoPlay
-                      controls
-                      playsInline
-                      loop
-                      muted
-                      className="h-full w-full object-cover"
-                    />
-                  ) : evidence ? (
+                  {evidence ? (
                     <button
                       type="button"
                       className="block h-full w-full"
