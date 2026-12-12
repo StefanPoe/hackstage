@@ -33,7 +33,7 @@ export function ComputerVisionPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#343D38] pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded border border-blue-500/30 bg-blue-500/10 text-blue-400">
+          <div className="flex h-8 w-8 items-center justify-center rounded border border-[#7C98B3]/40 bg-[#7C98B3]/15 text-[#7C98B3]">
             <Camera className="h-4 w-4" />
           </div>
           <div>
@@ -50,12 +50,12 @@ export function ComputerVisionPage() {
           to="/"
           className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-xs text-zinc-100"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-3.5 w-3.5 text-[#F9A03F]" />
           Main Dash
         </Link>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-blue-500/80 bg-[#252B28]">
+      <div className="overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#7C98B3] bg-[#252B28]">
         <div className="border-b border-[#343D38] bg-[#2B322E] px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
           Planned Pipeline Modules
         </div>
@@ -67,7 +67,7 @@ export function ComputerVisionPage() {
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] text-blue-400/90">{m.id}</span>
+                  <span className="font-mono text-[11px] text-[#F9A03F]">{m.id}</span>
                   <span className="text-sm font-medium text-zinc-100">{m.title}</span>
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-400">{m.detail}</p>

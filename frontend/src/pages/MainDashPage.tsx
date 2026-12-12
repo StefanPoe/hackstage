@@ -2,10 +2,10 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight, Camera, ShieldCheck } from "lucide-react";
 
 const KPI_CELLS = [
-  { label: "ACTIVE FEEDS", value: "--", source: "CV", dot: "bg-blue-400" },
-  { label: "PARTNER BRANDS", value: "--", source: "STATUS", dot: "bg-violet-400" },
-  { label: "AVG CONTRACT PROGRESS", value: "--", source: "STATUS", dot: "bg-indigo-400" },
-  { label: "OPEN ALERTS", value: "--", source: "CV + STATUS", dot: "bg-slate-400" },
+  { label: "ACTIVE FEEDS", value: "--", source: "CV", dot: "bg-[#7C98B3]" },
+  { label: "PARTNER BRANDS", value: "--", source: "STATUS", dot: "bg-[#80D39B]" },
+  { label: "AVG CONTRACT PROGRESS", value: "--", source: "STATUS", dot: "bg-[#80D39B]" },
+  { label: "OPEN ALERTS", value: "--", source: "CV + STATUS", dot: "bg-[#F9A03F]" },
 ];
 
 const CV_CHANNELS = [
@@ -38,19 +38,19 @@ export function MainDashPage() {
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <Link
             to="/cv"
-            className="btn-chrome-cobalt inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-blue-100"
+            className="btn-chrome-steel inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-[#D6E4F0]"
           >
-            <Camera className="h-3.5 w-3.5 text-blue-300" />
+            <Camera className="h-3.5 w-3.5 text-[#7C98B3]" />
             Computer Vision
-            <ArrowUpRight className="h-3.5 w-3.5 text-blue-300/80" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-[#F9A03F]" />
           </Link>
           <Link
             to="/status"
-            className="btn-chrome-violet inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-violet-100"
+            className="btn-chrome-mint inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-[#D8F3E1]"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-violet-300" />
+            <ShieldCheck className="h-3.5 w-3.5 text-[#80D39B]" />
             Status
-            <ArrowUpRight className="h-3.5 w-3.5 text-violet-300/80" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-[#F9A03F]" />
           </Link>
         </div>
       </div>
@@ -60,11 +60,11 @@ export function MainDashPage() {
         {KPI_CELLS.map((cell) => (
           <div key={cell.label} className="px-4 py-3.5">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-zinc-400">
-                <span className={`h-1.5 w-1.5 rounded-full ${cell.dot} opacity-85`} />
+              <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-zinc-300">
+                <span className={`h-1.5 w-1.5 rounded-full ${cell.dot}`} />
                 {cell.label}
               </span>
-              <span className="font-mono text-[10px] text-zinc-600">
+              <span className="font-mono text-[10px] text-zinc-500">
                 {cell.source}
               </span>
             </div>
@@ -77,15 +77,15 @@ export function MainDashPage() {
 
       {/* Two Operational Module Panels */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Computer Vision Module Panel */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-blue-500/80 bg-[#252B28]">
+        {/* Computer Vision Module Panel (#7C98B3) */}
+        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#7C98B3] bg-[#252B28]">
           <div className="flex items-center justify-between border-b border-[#343D38] bg-[#2B322E] px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <Camera className="h-4 w-4 text-blue-400" />
+              <Camera className="h-4 w-4 text-[#7C98B3]" />
               <span className="text-sm font-semibold text-zinc-100">
                 Computer Vision
               </span>
-              <span className="rounded border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[10px] text-blue-300">
+              <span className="rounded border border-[#7C98B3]/40 bg-[#7C98B3]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#A8C1D8]">
                 STANDBY
               </span>
             </div>
@@ -94,7 +94,7 @@ export function MainDashPage() {
               className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
             >
               OPEN MODULE
-              <ArrowUpRight className="h-3 w-3 text-blue-300" />
+              <ArrowUpRight className="h-3 w-3 text-[#F9A03F]" />
             </Link>
           </div>
 
@@ -106,12 +106,12 @@ export function MainDashPage() {
               >
                 <div>
                   <div className="font-medium text-zinc-200">{ch.name}</div>
-                  <div className="font-mono text-[10px] text-zinc-500">
+                  <div className="font-mono text-[10px] text-zinc-400">
                     {ch.route}
                   </div>
                 </div>
-                <span className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-500">
-                  <span className="h-1.5 w-1.5 rounded-full bg-zinc-600" />
+                <span className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
                   {ch.status}
                 </span>
               </div>
@@ -120,21 +120,21 @@ export function MainDashPage() {
 
           <div className="mt-auto flex items-center justify-between border-t border-[#343D38] bg-[#1B201D] px-4 py-2 font-mono text-[11px] text-zinc-400">
             <span>/api/cv</span>
-            <Link to="/cv" className="text-blue-300/90 hover:text-blue-200">
+            <Link to="/cv" className="text-[#7C98B3] hover:text-[#A8C1D8]">
               Configure feeds →
             </Link>
           </div>
         </div>
 
-        {/* Sponsor Status Module Panel */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-violet-500/80 bg-[#252B28]">
+        {/* Sponsor Status Module Panel (#80D39B) */}
+        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#80D39B] bg-[#252B28]">
           <div className="flex items-center justify-between border-b border-[#343D38] bg-[#2B322E] px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-violet-400" />
+              <ShieldCheck className="h-4 w-4 text-[#80D39B]" />
               <span className="text-sm font-semibold text-zinc-100">
                 Sponsor Status
               </span>
-              <span className="rounded border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 font-mono text-[10px] text-violet-300">
+              <span className="rounded border border-[#80D39B]/40 bg-[#80D39B]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#A7E6BA]">
                 STANDBY
               </span>
             </div>
@@ -143,7 +143,7 @@ export function MainDashPage() {
               className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
             >
               OPEN MODULE
-              <ArrowUpRight className="h-3 w-3 text-violet-300" />
+              <ArrowUpRight className="h-3 w-3 text-[#F9A03F]" />
             </Link>
           </div>
 
@@ -155,12 +155,12 @@ export function MainDashPage() {
               >
                 <div>
                   <div className="font-medium text-zinc-200">{row.name}</div>
-                  <div className="font-mono text-[10px] text-zinc-500">
+                  <div className="font-mono text-[10px] text-zinc-400">
                     {row.metric}
                   </div>
                 </div>
-                <span className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-500">
-                  <span className="h-1.5 w-1.5 rounded-full bg-zinc-600" />
+                <span className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
                   {row.status}
                 </span>
               </div>
@@ -169,7 +169,7 @@ export function MainDashPage() {
 
           <div className="mt-auto flex items-center justify-between border-t border-[#343D38] bg-[#1B201D] px-4 py-2 font-mono text-[11px] text-zinc-400">
             <span>/api/status</span>
-            <Link to="/status" className="text-violet-300/90 hover:text-violet-200">
+            <Link to="/status" className="text-[#80D39B] hover:text-[#A7E6BA]">
               Inspect brands & alerts →
             </Link>
           </div>

@@ -3,6 +3,10 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --ss-bg: #1f2421;
+    --ss-mint: #80d39b;
+    --ss-steel: #7c98b3;
+    --ss-accent: #f9a03f;
   }
 
   body {
@@ -17,73 +21,80 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Machined chrome / brushed-metal tactile buttons */
+/* Machined neutral graphite chrome button */
 .btn-chrome {
-  background: linear-gradient(180deg, #2b2c34 0%, #191a20 52%, #131419 100%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: linear-gradient(180deg, #353d38 0%, #242a27 52%, #1c211e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
-    0 1px 2px rgba(0, 0, 0, 0.55);
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.45);
   transition: all 140ms ease;
 }
 
 .btn-chrome:hover {
-  background: linear-gradient(180deg, #363844 0%, #21222a 52%, #181920 100%);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: linear-gradient(180deg, #404a44 0%, #2b322e 52%, #222825 100%);
+  border-color: rgba(255, 255, 255, 0.26);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-    0 2px 8px rgba(0, 0, 0, 0.6);
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
 .btn-chrome:active {
   transform: translateY(0.5px);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
-/* Cobalt chrome button (Computer Vision) */
-.btn-chrome-cobalt {
-  background: linear-gradient(180deg, #1e2f52 0%, #141f38 55%, #0f172b 100%);
-  border: 1px solid rgba(96, 165, 250, 0.38);
+/* Steel Blue (#7C98B3) chrome button — Computer Vision */
+.btn-chrome-steel {
+  background: linear-gradient(180deg, #32414f 0%, #24303a 55%, #1d262e 100%);
+  border: 1px solid rgba(124, 152, 179, 0.48);
   box-shadow:
-    inset 0 1px 0 rgba(191, 219, 254, 0.28),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
-    0 1px 2px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 rgba(196, 214, 232, 0.3),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.45);
   transition: all 140ms ease;
 }
 
-.btn-chrome-cobalt:hover {
-  background: linear-gradient(180deg, #273e6b 0%, #19294a 55%, #121e38 100%);
-  border-color: rgba(96, 165, 250, 0.62);
+.btn-chrome-steel:hover {
+  background: linear-gradient(180deg, #3c4f60 0%, #2b3946 55%, #222d37 100%);
+  border-color: rgba(124, 152, 179, 0.78);
   box-shadow:
-    inset 0 1px 0 rgba(219, 234, 254, 0.38),
-    0 2px 10px rgba(59, 130, 246, 0.2);
+    inset 0 1px 0 rgba(220, 234, 247, 0.4),
+    0 2px 10px rgba(124, 152, 179, 0.22);
 }
 
-/* Violet chrome button (Sponsor Status) */
-.btn-chrome-violet {
-  background: linear-gradient(180deg, #312152 0%, #201538 55%, #170f29 100%);
-  border: 1px solid rgba(167, 139, 250, 0.38);
+/* Mint (#80D39B) chrome button — Sponsor Status */
+.btn-chrome-mint {
+  background: linear-gradient(180deg, #274131 0%, #1d3125 55%, #17271d 100%);
+  border: 1px solid rgba(128, 211, 155, 0.46);
   box-shadow:
-    inset 0 1px 0 rgba(221, 214, 254, 0.28),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
-    0 1px 2px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 rgba(198, 240, 212, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.45);
   transition: all 140ms ease;
 }
 
-.btn-chrome-violet:hover {
-  background: linear-gradient(180deg, #402b6b 0%, #2a1c4a 55%, #1e1436 100%);
-  border-color: rgba(167, 139, 250, 0.62);
+.btn-chrome-mint:hover {
+  background: linear-gradient(180deg, #30503c 0%, #233b2d 55%, #1c2f23 100%);
+  border-color: rgba(128, 211, 155, 0.78);
   box-shadow:
-    inset 0 1px 0 rgba(237, 233, 254, 0.38),
-    0 2px 10px rgba(139, 92, 246, 0.2);
+    inset 0 1px 0 rgba(218, 247, 227, 0.38),
+    0 2px 10px rgba(128, 211, 155, 0.22);
 }
 
-/* Brushed chrome metallic brand mark */
-.chrome-mark {
-  background: linear-gradient(135deg, #f8fafc 0%, #c7d2fe 38%, #94a3b8 70%, #475569 100%);
+/* Warm Amber (#F9A03F) chrome accent button */
+.btn-chrome-accent {
+  background: linear-gradient(180deg, #573d1e 0%, #3f2c15 55%, #30210f 100%);
+  border: 1px solid rgba(249, 160, 63, 0.52);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    0 1px 3px rgba(0, 0, 0, 0.65);
+    inset 0 1px 0 rgba(254, 215, 170, 0.32),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+  transition: all 140ms ease;
+}
+
+.btn-chrome-accent:hover {
+  background: linear-gradient(180deg, #694923 0%, #4c3519 55%, #3a2812 100%);
+  border-color: rgba(249, 160, 63, 0.8);
 }
