@@ -1,3 +1,602 @@
-from fastapi import APIRouter
+from __future__ import annotations
+
+import inspect
+import json
+import re
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from fastapi import APIRouter, Body, HTTPException, Query
+from pydantic import BaseModel
+
+from database import get_connection, init_db
+from schemas import (
+    AlertNotification,
+    BrandMiniDash,
+    BrandProgress,
+    ChannelPlatform,
+    DetectionEvent,
+    EventChannel,
+    EventChannelCreate,
+    LivestreamTimestamp,
+    MediaSource,
+    SocialCapture,
+)
+from services import status_engine
+from ws_manager import broadcaster
 
 router = APIRouter(tags=["channels"])
+
+DEFAULT_CONTENT_TYPES: dict[ChannelPlatform, list[str]] = {
+    "instagram": ["post", "story", "reel"],
+    "youtube": ["livestream", "video"],
+    "tiktok": ["tiktok"],
+    "hashtag": ["hashtag"],
+    "location": ["location"],
+}
+
+
+class ChannelScanRequest(BaseModel):
+    sample_text: Optional[str] = None
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def _iso(value: Optional[str]) -> str:
+    if not value:
+        return _now_iso()
+    try:
+        dt = datetime.fromisoformat(value.replace(" ", "T"))
+    except ValueError:
+        return _now_iso()
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.isoformat()
+
+
+def _json_loads(raw: Optional[str], default: Any) -> Any:
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+def _format_timestamp_label(sec: int) -> str:
+    sec = max(0, int(sec))
+    h, rem = divmod(sec, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+
+
+def _youtube_deep_link(url: str, sec: int) -> str:
+    clean = (url or "").strip()
+    if not clean:
+        return ""
+    lower = clean.lower()
+    if "youtube.com" in lower or "youtu.be" in lower:
+        base = re.sub(r"([?&])t=\d+s?(&?)", lambda m: m.group(1) if m.group(2) else "", clean).rstrip("?&")
+        sep = "&" if "?" in base else "?"
+        return f"{base}{sep}t={max(0, int(sec))}s"
+    return clean
+
+
+def _row_to_channel(row: sqlite3.Row) -> EventChannel:
+    return EventChannel(
+        id=row["id"],
+        platform=row["platform"],
+        identifier=row["identifier"],
+        display_name=row["display_name"],
+        content_types=_json_loads(row["content_types_json"], []),
+        status=row["status"],
+        last_scanned_at=_iso(row["last_scanned_at"]) if row["last_scanned_at"] else None,
+        items_found=int(row["items_found"] or 0),
+        created_at=_iso(row["created_at"]),
+    )
+
+
+def _row_to_livestream_ts(row: sqlite3.Row) -> LivestreamTimestamp:
+    sec = int(row["timestamp_sec"] or 0)
+    url = row["livestream_url"] or ""
+    return LivestreamTimestamp(
+        id=row["id"],
+        brand_id=row["brand_id"],
+        brand_name=row["brand_name"],
+        channel_id=row["channel_id"],
+        source_id=row["source_id"],
+        livestream_title=row["livestream_title"],
+        livestream_url=url,
+        deep_link_url=_youtube_deep_link(url, sec),
+        timestamp_sec=sec,
+        timestamp_label=row["timestamp_label"] or _format_timestamp_label(sec),
+        method=row["method"] or "ocr",
+        confidence=float(row["confidence"] or 0.0),
+        created_at=_iso(row["created_at"]),
+    )
+
+
+def _row_to_social_capture(row: sqlite3.Row) -> SocialCapture:
+    return SocialCapture(
+        id=row["id"],
+        brand_id=row["brand_id"],
+        brand_name=row["brand_name"],
+        channel_id=row["channel_id"],
+        platform=row["platform"],
+        content_type=row["content_type"] or "post",
+        author_handle=row["author_handle"],
+        post_url=row["post_url"],
+        caption=row["caption"] or "",
+        hashtag_or_location=row["hashtag_or_location"],
+        screenshot_url=row["screenshot_url"],
+        confidence=float(row["confidence"] or 0.0),
+        captured_at=_iso(row["captured_at"]),
+    )
+
+
+def _load_brands(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT id, name, tier, logo_url, keywords_json FROM brands ORDER BY rowid").fetchall()
+    return [
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "tier": r["tier"],
+            "logo_url": r["logo_url"],
+            "keywords": _json_loads(r["keywords_json"], []),
+        }
+        for r in rows
+    ]
+
+
+def _fallback_scan_channel(
+    channel: dict[str, Any],
+    brands: list[dict[str, Any]],
+    sample_text: Optional[str] = None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Self-contained fallback scanner used when cv_engine.channel_scraper is unavailable."""
+    text = (sample_text or "").strip()
+    if not text or not brands:
+        return {"livestream_timestamps": [], "social_captures": []}
+
+    lower = text.lower()
+    platform = channel["platform"]
+    identifier = channel["identifier"]
+    content_types = channel.get("content_types") or DEFAULT_CONTENT_TYPES.get(platform, ["post"])
+    livestream_hits: list[dict[str, Any]] = []
+    social_hits: list[dict[str, Any]] = []
+
+    for idx, brand in enumerate(brands):
+        terms = [brand["name"], *(brand.get("keywords") or [])]
+        matched = next((t for t in terms if t and t.lower() in lower), None)
+        if not matched:
+            continue
+
+        if platform == "youtube":
+            sec = 45 + idx * 35
+            url = identifier if identifier.startswith("http") else f"https://www.youtube.com/{identifier.lstrip('/')}"
+            livestream_hits.append(
+                {
+                    "brand_id": brand["id"],
+                    "livestream_title": channel.get("display_name") or identifier,
+                    "livestream_url": url,
+                    "timestamp_sec": sec,
+                    "timestamp_label": _format_timestamp_label(sec),
+                    "method": "ocr",
+                    "confidence": 0.86,
+                }
+            )
+        else:
+            author = identifier if identifier.startswith("@") else f"@{identifier.lstrip('#@').replace(' ', '_').lower()}"
+            tag_or_loc = identifier if platform in ("hashtag", "location") else None
+            social_hits.append(
+                {
+                    "brand_id": brand["id"],
+                    "platform": platform,
+                    "content_type": content_types[0] if content_types else "post",
+                    "author_handle": author,
+                    "post_url": identifier if identifier.startswith("http") else None,
+                    "caption": text[:280],
+                    "hashtag_or_location": tag_or_loc,
+                    "screenshot_url": None,
+                    "confidence": 0.84,
+                }
+            )
+
+    return {"livestream_timestamps": livestream_hits, "social_captures": social_hits}
+
+
+async def _run_scraper(
+    channel_dict: dict[str, Any],
+    brands: list[dict[str, Any]],
+    sample_text: Optional[str],
+) -> tuple[dict[str, list[dict[str, Any]]], bool]:
+    try:
+        from cv_engine import channel_scraper  # type: ignore[import-not-found]
+
+        scan_fn = getattr(channel_scraper, "scan_channel")
+    except (ImportError, AttributeError):
+        return _fallback_scan_channel(channel_dict, brands, sample_text=sample_text), True
+
+    result = scan_fn(channel_dict, brands, sample_text=sample_text)
+    if inspect.isawaitable(result):
+        result = await result
+    if not isinstance(result, dict):
+        return {"livestream_timestamps": [], "social_captures": []}, False
+    return {
+        "livestream_timestamps": list(result.get("livestream_timestamps") or []),
+        "social_captures": list(result.get("social_captures") or []),
+    }, False
+
+
+async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = None) -> dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Channel not found")
+        channel = _row_to_channel(row)
+        brands = _load_brands(conn)
+    finally:
+        conn.close()
+
+    valid_brand_ids = {b["id"] for b in brands}
+    channel_dict = channel.model_dump()
+    scraped, used_fallback = await _run_scraper(channel_dict, brands, sample_text)
+
+    source_id = f"channel_{channel_id}"
+    now = _now_iso()
+    saved_ls_ids: list[str] = []
+    saved_sc_ids: list[str] = []
+    detections_to_record: list[dict[str, Any]] = []
+
+    conn = get_connection()
+    try:
+        for item in scraped["livestream_timestamps"]:
+            bid = item.get("brand_id")
+            if bid not in valid_brand_ids:
+                continue
+            ls_id = item.get("id") or _new_id("lst")
+            sec = max(0, int(item.get("timestamp_sec") or 0))
+            label = item.get("timestamp_label") or _format_timestamp_label(sec)
+            method = str(item.get("method") or "ocr")
+            conf = max(0.0, min(1.0, float(item.get("confidence") or 0.8)))
+            title = str(item.get("livestream_title") or channel.display_name)
+            url = str(item.get("livestream_url") or channel.identifier)
+            conn.execute(
+                """
+                INSERT INTO livestream_timestamps
+                    (id, brand_id, channel_id, source_id, livestream_title, livestream_url,
+                     timestamp_sec, timestamp_label, method, confidence, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (ls_id, bid, channel_id, item.get("source_id") or source_id, title, url, sec, label, method, conf, now),
+            )
+            saved_ls_ids.append(ls_id)
+            det_kind = "audio_shoutout" if method in ("audio", "transcript", "whisper") else "logo_screentime"
+            det_val = 1.0 if det_kind == "audio_shoutout" else float(item.get("duration_sec") or 5.0)
+            detections_to_record.append(
+                {
+                    "brand_id": bid,
+                    "kind": det_kind,
+                    "value": det_val,
+                    "confidence": conf,
+                    "evidence_url": item.get("screenshot_url"),
+                    "metadata": {"channel_id": channel_id, "livestream_timestamp_id": ls_id, "timestamp_sec": sec},
+                }
+            )
+
+        for item in scraped["social_captures"]:
+            bid = item.get("brand_id")
+            if bid not in valid_brand_ids:
+                continue
+            sc_id = item.get("id") or _new_id("soc")
+            conf = max(0.0, min(1.0, float(item.get("confidence") or 0.8)))
+            conn.execute(
+                """
+                INSERT INTO social_captures
+                    (id, brand_id, channel_id, platform, content_type, author_handle, post_url,
+                     caption, hashtag_or_location, screenshot_url, confidence, captured_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sc_id,
+                    bid,
+                    channel_id,
+                    str(item.get("platform") or channel.platform),
+                    str(item.get("content_type") or (channel.content_types[0] if channel.content_types else "post")),
+                    str(item.get("author_handle") or channel.identifier),
+                    item.get("post_url"),
+                    str(item.get("caption") or ""),
+                    item.get("hashtag_or_location"),
+                    item.get("screenshot_url"),
+                    conf,
+                    now,
+                ),
+            )
+            saved_sc_ids.append(sc_id)
+            detections_to_record.append(
+                {
+                    "brand_id": bid,
+                    "kind": "social_mention",
+                    "value": 1.0,
+                    "confidence": conf,
+                    "evidence_url": item.get("screenshot_url"),
+                    "metadata": {"channel_id": channel_id, "social_capture_id": sc_id, "platform": channel.platform},
+                }
+            )
+
+        added_total = len(saved_ls_ids) + len(saved_sc_ids)
+        conn.execute(
+            "UPDATE event_channels SET status = 'ready', last_scanned_at = ?, items_found = items_found + ? WHERE id = ?",
+            (now, added_total, channel_id),
+        )
+        updated_row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
+        conn.commit()
+        updated_channel = _row_to_channel(updated_row)
+    finally:
+        conn.close()
+
+    for det in detections_to_record:
+        try:
+            status_engine.record_detection_event(
+                source_id=source_id,
+                brand_id=det["brand_id"],
+                kind=det["kind"],
+                value=det["value"],
+                confidence=det["confidence"],
+                evidence_url=det["evidence_url"],
+                metadata=det["metadata"],
+            )
+        except Exception:
+            pass
+
+    summary_msg = (
+        f"Scanned {updated_channel.identifier} ({updated_channel.platform}): "
+        f"+{len(saved_sc_ids)} social capture(s), +{len(saved_ls_ids)} livestream timestamp(s)."
+    )
+    await broadcaster.broadcast(
+        "channel.scan_complete",
+        {
+            "channel_id": channel_id,
+            "platform": updated_channel.platform,
+            "identifier": updated_channel.identifier,
+            "items_added": len(saved_ls_ids) + len(saved_sc_ids),
+            "livestream_timestamps_added": len(saved_ls_ids),
+            "social_captures_added": len(saved_sc_ids),
+            "items_found": updated_channel.items_found,
+            "message": summary_msg,
+        },
+    )
+
+    return {
+        "channel": updated_channel.model_dump(mode="json"),
+        "items_added": len(saved_ls_ids) + len(saved_sc_ids),
+        "livestream_timestamps_added": len(saved_ls_ids),
+        "social_captures_added": len(saved_sc_ids),
+        "used_fallback": used_fallback,
+        "message": summary_msg,
+    }
+
+
+@router.get("/api/channels", response_model=list[EventChannel])
+async def list_channels() -> list[EventChannel]:
+    init_db()
+    conn = get_connection()
+    try:
+        rows = conn.execute("SELECT * FROM event_channels ORDER BY rowid DESC").fetchall()
+        return [_row_to_channel(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@router.post("/api/channels", response_model=EventChannel, status_code=201)
+async def create_channel(payload: EventChannelCreate) -> EventChannel:
+    init_db()
+    identifier = payload.identifier.strip()
+    if not identifier:
+        raise HTTPException(status_code=400, detail="Channel identifier is required")
+    display_name = (payload.display_name or "").strip() or identifier
+    content_types = [c.strip() for c in payload.content_types if c.strip()] or DEFAULT_CONTENT_TYPES[payload.platform]
+    channel_id = _new_id("ch")
+    created_at = _now_iso()
+
+    conn = get_connection()
+    try:
+        conn.execute(
+            """
+            INSERT INTO event_channels
+                (id, platform, identifier, display_name, content_types_json, status, items_found, created_at)
+            VALUES (?, ?, ?, ?, ?, 'idle', 0, ?)
+            """,
+            (channel_id, payload.platform, identifier, display_name, json.dumps(content_types), created_at),
+        )
+        row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
+        conn.commit()
+        return _row_to_channel(row)
+    finally:
+        conn.close()
+
+
+@router.post("/api/channels/scan-all")
+async def scan_all_channels(payload: Optional[ChannelScanRequest] = Body(default=None)) -> dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    try:
+        ids = [r["id"] for r in conn.execute("SELECT id FROM event_channels ORDER BY rowid").fetchall()]
+    finally:
+        conn.close()
+
+    sample_text = payload.sample_text if payload else None
+    results: list[dict[str, Any]] = []
+    for cid in ids:
+        results.append(await _scan_single_channel(cid, sample_text=sample_text))
+
+    return {
+        "channels_scanned": len(results),
+        "total_items_added": sum(r["items_added"] for r in results),
+        "livestream_timestamps_added": sum(r["livestream_timestamps_added"] for r in results),
+        "social_captures_added": sum(r["social_captures_added"] for r in results),
+        "results": results,
+    }
+
+
+@router.get("/api/channels/livestream-timestamps", response_model=list[LivestreamTimestamp])
+async def list_livestream_timestamps(
+    brand_id: Optional[str] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[LivestreamTimestamp]:
+    init_db()
+    conn = get_connection()
+    try:
+        base = "SELECT t.*, b.name AS brand_name FROM livestream_timestamps t LEFT JOIN brands b ON b.id = t.brand_id"
+        if brand_id:
+            rows = conn.execute(f"{base} WHERE t.brand_id = ? ORDER BY t.rowid DESC LIMIT ?", (brand_id, limit)).fetchall()
+        else:
+            rows = conn.execute(f"{base} ORDER BY t.rowid DESC LIMIT ?", (limit,)).fetchall()
+        return [_row_to_livestream_ts(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@router.get("/api/channels/social-captures", response_model=list[SocialCapture])
+async def list_social_captures(
+    brand_id: Optional[str] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[SocialCapture]:
+    init_db()
+    conn = get_connection()
+    try:
+        base = "SELECT s.*, b.name AS brand_name FROM social_captures s LEFT JOIN brands b ON b.id = s.brand_id"
+        if brand_id:
+            rows = conn.execute(f"{base} WHERE s.brand_id = ? ORDER BY s.rowid DESC LIMIT ?", (brand_id, limit)).fetchall()
+        else:
+            rows = conn.execute(f"{base} ORDER BY s.rowid DESC LIMIT ?", (limit,)).fetchall()
+        return [_row_to_social_capture(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@router.post("/api/channels/{channel_id}/scan")
+async def scan_channel_endpoint(
+    channel_id: str,
+    payload: Optional[ChannelScanRequest] = Body(default=None),
+) -> dict[str, Any]:
+    return await _scan_single_channel(channel_id, sample_text=payload.sample_text if payload else None)
+
+
+@router.delete("/api/channels/{channel_id}")
+async def delete_channel(channel_id: str) -> dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    try:
+        cur = conn.execute("DELETE FROM event_channels WHERE id = ?", (channel_id,))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Channel not found")
+        return {"deleted": True, "id": channel_id}
+    finally:
+        conn.close()
+
+
+@router.get("/api/brands/{brand_id}/mini-dash", response_model=BrandMiniDash)
+async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
+    brand_data = status_engine.get_brand(brand_id)
+    if brand_data is None:
+        raise HTTPException(status_code=404, detail="Brand not found")
+
+    conn = get_connection()
+    try:
+        source_rows = conn.execute(
+            "SELECT * FROM media_sources WHERE source_type = 'cctv' ORDER BY rowid DESC"
+        ).fetchall()
+        cctv_sources = [
+            MediaSource(
+                id=r["id"],
+                name=r["name"],
+                source_type=r["source_type"],
+                url=r["url"],
+                state=r["state"],
+                fps=r["fps"],
+                last_checked_at=_iso(r["last_checked_at"]) if r["last_checked_at"] else None,
+            )
+            for r in source_rows
+        ]
+
+        det_rows = conn.execute(
+            """
+            SELECT d.*, b.name AS brand_name
+            FROM detection_events d
+            LEFT JOIN media_sources s ON s.id = d.source_id
+            LEFT JOIN brands b ON b.id = d.brand_id
+            WHERE d.brand_id = ? AND COALESCE(s.source_type, 'cctv') = 'cctv'
+            ORDER BY d.rowid DESC
+            LIMIT 50
+            """,
+            (brand_id,),
+        ).fetchall()
+        cctv_detections = [
+            DetectionEvent(
+                id=r["id"],
+                source_id=r["source_id"],
+                brand_id=r["brand_id"],
+                brand_name=r["brand_name"],
+                kind=r["kind"],
+                value=float(r["value"]),
+                confidence=float(r["confidence"] or 0.0),
+                evidence_url=r["evidence_url"],
+                metadata=_json_loads(r["metadata_json"], {}),
+                created_at=_iso(r["created_at"]),
+            )
+            for r in det_rows
+        ]
+
+        ls_rows = conn.execute(
+            """
+            SELECT t.*, b.name AS brand_name
+            FROM livestream_timestamps t
+            LEFT JOIN brands b ON b.id = t.brand_id
+            WHERE t.brand_id = ?
+            ORDER BY t.rowid DESC
+            LIMIT 50
+            """,
+            (brand_id,),
+        ).fetchall()
+        livestream_timestamps = [_row_to_livestream_ts(r) for r in ls_rows]
+
+        sc_rows = conn.execute(
+            """
+            SELECT s.*, b.name AS brand_name
+            FROM social_captures s
+            LEFT JOIN brands b ON b.id = s.brand_id
+            WHERE s.brand_id = ?
+            ORDER BY s.rowid DESC
+            LIMIT 50
+            """,
+            (brand_id,),
+        ).fetchall()
+        social_captures = [_row_to_social_capture(r) for r in sc_rows]
+    finally:
+        conn.close()
+
+    open_alerts = [
+        AlertNotification(**a)
+        for a in status_engine.list_alerts(acknowledged=False, limit=30, brand_id=brand_id)
+    ]
+
+    return BrandMiniDash(
+        brand=BrandProgress(**brand_data),
+        cctv_sources=cctv_sources,
+        cctv_detections=cctv_detections,
+        livestream_timestamps=livestream_timestamps,
+        social_captures=social_captures,
+        recent_alerts=open_alerts,
+    )
