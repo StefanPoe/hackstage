@@ -1,40 +1,123 @@
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, Camera, ShieldCheck } from "lucide-react";
+import type { BrandHealth, BrandSummaryTile, DashboardSummary } from "../types/contracts";
 
-const KPI_CELLS = [
-  { label: "ACTIVE FEEDS", value: "--", source: "CV", dot: "bg-[#726E97]" },
-  { label: "PARTNER BRANDS", value: "--", source: "STATUS", dot: "bg-[#7F557D]" },
-  { label: "AVG CONTRACT PROGRESS", value: "--", source: "STATUS", dot: "bg-[#7F557D]" },
-  { label: "OPEN ALERTS", value: "--", source: "CV + STATUS", dot: "bg-zinc-400" },
-];
+const HEALTH_STYLE: Record<BrandHealth, string> = {
+  on_track: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+  at_risk: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+  behind: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+  completed: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+};
 
-const CV_CHANNELS = [
-  { name: "CCTV / Venue Cameras", route: "/api/cv/sources?type=cctv", status: "IDLE" },
-  { name: "YouTube Livestreams", route: "/api/cv/sources?type=youtube_live", status: "IDLE" },
-  { name: "Event Social Pages & Posts", route: "/api/cv/sources?type=social_post", status: "IDLE" },
-  { name: "TikToks & Tagged Posts", route: "/api/cv/sources?type=tiktok", status: "IDLE" },
-];
+function HealthPill({ health }: { health: BrandHealth }) {
+  return (
+    <span
+      className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase ${HEALTH_STYLE[health]}`}
+    >
+      {health.replace("_", " ")}
+    </span>
+  );
+}
 
-const STATUS_STREAMS = [
-  { name: "Brand Contract Obligations", metric: "Completion %", status: "IDLE" },
-  { name: "Exposure Score & Logo Screentime", metric: "sec / score", status: "IDLE" },
-  { name: "Audio Shoutouts & Stand Visitors", metric: "count", status: "IDLE" },
-  { name: "Live Feedback & AI Alert Suggestions", metric: "rules engine", status: "IDLE" },
-];
+function BrandLogo({ brand }: { brand: BrandSummaryTile }) {
+  if (brand.logo_url) {
+    return (
+      <img
+        src={brand.logo_url}
+        alt={brand.name}
+        className="h-10 w-10 rounded-md border border-[#2F2D2A] bg-[#171614] object-contain"
+      />
+    );
+  }
+  return (
+    <div className="flex h-10 w-10 items-center justify-center rounded-md border border-[#726E97]/50 bg-[#726E97]/20 text-sm font-semibold text-[#DCDAEE]">
+      {brand.name.slice(0, 2).toUpperCase()}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded border border-[#2F2D2A] bg-[#171614] px-2 py-1.5 text-center">
+      <div className="font-mono text-sm font-semibold text-zinc-100 tabular-nums">{value}</div>
+      <div className="font-mono text-[9px] tracking-wider text-zinc-500">{label}</div>
+    </div>
+  );
+}
 
 export function MainDashPage() {
+  const navigate = useNavigate();
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch("/api/dashboard/summary");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setSummary((await res.json()) as DashboardSummary);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load summary");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const timer = window.setInterval(() => void load(), 10000);
+    let ws: WebSocket | null = null;
+    try {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${window.location.host}/ws/events`);
+      ws.onmessage = () => void load();
+    } catch {
+      ws = null;
+    }
+    return () => {
+      window.clearInterval(timer);
+      ws?.close();
+    };
+  }, [load]);
+
+  const kpis = [
+    {
+      label: "ACTIVE FEEDS",
+      value: summary ? `${summary.active_feeds} / ${summary.total_sources}` : "--",
+      sub: "CV sources live",
+      dot: "bg-[#726E97]",
+    },
+    {
+      label: "PARTNER BRANDS",
+      value: summary ? String(summary.monitored_brands) : "--",
+      sub: summary ? `${summary.monitored_channels} monitored channels` : "monitored channels",
+      dot: "bg-[#7F557D]",
+    },
+    {
+      label: "AVG CONTRACT PROGRESS",
+      value:
+        summary && summary.avg_contract_completion_pct !== null
+          ? `${summary.avg_contract_completion_pct.toFixed(0)}%`
+          : "--",
+      sub: "across all brands",
+      dot: "bg-[#7F557D]",
+    },
+    {
+      label: "OPEN ALERTS",
+      value: summary ? String(summary.open_alerts) : "--",
+      sub: "CV + Status",
+      dot: "bg-zinc-400",
+    },
+  ];
+
+  const brands = summary?.brands ?? [];
+
   return (
     <div className="space-y-6">
-      {/* Page Header with CV & Status Buttons Directly Underneath */}
       <div className="border-b border-[#2F2D2A] pb-5">
-        <h1 className="text-xl font-semibold tracking-tight text-white">
-          Main Dash
-        </h1>
+        <h1 className="text-xl font-semibold tracking-tight text-white">Main Dash</h1>
         <p className="mt-1 text-xs text-zinc-400">
-          Central bridge between Computer Vision feeds and Sponsor Status. Aggregated
-          statistics will bind here automatically.
+          Overall status and brand-oriented navigation across Computer Vision and Sponsor Status.
         </p>
-
         <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <Link
             to="/cv"
@@ -55,125 +138,104 @@ export function MainDashPage() {
         </div>
       </div>
 
-      {/* Unified 4-Cell Telemetry Strip */}
+      {error && (
+        <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+          Could not load dashboard summary: {error}
+        </div>
+      )}
+
       <section className="grid grid-cols-2 divide-y divide-[#2F2D2A] overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-        {KPI_CELLS.map((cell) => (
+        {kpis.map((cell) => (
           <div key={cell.label} className="px-4 py-3.5">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-zinc-300">
-                <span className={`h-1.5 w-1.5 rounded-full ${cell.dot}`} />
-                {cell.label}
-              </span>
-              <span className="font-mono text-[10px] text-zinc-500">
-                {cell.source}
-              </span>
-            </div>
-            <div className="mt-2 font-mono text-2xl font-semibold text-zinc-400 tabular-nums">
+            <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-zinc-300">
+              <span className={`h-1.5 w-1.5 rounded-full ${cell.dot}`} />
+              {cell.label}
+            </span>
+            <div className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
               {cell.value}
             </div>
+            <div className="mt-0.5 font-mono text-[10px] text-zinc-500">{cell.sub}</div>
           </div>
         ))}
       </section>
 
-      {/* Two Operational Module Panels */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Computer Vision Module Panel (#726E97) */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
-          <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <Camera className="h-4 w-4 text-[#B4B0D6]" />
-              <span className="text-sm font-semibold text-zinc-100">
-                Computer Vision
-              </span>
-              <span className="rounded border border-[#726E97]/60 bg-[#726E97]/25 px-1.5 py-0.5 font-mono text-[10px] text-[#CFCCE8]">
-                STANDBY
-              </span>
-            </div>
-            <Link
-              to="/cv"
-              className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
-            >
-              OPEN MODULE
-              <ArrowUpRight className="h-3 w-3 text-[#B4B0D6]" />
-            </Link>
-          </div>
-
-          <div className="divide-y divide-[#2F2D2A]/80">
-            {CV_CHANNELS.map((ch) => (
-              <div
-                key={ch.name}
-                className="flex items-center justify-between px-4 py-2.5 text-xs"
-              >
-                <div>
-                  <div className="font-medium text-zinc-200">{ch.name}</div>
-                  <div className="font-mono text-[10px] text-zinc-400">
-                    {ch.route}
-                  </div>
-                </div>
-                <span className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
-                  {ch.status}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-auto flex items-center justify-between border-t border-[#2F2D2A] bg-[#151412] px-4 py-2 font-mono text-[11px] text-zinc-400">
-            <span>/api/cv</span>
-            <Link to="/cv" className="text-[#B4B0D6] hover:text-[#DCDAEE]">
-              Configure feeds →
-            </Link>
-          </div>
+      <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
+        <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+          <span className="font-mono text-[11px] tracking-wider text-zinc-200">
+            BRAND-ORIENTED NAVIGATION
+          </span>
+          <span className="font-mono text-[10px] text-zinc-500">{brands.length} brands</span>
         </div>
 
-        {/* Sponsor Status Module Panel (#7F557D) */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#7F557D] bg-[#1E1D1B]">
-          <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-[#C9A0C7]" />
-              <span className="text-sm font-semibold text-zinc-100">
-                Sponsor Status
-              </span>
-              <span className="rounded border border-[#7F557D]/60 bg-[#7F557D]/25 px-1.5 py-0.5 font-mono text-[10px] text-[#DEC0DC]">
-                STANDBY
-              </span>
-            </div>
-            <Link
-              to="/status"
-              className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
-            >
-              OPEN MODULE
-              <ArrowUpRight className="h-3 w-3 text-[#C9A0C7]" />
-            </Link>
-          </div>
-
-          <div className="divide-y divide-[#2F2D2A]/80">
-            {STATUS_STREAMS.map((row) => (
-              <div
-                key={row.name}
-                className="flex items-center justify-between px-4 py-2.5 text-xs"
+        {brands.length === 0 ? (
+          <div className="px-4 py-10 text-center">
+            <p className="text-sm text-zinc-300">No brands registered yet.</p>
+            <p className="mt-1 text-xs text-zinc-500">
+              Add partner brands in Status or configure organizer channels in Computer Vision.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+              <Link
+                to="/status"
+                className="btn-chrome-plum rounded-md px-4 py-2 text-xs font-medium text-[#EED7ED]"
               >
-                <div>
-                  <div className="font-medium text-zinc-200">{row.name}</div>
-                  <div className="font-mono text-[10px] text-zinc-400">
-                    {row.metric}
+                Add brands in Status
+              </Link>
+              <Link
+                to="/cv"
+                className="btn-chrome-indigo rounded-md px-4 py-2 text-xs font-medium text-[#E0DEF2]"
+              >
+                Configure channels in CV
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+            {brands.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => navigate(`/brands/${b.id}`)}
+                className="rounded-lg border border-[#2F2D2A] bg-[#242320] p-3.5 text-left transition hover:border-[#726E97]/70"
+              >
+                <div className="flex items-center gap-3">
+                  <BrandLogo brand={b} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold text-zinc-100">{b.name}</div>
+                    <div className="font-mono text-[10px] uppercase text-zinc-500">{b.tier}</div>
+                  </div>
+                  <HealthPill health={b.health} />
+                </div>
+
+                <div className="mt-3 flex items-center justify-between font-mono text-[10px] text-zinc-400">
+                  <span>EXPOSURE SCORE</span>
+                  <span className="text-sm font-semibold text-zinc-100 tabular-nums">
+                    {b.exposure_score.toFixed(1)}
+                  </span>
+                </div>
+
+                <div className="mt-2">
+                  <div className="flex justify-between font-mono text-[10px] text-zinc-400">
+                    <span>CONTRACT COMPLETION</span>
+                    <span className="tabular-nums">{b.contract_completion_pct.toFixed(0)}%</span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#171614]">
+                    <div
+                      className="h-full rounded-full bg-[#7F557D]"
+                      style={{ width: `${Math.min(100, Math.max(0, b.contract_completion_pct))}%` }}
+                    />
                   </div>
                 </div>
-                <span className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
-                  {row.status}
-                </span>
-              </div>
+
+                <div className="mt-3 grid grid-cols-4 gap-1.5">
+                  <Stat label="CCTV" value={b.cctv_hits} />
+                  <Stat label="LIVE TS" value={b.livestream_timestamps_count} />
+                  <Stat label="SOCIAL" value={b.social_captures_count} />
+                  <Stat label="ALERTS" value={b.open_alerts} />
+                </div>
+              </button>
             ))}
           </div>
-
-          <div className="mt-auto flex items-center justify-between border-t border-[#2F2D2A] bg-[#151412] px-4 py-2 font-mono text-[11px] text-zinc-400">
-            <span>/api/status</span>
-            <Link to="/status" className="text-[#C9A0C7] hover:text-[#E8CEE6]">
-              Inspect brands & alerts →
-            </Link>
-          </div>
-        </div>
+        )}
       </section>
     </div>
   );
