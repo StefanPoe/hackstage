@@ -79,7 +79,7 @@ export function Layout({ system }: LayoutProps) {
   return (
     <div className="flex min-h-screen text-slate-100">
       {/* Left Navigation Sidebar */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800/80 bg-[#0A101B]/95 backdrop-blur-md">
+      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col border-r border-slate-800/80 bg-[#0A101B]/95 backdrop-blur-md">
         <div className="flex items-center gap-3 border-b border-slate-800/80 px-5 py-5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-400 shadow-[0_0_20px_rgba(34,211,238,0.15)]">
             <Radio className="h-5 w-5" />
