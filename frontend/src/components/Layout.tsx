@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { Bell } from "lucide-react";
+import { SponsurfLogo } from "./SponsurfLogo";
 import type { SystemLinkState } from "../hooks/useSystemLink";
 
 interface LayoutProps {
@@ -57,9 +58,7 @@ export function Layout({ system }: LayoutProps) {
         <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between border-b border-zinc-800/90 bg-[#09090B]/95 px-6 backdrop-blur">
           <div className="flex items-center gap-3">
             <Link to="/" className="flex items-center gap-2.5">
-              <div className="chrome-mark flex h-6 w-6 items-center justify-center rounded font-mono text-[11px] font-bold text-zinc-950">
-                S
-              </div>
+              <SponsurfLogo className="h-7 w-7" />
               <span className="text-[13px] font-semibold tracking-wider text-zinc-100">
                 SPONSURF
               </span>
