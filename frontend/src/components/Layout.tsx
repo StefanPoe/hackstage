@@ -8,9 +8,30 @@ interface LayoutProps {
 }
 
 const NAV_ITEMS = [
-  { to: "/", label: "Main Dash", code: "00", icon: LayoutGrid },
-  { to: "/cv", label: "Computer Vision", code: "01", icon: Camera },
-  { to: "/status", label: "Status", code: "02", icon: ShieldCheck },
+  {
+    to: "/",
+    label: "Main Dash",
+    code: "00",
+    icon: LayoutGrid,
+    activeBar: "bg-zinc-200",
+    iconActive: "text-zinc-100",
+  },
+  {
+    to: "/cv",
+    label: "Computer Vision",
+    code: "01",
+    icon: Camera,
+    activeBar: "bg-sky-400",
+    iconActive: "text-sky-400",
+  },
+  {
+    to: "/status",
+    label: "Status",
+    code: "02",
+    icon: ShieldCheck,
+    activeBar: "bg-emerald-400",
+    iconActive: "text-emerald-400",
+  },
 ];
 
 function routeBreadcrumb(pathname: string) {
@@ -52,14 +73,16 @@ export function Layout({ system }: LayoutProps) {
         {/* Brand Header */}
         <div className="flex h-12 items-center justify-between border-b border-zinc-800/90 px-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-6 w-6 items-center justify-center rounded border border-zinc-700 bg-zinc-900 font-mono text-[11px] font-bold text-zinc-100">
+            <div className="chrome-mark flex h-6 w-6 items-center justify-center rounded font-mono text-[11px] font-bold text-zinc-950">
               H
             </div>
             <span className="text-[13px] font-semibold tracking-wider text-zinc-100">
               HACKSTAGE
             </span>
           </div>
-          <span className="font-mono text-[10px] text-zinc-500">0.1</span>
+          <span className="rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+            0.1
+          </span>
         </div>
 
         {/* Navigation Links */}
@@ -79,7 +102,7 @@ export function Layout({ system }: LayoutProps) {
                     [
                       "group relative flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] transition-colors",
                       isActive
-                        ? "bg-zinc-800/90 font-medium text-white"
+                        ? "bg-zinc-800/85 font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                         : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200",
                     ].join(" ")
                   }
@@ -87,12 +110,16 @@ export function Layout({ system }: LayoutProps) {
                   {({ isActive }) => (
                     <>
                       {isActive && (
-                        <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-r bg-zinc-100" />
+                        <span
+                          className={`absolute inset-y-1.5 left-0 w-0.5 rounded-r ${item.activeBar}`}
+                        />
                       )}
                       <span className="flex items-center gap-2.5">
                         <Icon
                           className={`h-4 w-4 ${
-                            isActive ? "text-zinc-100" : "text-zinc-500 group-hover:text-zinc-300"
+                            isActive
+                              ? item.iconActive
+                              : "text-zinc-500 group-hover:text-zinc-300"
                           }`}
                         />
                         {item.label}
@@ -110,7 +137,7 @@ export function Layout({ system }: LayoutProps) {
 
         {/* Compact System Link Footer */}
         <div className="border-t border-zinc-800/90 p-3">
-          <div className="rounded-md border border-zinc-800 bg-[#111114] px-3 py-2.5">
+          <div className="rounded-md border border-zinc-800 bg-[#111114] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
             <div className="mb-2 flex items-center justify-between">
               <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
                 Backend Link
@@ -123,7 +150,7 @@ export function Layout({ system }: LayoutProps) {
                 <span className="flex items-center gap-1.5 text-zinc-200">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      system.apiOnline ? "bg-emerald-500" : "bg-amber-500"
+                      system.apiOnline ? "bg-emerald-400" : "bg-amber-400"
                     }`}
                   />
                   {system.apiOnline ? "UP" : "DOWN"}
@@ -134,7 +161,7 @@ export function Layout({ system }: LayoutProps) {
                 <span className="flex items-center gap-1.5 text-zinc-200">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      system.wsOnline ? "bg-emerald-500" : "bg-zinc-600"
+                      system.wsOnline ? "bg-sky-400" : "bg-zinc-600"
                     }`}
                   />
                   {system.wsOnline ? "LIVE" : "WAIT"}
@@ -156,12 +183,12 @@ export function Layout({ system }: LayoutProps) {
           </div>
 
           <div className="flex items-center gap-4 font-mono text-[11px]">
-            <div className="flex items-center gap-2 text-zinc-400">
+            <div className="flex items-center gap-2 text-zinc-300">
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   system.apiOnline && system.wsOnline
-                    ? "bg-emerald-500"
-                    : "bg-amber-500"
+                    ? "bg-emerald-400"
+                    : "bg-amber-400"
                 }`}
               />
               <span>

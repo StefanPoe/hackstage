@@ -7,10 +7,10 @@ interface MainDashPageProps {
 }
 
 const KPI_CELLS = [
-  { label: "ACTIVE FEEDS", value: "--", source: "CV" },
-  { label: "PARTNER BRANDS", value: "--", source: "STATUS" },
-  { label: "AVG CONTRACT PROGRESS", value: "--", source: "STATUS" },
-  { label: "OPEN ALERTS", value: "--", source: "CV + STATUS" },
+  { label: "ACTIVE FEEDS", value: "--", source: "CV", dot: "bg-sky-400" },
+  { label: "PARTNER BRANDS", value: "--", source: "STATUS", dot: "bg-emerald-400" },
+  { label: "AVG CONTRACT PROGRESS", value: "--", source: "STATUS", dot: "bg-emerald-400" },
+  { label: "OPEN ALERTS", value: "--", source: "CV + STATUS", dot: "bg-amber-400" },
 ];
 
 const CV_CHANNELS = [
@@ -49,39 +49,40 @@ export function MainDashPage({ system }: MainDashPageProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Link
             to="/cv"
-            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-800"
+            className="btn-chrome-sky inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium text-sky-100"
           >
-            <Camera className="h-3.5 w-3.5 text-zinc-400" />
+            <Camera className="h-3.5 w-3.5 text-sky-300" />
             Computer Vision
-            <ArrowUpRight className="h-3.5 w-3.5 text-zinc-500" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-sky-300/80" />
           </Link>
           <Link
             to="/status"
-            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-zinc-800"
+            className="btn-chrome-emerald inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium text-emerald-100"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-zinc-400" />
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
             Status
-            <ArrowUpRight className="h-3.5 w-3.5 text-zinc-500" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-emerald-300/80" />
           </Link>
         </div>
       </div>
 
       {/* Unified 4-Cell Telemetry Strip */}
-      <section className="grid grid-cols-2 divide-y divide-zinc-800/90 overflow-hidden rounded-lg border border-zinc-800/90 bg-[#111114] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-zinc-800/90 overflow-hidden rounded-lg border border-zinc-800/90 bg-[#111114] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {KPI_CELLS.map((cell) => (
           <div key={cell.label} className="px-4 py-3.5">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] tracking-wider text-zinc-500">
+              <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-zinc-400">
+                <span className={`h-1.5 w-1.5 rounded-full ${cell.dot} opacity-80`} />
                 {cell.label}
               </span>
               <span className="font-mono text-[10px] text-zinc-600">
                 {cell.source}
               </span>
             </div>
-            <div className="mt-2 font-mono text-2xl font-semibold text-zinc-500 tabular-nums">
+            <div className="mt-2 font-mono text-2xl font-semibold text-zinc-400 tabular-nums">
               {cell.value}
             </div>
           </div>
@@ -91,23 +92,23 @@ export function MainDashPage({ system }: MainDashPageProps) {
       {/* Two Operational Module Panels */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Computer Vision Module Panel */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-800/90 bg-[#111114]">
+        <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-800/90 border-t-2 border-t-sky-500/80 bg-[#111114]">
           <div className="flex items-center justify-between border-b border-zinc-800/90 bg-[#141418] px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <Camera className="h-4 w-4 text-zinc-300" />
+              <Camera className="h-4 w-4 text-sky-400" />
               <span className="text-sm font-semibold text-zinc-100">
                 Computer Vision
               </span>
-              <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+              <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
                 STANDBY
               </span>
             </div>
             <Link
               to="/cv"
-              className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-800"
+              className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
             >
               OPEN MODULE
-              <ArrowUpRight className="h-3 w-3" />
+              <ArrowUpRight className="h-3 w-3 text-sky-300" />
             </Link>
           </div>
 
@@ -133,30 +134,30 @@ export function MainDashPage({ system }: MainDashPageProps) {
 
           <div className="mt-auto flex items-center justify-between border-t border-zinc-800/90 bg-[#0E0E11] px-4 py-2 font-mono text-[11px] text-zinc-500">
             <span>/api/cv</span>
-            <Link to="/cv" className="text-zinc-300 hover:text-white">
+            <Link to="/cv" className="text-sky-300/90 hover:text-sky-200">
               Configure feeds →
             </Link>
           </div>
         </div>
 
         {/* Sponsor Status Module Panel */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-800/90 bg-[#111114]">
+        <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-800/90 border-t-2 border-t-emerald-500/80 bg-[#111114]">
           <div className="flex items-center justify-between border-b border-zinc-800/90 bg-[#141418] px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-zinc-300" />
+              <ShieldCheck className="h-4 w-4 text-emerald-400" />
               <span className="text-sm font-semibold text-zinc-100">
                 Sponsor Status
               </span>
-              <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+              <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
                 STANDBY
               </span>
             </div>
             <Link
               to="/status"
-              className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-800"
+              className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
             >
               OPEN MODULE
-              <ArrowUpRight className="h-3 w-3" />
+              <ArrowUpRight className="h-3 w-3 text-emerald-300" />
             </Link>
           </div>
 
@@ -182,7 +183,7 @@ export function MainDashPage({ system }: MainDashPageProps) {
 
           <div className="mt-auto flex items-center justify-between border-t border-zinc-800/90 bg-[#0E0E11] px-4 py-2 font-mono text-[11px] text-zinc-500">
             <span>/api/status</span>
-            <Link to="/status" className="text-zinc-300 hover:text-white">
+            <Link to="/status" className="text-emerald-300/90 hover:text-emerald-200">
               Inspect brands & alerts →
             </Link>
           </div>
@@ -192,10 +193,13 @@ export function MainDashPage({ system }: MainDashPageProps) {
       {/* Event & Notification Stream Table */}
       <section className="overflow-hidden rounded-lg border border-zinc-800/90 bg-[#111114]">
         <div className="flex items-center justify-between border-b border-zinc-800/90 bg-[#141418] px-4 py-2.5">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
-            Notifications & Event Stream
-          </span>
-          <span className="font-mono text-[10px] text-zinc-500">
+          <div className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+              Notifications & Event Stream
+            </span>
+          </div>
+          <span className="font-mono text-[10px] text-zinc-400">
             {system.wsOnline
               ? `WS /ws/events · ${system.lastWsEvent ?? "connected"}`
               : "WS /ws/events · disconnected"}
@@ -216,11 +220,11 @@ export function MainDashPage({ system }: MainDashPageProps) {
               <tr className="text-zinc-300">
                 <td className="px-4 py-2.5 text-zinc-500 tabular-nums">{nowStr}</td>
                 <td className="px-4 py-2.5">
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                  <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-300">
                     SYS
                   </span>
                 </td>
-                <td className="px-4 py-2.5 text-zinc-200">
+                <td className="px-4 py-2.5 text-zinc-100">
                   {system.wsOnline ? "ws.connected" : "ws.waiting"}
                 </td>
                 <td className="px-4 py-2.5 text-zinc-400">
