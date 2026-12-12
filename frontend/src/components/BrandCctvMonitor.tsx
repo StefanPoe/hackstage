@@ -514,6 +514,7 @@ export function BrandCctvMonitor({
                   {isPlayableVideo(src) && src.url ? (
                     <video
                       src={src.url}
+                      autoPlay
                       controls
                       playsInline
                       loop

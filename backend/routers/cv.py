@@ -1739,9 +1739,50 @@ async def upload_media(
     frames_sampled = 0
     brand_by_id = {b["id"]: b for b in brands}
 
-    # Try lazy cv_engine.media_ingest hook if merged
-    media_ingest = _load_media_ingest_module()
+    # 1) Prefer cv_engine.detector.analyze_video_file / analyze_frame (Apple Vision OCR + Human detection + Multi-template ORB)
+    detector_mod = _load_detector_module()
     ext_handled = False
+    if detector_mod is not None and ext in VIDEO_EXTENSIONS and hasattr(detector_mod, "analyze_video_file"):
+        try:
+            vid_res = detector_mod.analyze_video_file(
+                str(saved_path),
+                brands,
+                source.id,
+                sample_every_sec=1.5,
+                max_frames=25,
+                save_evidence=True,
+                run_ocr=True,
+            )
+            if isinstance(vid_res, dict) and isinstance(vid_res.get("detections"), list):
+                eng_info = vid_res.get("engine_info") or {}
+                frames_sampled = int(eng_info.get("frames_sampled", 1) or 1)
+                evidence_url = vid_res.get("evidence_url")
+                for item in vid_res["detections"]:
+                    b_id = item.get("brand_id")
+                    if b_id in brand_by_id:
+                        ev = await _record_and_broadcast_detection(
+                            source_id=source.id,
+                            brand_id=b_id,
+                            brand_name=brand_by_id[b_id]["name"],
+                            kind=item.get("kind", "logo_screentime"),
+                            value=float(item.get("value", 1.5)),
+                            confidence=float(item.get("confidence", 0.85)),
+                            evidence_url=item.get("evidence_url") or evidence_url,
+                            metadata={
+                                "source_name": source.name,
+                                "source_type": source_type,
+                                "upload_url": upload_url,
+                                "engine": "cv_engine.detector.analyze_video_file",
+                                **(item.get("metadata") or {}),
+                            },
+                        )
+                        created_events.append(ev)
+                ext_handled = True
+        except Exception as exc:
+            logger.debug("cv_engine.detector.analyze_video_file fallback: %s", exc)
+
+    # Try lazy cv_engine.media_ingest hook if merged
+    media_ingest = _load_media_ingest_module() if not ext_handled else None
     if media_ingest is not None:
         for attr in ("ingest_media_file", "ingest_upload", "process_media", "ingest_video"):
             fn = getattr(media_ingest, attr, None)
