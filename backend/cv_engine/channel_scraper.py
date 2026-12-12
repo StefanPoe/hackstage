@@ -27,7 +27,7 @@ import textwrap
 import uuid
 import xml.etree.ElementTree as ET
 import zlib
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 from urllib.error import HTTPError, URLError
@@ -98,6 +98,164 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def parse_iso_date(value: Any) -> Optional[date]:
+    """Parse a ``YYYY-MM-DD`` or ISO-8601 datetime string into a ``date``."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    raw = str(value).strip()
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        pass
+    normalized = f"{raw[:-1]}+00:00" if raw.endswith(("Z", "z")) else raw
+    try:
+        return datetime.fromisoformat(normalized).date()
+    except ValueError:
+        pass
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})(?:$|[\sT])", raw)
+    if m:
+        try:
+            return date.fromisoformat(m.group(1))
+        except ValueError:
+            return None
+    return None
+
+
+def _parse_epoch_date(value: Any) -> Optional[date]:
+    """Parse a Unix epoch timestamp (seconds or milliseconds) into a UTC ``date``."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        ts = float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    if ts > 1_000_000_000_000:
+        ts /= 1000.0
+    if ts < 946_684_800 or ts > 4_102_444_800:  # 2000-01-01 .. 2100-01-01
+        return None
+    try:
+        return datetime.fromtimestamp(ts, tz=timezone.utc).date()
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def resolve_date_window(channel: Optional[dict[str, Any]]) -> tuple[Optional[date], Optional[date]]:
+    """Resolve ``(start_date, end_date)`` from channel ``date_from`` / ``date_to``.
+
+    When ``date_from`` is set and ``date_to`` is empty/None, ``end_date``
+    defaults to today's date in UTC.
+    """
+    if not isinstance(channel, dict):
+        return None, None
+    start_date = parse_iso_date(channel.get("date_from"))
+    end_date = parse_iso_date(channel.get("date_to"))
+    if start_date is not None and end_date is None:
+        end_date = datetime.now(timezone.utc).date()
+    return start_date, end_date
+
+
+def _format_date_window(start_date: Optional[date], end_date: Optional[date]) -> Optional[str]:
+    if start_date is None and end_date is None:
+        return None
+    start_str = start_date.isoformat() if start_date is not None else "*"
+    end_str = end_date.isoformat() if end_date is not None else "*"
+    return f"{start_str}..{end_str}"
+
+
+def extract_post_date(
+    raw_html: str = "",
+    text: str = "",
+    extra_dict: Optional[dict[str, Any]] = None,
+) -> Optional[date]:
+    """Extract a post's published date from metadata dicts, HTML, or text."""
+    if isinstance(extra_dict, dict):
+        for key in ("datePublished", "uploadDate", "published_at", "published_time", "created_at", "post_date", "date"):
+            parsed = parse_iso_date(extra_dict.get(key))
+            if parsed is not None:
+                return parsed
+        for key in ("createTime", "create_time", "taken_at_timestamp", "timestamp"):
+            parsed = _parse_epoch_date(extra_dict.get(key))
+            if parsed is not None:
+                return parsed
+
+    if raw_html:
+        for attr_name, attr_value in (
+            ("property", "article:published_time"),
+            ("name", "article:published_time"),
+            ("property", "og:updated_time"),
+            ("name", "og:updated_time"),
+            ("property", "og:video:release_date"),
+            ("itemprop", "datePublished"),
+            ("itemprop", "uploadDate"),
+        ):
+            meta_val = _extract_meta_content(raw_html, attr_name, attr_value)
+            parsed = parse_iso_date(meta_val)
+            if parsed is not None:
+                return parsed
+
+        for pat in (
+            r'"datePublished"\s*:\s*"([^"]+)"',
+            r'"uploadDate"\s*:\s*"([^"]+)"',
+            r'"dateCreated"\s*:\s*"([^"]+)"',
+            r'<time[^>]+datetime=["\']([^"\']+)["\']',
+        ):
+            m = re.search(pat, raw_html, re.I)
+            if m:
+                parsed = parse_iso_date(html.unescape(m.group(1).strip()))
+                if parsed is not None:
+                    return parsed
+
+        for pat in (
+            r'"createTime"\s*:\s*"?(\d{9,13})"?',
+            r'"taken_at_timestamp"\s*:\s*"?(\d{9,13})"?',
+        ):
+            m = re.search(pat, raw_html)
+            if m:
+                parsed = _parse_epoch_date(m.group(1))
+                if parsed is not None:
+                    return parsed
+
+    if text:
+        m_epoch = re.search(r'"createTime"\s*:\s*"?(\d{9,13})"?', text)
+        if m_epoch:
+            parsed = _parse_epoch_date(m_epoch.group(1))
+            if parsed is not None:
+                return parsed
+        for m in re.finditer(r"\b(\d{4}-\d{2}-\d{2})\b", text):
+            parsed = parse_iso_date(m.group(1))
+            if parsed is not None:
+                return parsed
+
+    return None
+
+
+def is_within_date_window(
+    post_date: Optional[date],
+    start_date: Optional[date],
+    end_date: Optional[date],
+) -> bool:
+    """Return True if ``post_date`` falls inside ``[start_date, end_date]`` inclusive.
+
+    When no window is set, returns True. When a window is set and ``post_date``
+    is None (e.g. demo/fallback capture), checks today's UTC date against the
+    window bounds so historical and future windows behave accurately.
+    """
+    if start_date is None and end_date is None:
+        return True
+    effective_date = post_date if post_date is not None else datetime.now(timezone.utc).date()
+    if start_date is not None and effective_date < start_date:
+        return False
+    if end_date is not None and effective_date > end_date:
+        return False
+    return True
+
+
 def format_timestamp(sec: int) -> str:
     """Format seconds as ``HH:MM:SS``."""
     try:
@@ -141,6 +299,7 @@ def render_capture_screenshot(
     brand_name: str,
     hashtag_or_location: Optional[str] = None,
     source_image_bytes: Optional[bytes] = None,
+    date_window: Optional[str] = None,
 ) -> str:
     """Composite an obsidian dark-themed visual proof screenshot and return ``/media/evidence/<file>``."""
     out_dir = _evidence_dir()
@@ -204,7 +363,13 @@ def render_capture_screenshot(
     for idx, line in enumerate(lines):
         draw.text((38, 462 + idx * 24), line, fill=_COLOR_TEXT_PRIMARY)
 
-    draw.text((24, 592), "SPONSURF • Automated Sponsor Proof Capture", fill=_COLOR_TEXT_SUBTLE)
+    window_label = str(date_window or "").strip()
+    footer_text = (
+        f"SPONSURF • Automated Sponsor Proof Capture • Window: {window_label}"
+        if window_label
+        else "SPONSURF • Automated Sponsor Proof Capture"
+    )
+    draw.text((24, 592), footer_text, fill=_COLOR_TEXT_SUBTLE)
     canvas.save(out_path, format="PNG", optimize=True)
     return f"/media/evidence/{filename}"
 
@@ -872,7 +1037,12 @@ def _scan_social_or_tag(
         author_handle = str(channel.get("author_handle") or "@festival_fan").strip()
 
     base_url = str(channel.get("url") or (ident if ident.startswith(("http://", "https://")) else "")).strip()
+    start_date, end_date = resolve_date_window(channel)
+    has_date_window = start_date is not None or end_date is not None
+    date_window_label = _format_date_window(start_date, end_date)
     fetched_text = ""
+    raw_html = ""
+    oembed_data: Optional[dict[str, Any]] = None
     img_bytes: Optional[bytes] = None
     items_scanned = 0
 
@@ -884,6 +1054,7 @@ def _scan_social_or_tag(
                 try:
                     data = json.loads(oembed_raw)
                     if isinstance(data, dict):
+                        oembed_data = data
                         items_scanned += 1
                         fetched_text = f"{data.get('title', '')} {data.get('author_name', '')}".strip()
                         if raw_handle == "organizer" and data.get("author_unique_id"):
@@ -907,6 +1078,27 @@ def _scan_social_or_tag(
                     img_bytes = _fetch_bytes(og_img, max_bytes=_MAX_IMG_BYTES, timeout=HTTP_TIMEOUT_SEC)
 
     combined_text = "\n".join(p for p in (fetched_text, sample_text) if p and p.strip())
+    post_date = extract_post_date(raw_html, combined_text, extra_dict=oembed_data)
+    skipped_outside_window = 0
+
+    if has_date_window and not is_within_date_window(post_date, start_date, end_date):
+        skipped_outside_window += 1
+        if combined_text or raw_html or oembed_data:
+            items_scanned = max(items_scanned, 1)
+        if post_date is not None:
+            skip_msg = f"Skipped post dated {post_date.isoformat()} outside window {date_window_label}."
+        else:
+            skip_msg = f"Skipped undated post outside window {date_window_label}."
+        return {
+            "livestream_timestamps": [],
+            "social_captures": [],
+            "detections": [],
+            "items_scanned": items_scanned,
+            "skipped_outside_window": skipped_outside_window,
+            "date_window": date_window_label,
+            "message": skip_msg,
+        }
+
     brand_by_id = {b["id"]: b for b in brands}
     matched_by_brand: dict[str, dict[str, Any]] = {}
 
@@ -988,6 +1180,7 @@ def _scan_social_or_tag(
             brand_name=b["name"],
             hashtag_or_location=tag_or_loc,
             source_image_bytes=img_bytes,
+            date_window=date_window_label,
         )
         captures.append(
             {
@@ -1023,12 +1216,15 @@ def _scan_social_or_tag(
             )
         )
 
+    window_suffix = f" (window {date_window_label})" if date_window_label else ""
     return {
         "livestream_timestamps": [],
         "social_captures": captures,
         "detections": detections,
         "items_scanned": items_scanned,
-        "message": f"{platform.title()} scan complete: {len(captures)} proof capture(s) saved.",
+        "skipped_outside_window": skipped_outside_window,
+        "date_window": date_window_label,
+        "message": f"{platform.title()} scan complete: {len(captures)} proof capture(s) saved{window_suffix}.",
     }
 
 

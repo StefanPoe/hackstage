@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  Calendar,
   Camera,
   ExternalLink,
   Hash,
@@ -83,6 +84,17 @@ function formatTime(iso?: string | null): string {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
+function formatDateWindow(dateFrom?: string | null, dateTo?: string | null): string {
+  if (dateFrom && dateTo) return `${dateFrom} → ${dateTo}`;
+  if (dateFrom) return `${dateFrom} → Today`;
+  if (dateTo) return `Until ${dateTo}`;
+  return "All dates";
+}
+
+function isDateRangePlatform(platform: ChannelPlatform): boolean {
+  return platform === "instagram" || platform === "tiktok";
+}
+
 function getMethodBadge(method: string): { label: string; className: string } {
   switch (method) {
     case "youtube_captions":
@@ -125,7 +137,14 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   const [platform, setPlatform] = useState<ChannelPlatform>("instagram");
   const [identifier, setIdentifier] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [sampleText, setSampleText] = useState("");
+
+  const [editingDatesId, setEditingDatesId] = useState<string | null>(null);
+  const [editDateFrom, setEditDateFrom] = useState("");
+  const [editDateTo, setEditDateTo] = useState("");
+  const [savingDates, setSavingDates] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [scanningId, setScanningId] = useState<string | null>(null);
@@ -173,6 +192,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
     setErrorBanner(null);
     setStatusBanner(null);
     try {
+      const supportsDates = isDateRangePlatform(platform);
       const res = await fetch("/api/channels", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -180,6 +200,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           platform,
           identifier: cleanId,
           display_name: displayName.trim() || undefined,
+          date_from: supportsDates ? dateFrom || null : null,
+          date_to: supportsDates ? dateTo || null : null,
         }),
       });
       if (!res.ok) {
@@ -190,6 +212,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       setChannels((prev) => [created, ...prev]);
       setIdentifier("");
       setDisplayName("");
+      setDateFrom("");
+      setDateTo("");
       setStatusBanner(`Registered ${created.platform} channel: ${created.identifier}`);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Failed to add channel");
@@ -257,6 +281,43 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       setChannels((prev) => prev.filter((c) => c.id !== channelId));
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Delete failed");
+    }
+  };
+
+  const handleOpenEditDates = (channel: EventChannel) => {
+    if (editingDatesId === channel.id) {
+      setEditingDatesId(null);
+      return;
+    }
+    setEditingDatesId(channel.id);
+    setEditDateFrom(channel.date_from ?? "");
+    setEditDateTo(channel.date_to ?? "");
+  };
+
+  const handleSaveDates = async (channel: EventChannel) => {
+    setSavingDates(true);
+    setErrorBanner(null);
+    setStatusBanner(null);
+    try {
+      const res = await fetch(`/api/channels/${channel.id}/dates`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date_from: editDateFrom || null,
+          date_to: editDateTo || null,
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        throw new Error(err.detail ?? "Failed to update channel dates");
+      }
+      setEditingDatesId(null);
+      await loadAll();
+      setStatusBanner(`Updated date window for ${channel.identifier}`);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Failed to update channel dates");
+    } finally {
+      setSavingDates(false);
     }
   };
 
@@ -338,6 +399,42 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           </button>
         </div>
 
+        {isDateRangePlatform(platform) && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="block text-[11px] font-medium text-zinc-400">From date</span>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="w-full rounded-md border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-medium text-zinc-400">
+                To date <span className="text-zinc-500">(optional, blank = Today)</span>
+              </span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="w-full rounded-md border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                />
+                {dateTo && (
+                  <button
+                    type="button"
+                    onClick={() => setDateTo("")}
+                    className="shrink-0 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-2 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-[#363430]"
+                  >
+                    Today
+                  </button>
+                )}
+              </div>
+            </label>
+          </div>
+        )}
+
         <input
           type="text"
           value={sampleText}
@@ -378,57 +475,133 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
             {channels.map((ch) => {
               const meta = PLATFORMS.find((p) => p.value === ch.platform);
               const isScanning = scanningId === ch.id;
+              const supportsDates = isDateRangePlatform(ch.platform);
+              const isEditingDates = editingDatesId === ch.id;
               return (
                 <div
                   key={ch.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-[#2F2D2A] bg-[#242320] p-3"
+                  className="flex flex-col gap-3 rounded-lg border border-[#2F2D2A] bg-[#242320] p-3"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium ${
-                          meta?.badgeClass ?? "border-[#2F2D2A] bg-[#151412] text-zinc-400"
-                        }`}
-                      >
-                        <PlatformIcon platform={ch.platform} className="h-3 w-3" />
-                        {ch.platform}
-                      </span>
-                      <span className="truncate text-xs font-semibold text-zinc-100">
-                        {ch.display_name}
-                      </span>
-                    </div>
-                    <p className="truncate text-[11px] text-zinc-400">{ch.identifier}</p>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
-                      <span className="font-mono text-zinc-400 tabular-nums">{ch.items_found} hits</span>
-                      <span>·</span>
-                      <span className="font-mono tabular-nums">{formatTime(ch.last_scanned_at)}</span>
-                      {ch.content_types.map((ct) => (
-                        <span key={ct} className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] text-zinc-400">
-                          {ct}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium ${
+                            meta?.badgeClass ?? "border-[#2F2D2A] bg-[#151412] text-zinc-400"
+                          }`}
+                        >
+                          <PlatformIcon platform={ch.platform} className="h-3 w-3" />
+                          {ch.platform}
                         </span>
-                      ))}
+                        <span className="truncate text-xs font-semibold text-zinc-100">
+                          {ch.display_name}
+                        </span>
+                        {supportsDates && (
+                          <span className="inline-flex items-center gap-1 rounded border border-[#2F2D2A] bg-[#151412] px-2 py-0.5 font-mono text-[11px] text-zinc-300 tabular-nums">
+                            <Calendar className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
+                            {formatDateWindow(ch.date_from, ch.date_to)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] text-zinc-400">{ch.identifier}</p>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                        <span className="font-mono text-zinc-400 tabular-nums">{ch.items_found} hits</span>
+                        <span>·</span>
+                        <span className="font-mono tabular-nums">{formatTime(ch.last_scanned_at)}</span>
+                        {ch.content_types.map((ct) => (
+                          <span key={ct} className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] text-zinc-400">
+                            {ct}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      {supportsDates && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditDates(ch)}
+                          className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
+                        >
+                          <Calendar className="h-3 w-3" strokeWidth={1.5} />
+                          Edit dates
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleScanOne(ch)}
+                        disabled={isScanning || scanningAll}
+                        className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${isScanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
+                        Scan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(ch.id)}
+                        aria-label={`Delete ${ch.display_name}`}
+                        className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-2 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleScanOne(ch)}
-                      disabled={isScanning || scanningAll}
-                      className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
-                    >
-                      <RefreshCw className={`h-3 w-3 ${isScanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
-                      Scan
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(ch.id)}
-                      aria-label={`Delete ${ch.display_name}`}
-                      className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-2 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    </button>
-                  </div>
+                  {supportsDates && isEditingDates && (
+                    <div className="space-y-3 rounded-md border border-[#2F2D2A] bg-[#151412] p-3">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <label className="space-y-1">
+                          <span className="block text-[11px] font-medium text-zinc-400">From date</span>
+                          <input
+                            type="date"
+                            value={editDateFrom}
+                            onChange={(e) => setEditDateFrom(e.target.value)}
+                            className="w-full rounded-md border border-[#2F2D2A] bg-[#151412] px-2.5 py-1.5 text-xs text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="block text-[11px] font-medium text-zinc-400">
+                            To date <span className="text-zinc-500">(blank = Today)</span>
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="date"
+                              value={editDateTo}
+                              onChange={(e) => setEditDateTo(e.target.value)}
+                              className="w-full rounded-md border border-[#2F2D2A] bg-[#151412] px-2.5 py-1.5 text-xs text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                            />
+                            {editDateTo && (
+                              <button
+                                type="button"
+                                onClick={() => setEditDateTo("")}
+                                className="shrink-0 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2 py-1.5 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-[#363430]"
+                              >
+                                Today
+                              </button>
+                            )}
+                          </div>
+                        </label>
+                      </div>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingDatesId(null)}
+                          disabled={savingDates}
+                          className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-[#363430] disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveDates(ch)}
+                          disabled={savingDates}
+                          className="rounded-none bg-[#726E97] px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
+                        >
+                          {savingDates ? "Saving..." : "Save"}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

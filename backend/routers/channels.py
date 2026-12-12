@@ -5,7 +5,7 @@ import json
 import re
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Body, HTTPException, Query
@@ -21,6 +21,7 @@ from schemas import (
     DetectionEvent,
     EventChannel,
     EventChannelCreate,
+    EventChannelDateUpdate,
     LivestreamTimestamp,
     MediaSource,
     SocialCapture,
@@ -91,13 +92,41 @@ def _youtube_deep_link(url: str, sec: int) -> str:
     return clean
 
 
+def _validate_date_window(
+    date_from: Optional[str],
+    date_to: Optional[str],
+) -> tuple[Optional[str], Optional[str]]:
+    clean_from = (date_from or "").strip() or None
+    clean_to = (date_to or "").strip() or None
+    parsed_from: Optional[date] = None
+    parsed_to: Optional[date] = None
+    if clean_from is not None:
+        try:
+            parsed_from = date.fromisoformat(clean_from[:10])
+            clean_from = parsed_from.isoformat()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="date_from must be YYYY-MM-DD") from exc
+    if clean_to is not None:
+        try:
+            parsed_to = date.fromisoformat(clean_to[:10])
+            clean_to = parsed_to.isoformat()
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="date_to must be YYYY-MM-DD") from exc
+    if parsed_from is not None and parsed_to is not None and parsed_from > parsed_to:
+        raise HTTPException(status_code=400, detail="date_from must be on or before date_to")
+    return clean_from, clean_to
+
+
 def _row_to_channel(row: sqlite3.Row) -> EventChannel:
+    keys = row.keys()
     return EventChannel(
         id=row["id"],
         platform=row["platform"],
         identifier=row["identifier"],
         display_name=row["display_name"],
         content_types=_json_loads(row["content_types_json"], []),
+        date_from=row["date_from"] if "date_from" in keys else None,
+        date_to=row["date_to"] if "date_to" in keys else None,
         status=row["status"],
         last_scanned_at=_iso(row["last_scanned_at"]) if row["last_scanned_at"] else None,
         items_found=int(row["items_found"] or 0),
@@ -407,6 +436,7 @@ async def create_channel(payload: EventChannelCreate) -> EventChannel:
         raise HTTPException(status_code=400, detail="Channel identifier is required")
     display_name = (payload.display_name or "").strip() or identifier
     content_types = [c.strip() for c in payload.content_types if c.strip()] or DEFAULT_CONTENT_TYPES[payload.platform]
+    date_from, date_to = _validate_date_window(payload.date_from, payload.date_to)
     channel_id = _new_id("ch")
     created_at = _now_iso()
 
@@ -415,10 +445,10 @@ async def create_channel(payload: EventChannelCreate) -> EventChannel:
         conn.execute(
             """
             INSERT INTO event_channels
-                (id, platform, identifier, display_name, content_types_json, status, items_found, created_at)
-            VALUES (?, ?, ?, ?, ?, 'idle', 0, ?)
+                (id, platform, identifier, display_name, content_types_json, date_from, date_to, status, items_found, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', 0, ?)
             """,
-            (channel_id, payload.platform, identifier, display_name, json.dumps(content_types), created_at),
+            (channel_id, payload.platform, identifier, display_name, json.dumps(content_types), date_from, date_to, created_at),
         )
         conn.commit()
     finally:
@@ -433,6 +463,26 @@ async def create_channel(payload: EventChannelCreate) -> EventChannel:
 
     conn = get_connection()
     try:
+        row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
+        return _row_to_channel(row)
+    finally:
+        conn.close()
+
+
+@router.patch("/api/channels/{channel_id}/dates", response_model=EventChannel)
+async def update_channel_dates(channel_id: str, payload: EventChannelDateUpdate) -> EventChannel:
+    init_db()
+    date_from, date_to = _validate_date_window(payload.date_from, payload.date_to)
+    conn = get_connection()
+    try:
+        existing = conn.execute("SELECT id FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Channel not found")
+        conn.execute(
+            "UPDATE event_channels SET date_from = ?, date_to = ? WHERE id = ?",
+            (date_from, date_to, channel_id),
+        )
+        conn.commit()
         row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
         return _row_to_channel(row)
     finally:

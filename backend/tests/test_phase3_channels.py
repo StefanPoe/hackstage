@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import sys
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -177,3 +178,198 @@ def test_scan_channel_empty_brands_safety():
         assert res["detections"] == []
         assert res["items_scanned"] == 0
         assert "No registered brands" in res["message"]
+
+
+def test_parse_iso_date_and_resolve_date_window():
+    assert channel_scraper.parse_iso_date("2026-07-10") == date(2026, 7, 10)
+    assert channel_scraper.parse_iso_date("2026-07-10T14:30:00Z") == date(2026, 7, 10)
+    assert channel_scraper.parse_iso_date("2026-07-10T14:30:00+02:00") == date(2026, 7, 10)
+    assert channel_scraper.parse_iso_date("") is None
+    assert channel_scraper.parse_iso_date(None) is None
+    assert channel_scraper.parse_iso_date("not-a-date") is None
+
+    assert channel_scraper.resolve_date_window({"date_from": "2026-07-10", "date_to": "2026-07-14"}) == (
+        date(2026, 7, 10),
+        date(2026, 7, 14),
+    )
+    today_utc = datetime.now(timezone.utc).date()
+    assert channel_scraper.resolve_date_window({"date_from": "2026-07-10", "date_to": None}) == (
+        date(2026, 7, 10),
+        today_utc,
+    )
+    assert channel_scraper.resolve_date_window({"date_from": "2026-07-10", "date_to": ""}) == (
+        date(2026, 7, 10),
+        today_utc,
+    )
+    assert channel_scraper.resolve_date_window({}) == (None, None)
+
+
+def test_extract_post_date_sources():
+    assert channel_scraper.extract_post_date(
+        '<meta property="article:published_time" content="2026-07-12T09:00:00Z">',
+        "",
+    ) == date(2026, 7, 12)
+    assert channel_scraper.extract_post_date(
+        '<meta property="og:updated_time" content="2026-07-13T18:20:00Z">',
+        "",
+    ) == date(2026, 7, 13)
+    assert channel_scraper.extract_post_date(
+        '<script type="application/ld+json">{"datePublished": "2026-07-11"}</script>',
+        "",
+    ) == date(2026, 7, 11)
+    assert channel_scraper.extract_post_date(
+        '<script type="application/ld+json">{"uploadDate": "2026-07-14T08:00:00Z"}</script>',
+        "",
+    ) == date(2026, 7, 14)
+
+    epoch = 1783728000
+    expected_epoch_date = datetime.fromtimestamp(epoch, tz=timezone.utc).date()
+    assert channel_scraper.extract_post_date(f'{{"createTime": "{epoch}"}}', "") == expected_epoch_date
+    assert channel_scraper.extract_post_date("", "", extra_dict={"createTime": epoch}) == expected_epoch_date
+    assert channel_scraper.extract_post_date("", "Live on 2026-07-10 with Red Bull") == date(2026, 7, 10)
+    assert channel_scraper.extract_post_date("", "No date in this caption") is None
+
+
+def test_scan_social_post_inside_date_window_captured(isolated_evidence_env):
+    ig_res = channel_scraper.scan_channel(
+        {
+            "id": "ig-win",
+            "platform": "instagram",
+            "handle": "@festival_official",
+            "date_from": "2026-07-10",
+            "date_to": "2026-07-14",
+        },
+        SAMPLE_BRANDS,
+        sample_text="2026-07-12 Red Bull main stage takeover!",
+        offline=True,
+    )
+    assert len(ig_res["social_captures"]) == 1
+    assert len(ig_res["detections"]) == 1
+    assert ig_res["skipped_outside_window"] == 0
+    assert "2026-07-10..2026-07-14" in ig_res["message"]
+    assert (isolated_evidence_env / ig_res["social_captures"][0]["screenshot_url"].split("/")[-1]).exists()
+
+    tt_res = channel_scraper.scan_channel(
+        {
+            "id": "tt-win",
+            "platform": "tiktok",
+            "handle": "@festival_tok",
+            "date_from": "2026-07-10",
+            "date_to": "2026-07-14",
+        },
+        SAMPLE_BRANDS,
+        sample_text="2026-07-10 Spotify Live backstage reel",
+        offline=True,
+    )
+    assert len(tt_res["social_captures"]) == 1
+    assert len(tt_res["detections"]) == 1
+    assert tt_res["skipped_outside_window"] == 0
+    assert "2026-07-10..2026-07-14" in tt_res["message"]
+
+
+def test_scan_social_post_before_date_from_skipped(isolated_evidence_env):
+    res = channel_scraper.scan_channel(
+        {
+            "id": "ig-old",
+            "platform": "instagram",
+            "handle": "@festival_official",
+            "date_from": "2026-07-10",
+            "date_to": "2026-07-14",
+        },
+        SAMPLE_BRANDS,
+        sample_text="2024-05-01 Red Bull throwback post",
+        offline=True,
+    )
+    assert res["social_captures"] == []
+    assert res["detections"] == []
+    assert res["skipped_outside_window"] == 1
+    assert "2024-05-01" in res["message"]
+    assert "2026-07-10..2026-07-14" in res["message"]
+    assert list(isolated_evidence_env.iterdir()) == []
+
+
+def test_scan_social_post_after_date_to_skipped(isolated_evidence_env):
+    res = channel_scraper.scan_channel(
+        {
+            "id": "tt-after",
+            "platform": "tiktok",
+            "handle": "@festival_tok",
+            "date_from": "2026-07-10",
+            "date_to": "2026-07-14",
+        },
+        SAMPLE_BRANDS,
+        sample_text="2026-07-20 Spotify Live aftermovie",
+        offline=True,
+    )
+    assert res["social_captures"] == []
+    assert res["detections"] == []
+    assert res["skipped_outside_window"] == 1
+    assert "2026-07-20" in res["message"]
+    assert "2026-07-10..2026-07-14" in res["message"]
+    assert list(isolated_evidence_env.iterdir()) == []
+
+
+def test_scan_social_date_to_none_defaults_to_today(isolated_evidence_env):
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(days=3)
+    old = today - timedelta(days=30)
+
+    channel = {
+        "id": "ig-open-end",
+        "platform": "instagram",
+        "handle": "@festival_live",
+        "date_from": start.isoformat(),
+        "date_to": None,
+    }
+
+    today_res = channel_scraper.scan_channel(
+        channel,
+        SAMPLE_BRANDS,
+        sample_text=f"{today.isoformat()} Red Bull live set right now!",
+        offline=True,
+    )
+    assert len(today_res["social_captures"]) == 1
+    assert len(today_res["detections"]) == 1
+    assert today_res["skipped_outside_window"] == 0
+    assert f"{start.isoformat()}..{today.isoformat()}" in today_res["message"]
+
+    old_res = channel_scraper.scan_channel(
+        channel,
+        SAMPLE_BRANDS,
+        sample_text=f"{old.isoformat()} Red Bull throwback clip",
+        offline=True,
+    )
+    assert old_res["social_captures"] == []
+    assert old_res["detections"] == []
+    assert old_res["skipped_outside_window"] == 1
+    assert old.isoformat() in old_res["message"]
+
+
+def test_scan_social_html_meta_date_outside_window_skipped(isolated_evidence_env, monkeypatch):
+    monkeypatch.delenv("SPONSURF_OFFLINE", raising=False)
+    html_doc = (
+        '<html><head><meta property="article:published_time" content="2024-05-01T12:00:00Z">'
+        "</head><body>Red Bull main stage highlight</body></html>"
+    )
+    monkeypatch.setattr(
+        channel_scraper,
+        "_fetch_text",
+        lambda url, timeout=channel_scraper.HTTP_TIMEOUT_SEC, max_bytes=channel_scraper._MAX_HTML_BYTES: html_doc,
+    )
+    res = channel_scraper.scan_channel(
+        {
+            "id": "ig-html-old",
+            "platform": "instagram",
+            "url": "https://www.instagram.com/p/old123/",
+            "date_from": "2026-07-10",
+            "date_to": "2026-07-14",
+        },
+        SAMPLE_BRANDS,
+        offline=False,
+    )
+    assert res["social_captures"] == []
+    assert res["detections"] == []
+    assert res["skipped_outside_window"] == 1
+    assert "2024-05-01" in res["message"]
+    assert "2026-07-10..2026-07-14" in res["message"]
+    assert list(isolated_evidence_env.iterdir()) == []
