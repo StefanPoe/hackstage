@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -8,12 +9,14 @@ from database import EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, init_db
 from routers.cv import router as cv_router
 from routers.status import router as status_router
 from schemas import DashboardSummary, HealthResponse
+from services import status_engine
 from ws_manager import broadcaster
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    status_engine.bind_loop(asyncio.get_running_loop())
     yield
 
 

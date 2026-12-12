@@ -1040,6 +1040,9 @@ async def _record_and_broadcast_detection(
             if inspect.isawaitable(call_result):
                 call_result = await call_result
 
+            if isinstance(call_result, dict) and isinstance(call_result.get("event"), dict):
+                call_result = call_result["event"]
+
             if isinstance(call_result, DetectionEvent):
                 event = call_result
                 external_succeeded = True
