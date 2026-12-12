@@ -3,15 +3,27 @@ from pathlib import Path
 
 DB_DIR = Path(__file__).resolve().parent / "data"
 DB_PATH = DB_DIR / "hackstage.db"
+LOGOS_DIR = DB_DIR / "logos"
+EVIDENCE_DIR = DB_DIR / "evidence"
+UPLOADS_DIR = DB_DIR / "uploads"
 
 
 def get_connection() -> sqlite3.Connection:
     DB_DIR.mkdir(parents=True, exist_ok=True)
+    LOGOS_DIR.mkdir(parents=True, exist_ok=True)
+    EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
     return conn
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def init_db() -> None:
@@ -23,6 +35,8 @@ def init_db() -> None:
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 tier TEXT NOT NULL DEFAULT 'partner',
+                logo_url TEXT,
+                keywords_json TEXT NOT NULL DEFAULT '[]',
                 exposure_score REAL NOT NULL DEFAULT 0.0,
                 health TEXT NOT NULL DEFAULT 'on_track',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -63,6 +77,17 @@ def init_db() -> None:
                 FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
             );
 
+            CREATE TABLE IF NOT EXISTS feedback_logs (
+                id TEXT PRIMARY KEY,
+                brand_id TEXT,
+                source_module TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'update',
+                message TEXT NOT NULL,
+                metadata_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE SET NULL
+            );
+
             CREATE TABLE IF NOT EXISTS alerts (
                 id TEXT PRIMARY KEY,
                 brand_id TEXT,
@@ -77,6 +102,8 @@ def init_db() -> None:
             );
             """
         )
+        _ensure_column(conn, "brands", "logo_url", "TEXT")
+        _ensure_column(conn, "brands", "keywords_json", "TEXT NOT NULL DEFAULT '[]'")
         conn.commit()
     finally:
         conn.close()

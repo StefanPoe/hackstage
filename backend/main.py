@@ -2,8 +2,9 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
-from database import init_db
+from database import EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, init_db
 from routers.cv import router as cv_router
 from routers.status import router as status_router
 from schemas import DashboardSummary, HealthResponse
@@ -18,7 +19,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="SPONSURF API",
-    version="0.1.0",
+    version="0.2.0",
     description="SPONSURF sponsor intelligence backend bridging Computer Vision feeds and Brand Status/Alerts.",
     lifespan=lifespan,
 )
@@ -36,6 +37,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Ensure static media directories exist before mounting
+for _d in (LOGOS_DIR, EVIDENCE_DIR, UPLOADS_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
+
+app.mount("/media/logos", StaticFiles(directory=str(LOGOS_DIR)), name="logos")
+app.mount("/media/evidence", StaticFiles(directory=str(EVIDENCE_DIR)), name="evidence")
+app.mount("/media/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
+
 app.include_router(cv_router)
 app.include_router(status_router)
 
@@ -46,8 +55,8 @@ async def health() -> HealthResponse:
         timestamp=datetime.now(timezone.utc),
         modules={
             "main_dash": "bridge_ready",
-            "cv": "stub_pending_phase_2",
-            "status": "stub_pending_phase_2",
+            "cv": "phase_2_active",
+            "status": "phase_2_active",
         },
     )
 
@@ -55,7 +64,7 @@ async def health() -> HealthResponse:
 @app.get("/api/dashboard/summary", response_model=DashboardSummary)
 async def dashboard_summary() -> DashboardSummary:
     return DashboardSummary(
-        phase="phase-1-bridge",
+        phase="phase-2",
         cv_connected=False,
         status_connected=False,
         active_feeds=None,

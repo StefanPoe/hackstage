@@ -38,6 +38,7 @@ export interface DetectionEvent {
   id: string;
   source_id: string;
   brand_id: string;
+  brand_name?: string | null;
   kind: DetectionKind;
   value: number;
   confidence: number;
@@ -56,10 +57,26 @@ export interface ContractObligation {
   unit: string;
 }
 
+export interface ContractObligationInput {
+  metric_kind: DetectionKind;
+  label: string;
+  target_value: number;
+  unit: string;
+}
+
+export interface BrandCreatePayload {
+  name: string;
+  tier: string;
+  keywords: string[];
+  obligations: ContractObligationInput[];
+}
+
 export interface BrandProgress {
   id: string;
   name: string;
   tier: string;
+  logo_url?: string | null;
+  keywords: string[];
   exposure_score: number;
   logo_screentime_sec: number;
   audio_shoutouts: number;
@@ -70,9 +87,21 @@ export interface BrandProgress {
   obligations: ContractObligation[];
 }
 
+export interface FeedbackEntry {
+  id: string;
+  brand_id?: string | null;
+  brand_name?: string | null;
+  source_module: "cv" | "status" | "system";
+  category: string;
+  message: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
 export interface AlertNotification {
   id: string;
   brand_id?: string | null;
+  brand_name?: string | null;
   source_module: "cv" | "status" | "system";
   severity: AlertSeverity;
   title: string;
