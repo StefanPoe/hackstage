@@ -26,7 +26,7 @@ export function MainDashPage() {
   return (
     <div className="space-y-6">
       {/* Page Header with CV & Status Buttons Directly Underneath */}
-      <div className="border-b border-zinc-800/90 pb-5">
+      <div className="border-b border-[#343D38] pb-5">
         <h1 className="text-xl font-semibold tracking-tight text-white">
           Main Dash
         </h1>
@@ -56,7 +56,7 @@ export function MainDashPage() {
       </div>
 
       {/* Unified 4-Cell Telemetry Strip */}
-      <section className="grid grid-cols-2 divide-y divide-zinc-800/90 overflow-hidden rounded-lg border border-zinc-800/90 bg-[#111114] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-[#343D38] overflow-hidden rounded-lg border border-[#343D38] bg-[#252B28] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {KPI_CELLS.map((cell) => (
           <div key={cell.label} className="px-4 py-3.5">
             <div className="flex items-center justify-between">
@@ -78,8 +78,8 @@ export function MainDashPage() {
       {/* Two Operational Module Panels */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Computer Vision Module Panel */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-800/90 border-t-2 border-t-blue-500/80 bg-[#111114]">
-          <div className="flex items-center justify-between border-b border-zinc-800/90 bg-[#141418] px-4 py-3">
+        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-blue-500/80 bg-[#252B28]">
+          <div className="flex items-center justify-between border-b border-[#343D38] bg-[#2B322E] px-4 py-3">
             <div className="flex items-center gap-2.5">
               <Camera className="h-4 w-4 text-blue-400" />
               <span className="text-sm font-semibold text-zinc-100">
@@ -98,7 +98,7 @@ export function MainDashPage() {
             </Link>
           </div>
 
-          <div className="divide-y divide-zinc-800/70">
+          <div className="divide-y divide-[#343D38]/75">
             {CV_CHANNELS.map((ch) => (
               <div
                 key={ch.name}
@@ -118,7 +118,7 @@ export function MainDashPage() {
             ))}
           </div>
 
-          <div className="mt-auto flex items-center justify-between border-t border-zinc-800/90 bg-[#0E0E11] px-4 py-2 font-mono text-[11px] text-zinc-500">
+          <div className="mt-auto flex items-center justify-between border-t border-[#343D38] bg-[#1B201D] px-4 py-2 font-mono text-[11px] text-zinc-400">
             <span>/api/cv</span>
             <Link to="/cv" className="text-blue-300/90 hover:text-blue-200">
               Configure feeds →
@@ -127,8 +127,8 @@ export function MainDashPage() {
         </div>
 
         {/* Sponsor Status Module Panel */}
-        <div className="flex flex-col overflow-hidden rounded-lg border border-zinc-800/90 border-t-2 border-t-violet-500/80 bg-[#111114]">
-          <div className="flex items-center justify-between border-b border-zinc-800/90 bg-[#141418] px-4 py-3">
+        <div className="flex flex-col overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-violet-500/80 bg-[#252B28]">
+          <div className="flex items-center justify-between border-b border-[#343D38] bg-[#2B322E] px-4 py-3">
             <div className="flex items-center gap-2.5">
               <ShieldCheck className="h-4 w-4 text-violet-400" />
               <span className="text-sm font-semibold text-zinc-100">
@@ -147,7 +147,7 @@ export function MainDashPage() {
             </Link>
           </div>
 
-          <div className="divide-y divide-zinc-800/70">
+          <div className="divide-y divide-[#343D38]/75">
             {STATUS_STREAMS.map((row) => (
               <div
                 key={row.name}
@@ -167,7 +167,7 @@ export function MainDashPage() {
             ))}
           </div>
 
-          <div className="mt-auto flex items-center justify-between border-t border-zinc-800/90 bg-[#0E0E11] px-4 py-2 font-mono text-[11px] text-zinc-500">
+          <div className="mt-auto flex items-center justify-between border-t border-[#343D38] bg-[#1B201D] px-4 py-2 font-mono text-[11px] text-zinc-400">
             <span>/api/status</span>
             <Link to="/status" className="text-violet-300/90 hover:text-violet-200">
               Inspect brands & alerts →
