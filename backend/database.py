@@ -185,6 +185,21 @@ def init_db() -> None:
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS venue_cameras (
+                id TEXT PRIMARY KEY,
+                source_id TEXT,
+                name TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'offline',
+                pos_x REAL NOT NULL DEFAULT 0.0,
+                pos_y REAL NOT NULL DEFAULT 0.0,
+                pos_z REAL NOT NULL DEFAULT 0.0,
+                look_x REAL,
+                look_y REAL,
+                look_z REAL,
+                monitored_stands_json TEXT NOT NULL DEFAULT '[]',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
         _ensure_column(conn, "brands", "logo_url", "TEXT")

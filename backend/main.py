@@ -9,6 +9,7 @@ from routers.channels import router as channels_router
 from routers.cv import router as cv_router
 from routers.learning import router as learning_router
 from routers.status import router as status_router
+from routers.venue import router as venue_router
 from schemas import BrandSummaryTile, DashboardSummary, HealthResponse
 from services import status_engine
 from ws_manager import broadcaster
@@ -52,6 +53,7 @@ app.include_router(cv_router)
 app.include_router(status_router)
 app.include_router(channels_router)
 app.include_router(learning_router)
+app.include_router(venue_router)
 
 
 @app.get("/api/health", response_model=HealthResponse)
