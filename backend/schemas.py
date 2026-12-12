@@ -179,9 +179,15 @@ class SocialCapture(BaseModel):
     captured_at: datetime
 
 
+class BrandCctvAssignment(BaseModel):
+    source_ids: list[str] = Field(default_factory=list)
+
+
 class BrandMiniDash(BaseModel):
     brand: BrandProgress
     cctv_sources: list[MediaSource] = Field(default_factory=list)
+    all_cctv_sources: list[MediaSource] = Field(default_factory=list)
+    assigned_cctv_ids: list[str] = Field(default_factory=list)
     cctv_detections: list[DetectionEvent] = Field(default_factory=list)
     livestream_timestamps: list[LivestreamTimestamp] = Field(default_factory=list)
     social_captures: list[SocialCapture] = Field(default_factory=list)

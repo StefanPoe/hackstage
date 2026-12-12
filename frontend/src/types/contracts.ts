@@ -159,6 +159,8 @@ export interface SocialCapture {
 export interface BrandMiniDash {
   brand: BrandProgress;
   cctv_sources: MediaSource[];
+  all_cctv_sources: MediaSource[];
+  assigned_cctv_ids: string[];
   cctv_detections: DetectionEvent[];
   livestream_timestamps: LivestreamTimestamp[];
   social_captures: SocialCapture[];

@@ -145,6 +145,15 @@ def init_db() -> None:
                 FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE,
                 FOREIGN KEY (channel_id) REFERENCES event_channels(id) ON DELETE SET NULL
             );
+
+            CREATE TABLE IF NOT EXISTS brand_sources (
+                brand_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (brand_id, source_id),
+                FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE,
+                FOREIGN KEY (source_id) REFERENCES media_sources(id) ON DELETE CASCADE
+            );
             """
         )
         _ensure_column(conn, "brands", "logo_url", "TEXT")

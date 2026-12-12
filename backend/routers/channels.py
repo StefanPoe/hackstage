@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from database import get_connection, init_db
 from schemas import (
     AlertNotification,
+    BrandCctvAssignment,
     BrandMiniDash,
     BrandProgress,
     ChannelPlatform,
@@ -519,8 +520,35 @@ async def delete_channel(channel_id: str) -> dict[str, Any]:
         conn.close()
 
 
+@router.put("/api/brands/{brand_id}/cctvs")
+async def assign_brand_cctvs(brand_id: str, payload: BrandCctvAssignment) -> dict[str, Any]:
+    init_db()
+    if status_engine.get_brand(brand_id) is None:
+        raise HTTPException(status_code=404, detail="Brand not found")
+
+    conn = get_connection()
+    try:
+        valid_ids = {
+            r["id"]
+            for r in conn.execute("SELECT id FROM media_sources WHERE source_type = 'cctv'").fetchall()
+        }
+        chosen = [sid for sid in dict.fromkeys(payload.source_ids) if sid in valid_ids]
+        conn.execute("DELETE FROM brand_sources WHERE brand_id = ?", (brand_id,))
+        for sid in chosen:
+            conn.execute(
+                "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
+                (brand_id, sid),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {"brand_id": brand_id, "assigned_cctv_ids": chosen}
+
+
 @router.get("/api/brands/{brand_id}/mini-dash", response_model=BrandMiniDash)
 async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
+    init_db()
     brand_data = status_engine.get_brand(brand_id)
     if brand_data is None:
         raise HTTPException(status_code=404, detail="Brand not found")
@@ -530,7 +558,7 @@ async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
         source_rows = conn.execute(
             "SELECT * FROM media_sources WHERE source_type = 'cctv' ORDER BY rowid DESC"
         ).fetchall()
-        cctv_sources = [
+        all_cctv_sources = [
             MediaSource(
                 id=r["id"],
                 name=r["name"],
@@ -542,6 +570,14 @@ async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
             )
             for r in source_rows
         ]
+
+        assigned_rows = conn.execute(
+            "SELECT source_id FROM brand_sources WHERE brand_id = ? ORDER BY rowid",
+            (brand_id,),
+        ).fetchall()
+        assigned_cctv_ids = [r["source_id"] for r in assigned_rows]
+        assigned_set = set(assigned_cctv_ids)
+        cctv_sources = [s for s in all_cctv_sources if s.id in assigned_set]
 
         det_rows = conn.execute(
             """
@@ -607,6 +643,8 @@ async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
     return BrandMiniDash(
         brand=BrandProgress(**brand_data),
         cctv_sources=cctv_sources,
+        all_cctv_sources=all_cctv_sources,
+        assigned_cctv_ids=assigned_cctv_ids,
         cctv_detections=cctv_detections,
         livestream_timestamps=livestream_timestamps,
         social_captures=social_captures,

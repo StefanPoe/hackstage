@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ExternalLink, Radar, RefreshCw, X } from "lucide-react";
+import { BrandCctvMonitor } from "../components/BrandCctvMonitor";
 import type { BrandHealth, BrandMiniDash } from "../types/contracts";
 
 const HEALTH_STYLE: Record<BrandHealth, string> = {
@@ -62,7 +63,6 @@ export function BrandMiniDashPage() {
 
   const brand = data?.brand;
   const pct = brand ? Math.min(100, Math.max(0, brand.contract_completion_pct)) : 0;
-  const sourceName = (id: string) => data?.cctv_sources.find((s) => s.id === id)?.name ?? id;
 
   return (
     <div className="space-y-5">
@@ -164,53 +164,16 @@ export function BrandMiniDashPage() {
             </div>
           </div>
 
-          <Section title="Stand CCTVs Monitoring This Brand" count={data.cctv_sources.length}>
-            {data.cctv_sources.length === 0 ? (
-              <Empty text="No CCTV sources linked to this brand." />
-            ) : (
-              <div className="flex flex-wrap gap-2 border-b border-[#2F2D2A] p-3">
-                {data.cctv_sources.map((s) => (
-                  <span
-                    key={s.id}
-                    className="flex items-center gap-1.5 rounded border border-[#726E97]/50 bg-[#726E97]/15 px-2 py-1 font-mono text-[10px] text-[#CFCCE8]"
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${s.state === "live" ? "bg-[#B4B0D6]" : "bg-zinc-500"}`}
-                    />
-                    {s.name} · {s.state.toUpperCase()}
-                  </span>
-                ))}
-              </div>
-            )}
-            {data.cctv_detections.length > 0 && (
-              <div className="divide-y divide-[#2F2D2A]/80">
-                {data.cctv_detections.map((d) => (
-                  <div key={d.id} className="flex items-center gap-3 px-4 py-2 text-xs">
-                    {d.evidence_url ? (
-                      <button type="button" onClick={() => setLightbox(d.evidence_url ?? null)}>
-                        <img
-                          src={d.evidence_url}
-                          alt="evidence"
-                          className="h-10 w-16 rounded border border-[#2F2D2A] object-cover hover:border-[#726E97]"
-                        />
-                      </button>
-                    ) : (
-                      <div className="h-10 w-16 rounded border border-dashed border-[#2F2D2A]" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="text-zinc-200">{d.kind.replace("_", " ")}</div>
-                      <div className="truncate font-mono text-[10px] text-zinc-500">
-                        {sourceName(d.source_id)} · {new Date(d.created_at).toLocaleString()}
-                      </div>
-                    </div>
-                    <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
-                      {(d.confidence * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Section>
+          <BrandCctvMonitor
+            brandId={brand.id}
+            brandName={brand.name}
+            assignedSources={data.cctv_sources}
+            allSources={data.all_cctv_sources}
+            assignedIds={data.assigned_cctv_ids}
+            detections={data.cctv_detections}
+            onRefresh={load}
+            onOpenLightbox={(url) => setLightbox(url)}
+          />
 
           <Section
             title="Livestream Brand Appearances (Timestamps Only)"
