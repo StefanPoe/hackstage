@@ -25,6 +25,16 @@ export interface HealthResponse {
   modules: Record<string, string>;
 }
 
+export type PerimeterPoint = [number, number];
+export type AllowedMinDwellSec = 5 | 15 | 30;
+
+export const DEFAULT_STAND_PERIMETER: PerimeterPoint[] = [
+  [0.15, 0.35],
+  [0.85, 0.35],
+  [0.85, 0.92],
+  [0.15, 0.92],
+];
+
 export interface MediaSource {
   id: string;
   name: string;
@@ -33,6 +43,19 @@ export interface MediaSource {
   state: SourceState;
   fps?: number | null;
   last_checked_at?: string | null;
+  perimeter?: PerimeterPoint[];
+  min_dwell_sec?: number;
+}
+
+export interface TrackedPersonOverlay {
+  track_id: number;
+  bbox: [number, number, number, number];
+  confidence: number;
+  in_perimeter: boolean;
+  dwell_sec: number;
+  min_dwell_sec: number;
+  counted: boolean;
+  just_counted: boolean;
 }
 
 export interface DetectionEvent {

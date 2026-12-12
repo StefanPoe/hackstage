@@ -20,6 +20,16 @@ class HealthResponse(BaseModel):
     modules: dict[str, str]
 
 
+DEFAULT_PERIMETER: list[list[float]] = [
+    [0.15, 0.35],
+    [0.85, 0.35],
+    [0.85, 0.92],
+    [0.15, 0.92],
+]
+
+AllowedMinDwellSec = Literal[5, 15, 30]
+
+
 class MediaSource(BaseModel):
     id: str
     name: str
@@ -28,6 +38,13 @@ class MediaSource(BaseModel):
     state: SourceState = "idle"
     fps: Optional[float] = None
     last_checked_at: Optional[datetime] = None
+    perimeter: list[list[float]] = Field(default_factory=lambda: [list(pt) for pt in DEFAULT_PERIMETER])
+    min_dwell_sec: int = 5
+
+
+class SourcePerimeterUpdate(BaseModel):
+    perimeter: Optional[list[list[float]]] = None
+    min_dwell_sec: Optional[AllowedMinDwellSec] = None
 
 
 class MediaSourceCreate(BaseModel):
@@ -35,6 +52,8 @@ class MediaSourceCreate(BaseModel):
     source_type: SourceType
     url: Optional[str] = None
     fps: Optional[float] = 1.0
+    perimeter: Optional[list[list[float]]] = None
+    min_dwell_sec: AllowedMinDwellSec = 5
 
 
 class DetectionEvent(BaseModel):

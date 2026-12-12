@@ -207,6 +207,13 @@ def init_db() -> None:
         _ensure_column(conn, "event_channels", "date_from", "TEXT")
         _ensure_column(conn, "event_channels", "date_to", "TEXT")
         _ensure_column(conn, "venue_cameras", "brand_id", "TEXT")
+        _ensure_column(
+            conn,
+            "media_sources",
+            "perimeter_json",
+            "TEXT NOT NULL DEFAULT '[[0.15,0.35],[0.85,0.35],[0.85,0.92],[0.15,0.92]]'",
+        )
+        _ensure_column(conn, "media_sources", "min_dwell_sec", "INTEGER NOT NULL DEFAULT 5")
         conn.commit()
     finally:
         conn.close()
