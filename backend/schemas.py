@@ -133,6 +133,13 @@ class EventChannelCreate(BaseModel):
     identifier: str = Field(min_length=1, max_length=200, description="@username, #hashtag, or festival location")
     display_name: Optional[str] = None
     content_types: list[str] = Field(default_factory=list)
+    date_from: Optional[str] = Field(default=None, description="Start date YYYY-MM-DD (inclusive)")
+    date_to: Optional[str] = Field(default=None, description="End date YYYY-MM-DD (inclusive); null = today")
+
+
+class EventChannelDateUpdate(BaseModel):
+    date_from: Optional[str] = Field(default=None, description="Start date YYYY-MM-DD (inclusive)")
+    date_to: Optional[str] = Field(default=None, description="End date YYYY-MM-DD (inclusive); null = today")
 
 
 class EventChannel(BaseModel):
@@ -141,6 +148,8 @@ class EventChannel(BaseModel):
     identifier: str
     display_name: str
     content_types: list[str] = Field(default_factory=list)
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
     status: str = "idle"
     last_scanned_at: Optional[datetime] = None
     items_found: int = 0

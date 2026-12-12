@@ -118,6 +118,8 @@ export interface EventChannel {
   identifier: string;
   display_name: string;
   content_types: string[];
+  date_from?: string | null;
+  date_to?: string | null;
   status: string;
   last_scanned_at?: string | null;
   items_found: number;
