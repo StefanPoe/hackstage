@@ -1,10 +1,5 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Camera, ShieldCheck } from "lucide-react";
-import type { SystemLinkState } from "../hooks/useSystemLink";
-
-interface MainDashPageProps {
-  system: SystemLinkState;
-}
 
 const KPI_CELLS = [
   { label: "ACTIVE FEEDS", value: "--", source: "CV", dot: "bg-blue-400" },
@@ -27,32 +22,23 @@ const STATUS_STREAMS = [
   { name: "Live Feedback & AI Alert Suggestions", metric: "rules engine", status: "IDLE" },
 ];
 
-export function MainDashPage({ system }: MainDashPageProps) {
-  const nowStr = new Date().toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-
+export function MainDashPage() {
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-800/90 pb-4">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight text-white">
-            Main Dash
-          </h1>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Central bridge between Computer Vision feeds and Sponsor Status. Aggregated
-            statistics and alerts will bind here automatically.
-          </p>
-        </div>
+      {/* Page Header with CV & Status Buttons Directly Underneath */}
+      <div className="border-b border-zinc-800/90 pb-5">
+        <h1 className="text-xl font-semibold tracking-tight text-white">
+          Main Dash
+        </h1>
+        <p className="mt-1 text-xs text-zinc-400">
+          Central bridge between Computer Vision feeds and Sponsor Status. Aggregated
+          statistics will bind here automatically.
+        </p>
 
-        <div className="flex items-center gap-2.5">
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
           <Link
             to="/cv"
-            className="btn-chrome-cobalt inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium text-blue-100"
+            className="btn-chrome-cobalt inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-blue-100"
           >
             <Camera className="h-3.5 w-3.5 text-blue-300" />
             Computer Vision
@@ -60,7 +46,7 @@ export function MainDashPage({ system }: MainDashPageProps) {
           </Link>
           <Link
             to="/status"
-            className="btn-chrome-violet inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium text-violet-100"
+            className="btn-chrome-violet inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-violet-100"
           >
             <ShieldCheck className="h-3.5 w-3.5 text-violet-300" />
             Status
@@ -187,54 +173,6 @@ export function MainDashPage({ system }: MainDashPageProps) {
               Inspect brands & alerts →
             </Link>
           </div>
-        </div>
-      </section>
-
-      {/* Event & Notification Stream Table */}
-      <section className="overflow-hidden rounded-lg border border-zinc-800/90 bg-[#111114]">
-        <div className="flex items-center justify-between border-b border-zinc-800/90 bg-[#141418] px-4 py-2.5">
-          <div className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
-              Notifications & Event Stream
-            </span>
-          </div>
-          <span className="font-mono text-[10px] text-zinc-400">
-            {system.wsOnline
-              ? `WS /ws/events · ${system.lastWsEvent ?? "connected"}`
-              : "WS /ws/events · disconnected"}
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left font-mono text-xs">
-            <thead>
-              <tr className="border-b border-zinc-800/80 text-[10px] uppercase tracking-wider text-zinc-500">
-                <th className="w-24 px-4 py-2 font-medium">Time</th>
-                <th className="w-24 px-4 py-2 font-medium">Module</th>
-                <th className="w-40 px-4 py-2 font-medium">Event</th>
-                <th className="px-4 py-2 font-medium">Detail</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-800/60 text-[11px]">
-              <tr className="text-zinc-300">
-                <td className="px-4 py-2.5 text-zinc-500 tabular-nums">{nowStr}</td>
-                <td className="px-4 py-2.5">
-                  <span className="rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] text-indigo-300">
-                    SYS
-                  </span>
-                </td>
-                <td className="px-4 py-2.5 text-zinc-100">
-                  {system.wsOnline ? "ws.connected" : "ws.waiting"}
-                </td>
-                <td className="px-4 py-2.5 text-zinc-400">
-                  {system.wsOnline
-                    ? "Bridge linked to FastAPI event bus. Awaiting CV detections and Status alerts."
-                    : "Waiting for FastAPI backend on 127.0.0.1:8000."}
-                </td>
-              </tr>
-            </tbody>
-          </table>
         </div>
       </section>
     </div>

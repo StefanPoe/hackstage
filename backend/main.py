@@ -17,9 +17,9 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Hackstage API",
+    title="SPONSURF API",
     version="0.1.0",
-    description="Sponsor intelligence backend bridging Computer Vision feeds and Brand Status/Alerts.",
+    description="SPONSURF sponsor intelligence backend bridging Computer Vision feeds and Brand Status/Alerts.",
     lifespan=lifespan,
 )
 

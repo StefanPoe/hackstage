@@ -12,7 +12,7 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route element={<Layout system={system} />}>
-          <Route index element={<MainDashPage system={system} />} />
+          <Route index element={<MainDashPage />} />
           <Route path="cv" element={<ComputerVisionPage />} />
           <Route path="status" element={<StatusPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
