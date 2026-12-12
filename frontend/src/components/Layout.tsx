@@ -255,32 +255,38 @@ export function Layout({ system }: LayoutProps) {
         )}
 
         {/* Collapsed / Trigger Button */}
-        <button
-          type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
-          aria-expanded={isOpen}
-          aria-label="Toggle alerts and live feed"
-          className="flex items-center gap-2.5 rounded-md border border-[#7F557D]/60 bg-[#1E1D1B] px-4 py-2.5 text-zinc-100 shadow-[0_6px_22px_-2px_rgba(127,85,125,0.65)] transition-[background-color,box-shadow,border-color] hover:border-[#7F557D] hover:bg-[#2A2926] hover:shadow-[0_6px_28px_-1px_rgba(127,85,125,0.85)]"
-        >
-          <AlertTriangle className="h-4 w-4 text-zinc-300" strokeWidth={1.5} />
-          <span className="font-mono text-xs font-semibold tracking-wider">
-            ALERTS
-          </span>
-          <span
-            className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums ${
-              alertCount > 0
-                ? "bg-rose-500 text-white"
-                : "bg-[#2F2D2A] text-zinc-400"
-            }`}
+        <div className="relative">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-1.5 left-1/2 h-3 w-4/5 -translate-x-1/2 rounded-full bg-[#726E97]/85 blur-md"
+          />
+          <button
+            type="button"
+            onClick={() => setIsOpen((prev) => !prev)}
+            aria-expanded={isOpen}
+            aria-label="Toggle alerts and live feed"
+            className="relative flex items-center gap-2.5 rounded-md border border-[#726E97]/65 bg-[#1E1D1B] px-4 py-2.5 text-zinc-100 transition-colors hover:border-[#726E97] hover:bg-[#2A2926]"
           >
-            {alertCount}
-          </span>
-          {isOpen ? (
-            <ChevronDown className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-          ) : (
-            <ChevronUp className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-          )}
-        </button>
+            <AlertTriangle className="h-4 w-4 text-zinc-300" strokeWidth={1.5} />
+            <span className="font-mono text-xs font-semibold tracking-wider">
+              ALERTS
+            </span>
+            <span
+              className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold tabular-nums ${
+                alertCount > 0
+                  ? "bg-rose-500 text-white"
+                  : "bg-[#2F2D2A] text-zinc-400"
+              }`}
+            >
+              {alertCount}
+            </span>
+            {isOpen ? (
+              <ChevronDown className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+            ) : (
+              <ChevronUp className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );
