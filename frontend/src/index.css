@@ -6,7 +6,6 @@
     --ss-bg: #1f2421;
     --ss-mint: #80d39b;
     --ss-steel: #7c98b3;
-    --ss-accent: #f9a03f;
   }
 
   body {
@@ -83,18 +82,4 @@
     0 2px 10px rgba(128, 211, 155, 0.22);
 }
 
-/* Warm Amber (#F9A03F) chrome accent button */
-.btn-chrome-accent {
-  background: linear-gradient(180deg, #573d1e 0%, #3f2c15 55%, #30210f 100%);
-  border: 1px solid rgba(249, 160, 63, 0.52);
-  box-shadow:
-    inset 0 1px 0 rgba(254, 215, 170, 0.32),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-    0 1px 2px rgba(0, 0, 0, 0.45);
-  transition: all 140ms ease;
-}
 
-.btn-chrome-accent:hover {
-  background: linear-gradient(180deg, #694923 0%, #4c3519 55%, #3a2812 100%);
-  border-color: rgba(249, 160, 63, 0.8);
-}

@@ -5,7 +5,7 @@ const KPI_CELLS = [
   { label: "ACTIVE FEEDS", value: "--", source: "CV", dot: "bg-[#7C98B3]" },
   { label: "PARTNER BRANDS", value: "--", source: "STATUS", dot: "bg-[#80D39B]" },
   { label: "AVG CONTRACT PROGRESS", value: "--", source: "STATUS", dot: "bg-[#80D39B]" },
-  { label: "OPEN ALERTS", value: "--", source: "CV + STATUS", dot: "bg-[#F9A03F]" },
+  { label: "OPEN ALERTS", value: "--", source: "CV + STATUS", dot: "bg-zinc-400" },
 ];
 
 const CV_CHANNELS = [
@@ -42,7 +42,7 @@ export function MainDashPage() {
           >
             <Camera className="h-3.5 w-3.5 text-[#7C98B3]" />
             Computer Vision
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#F9A03F]" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-[#7C98B3]" />
           </Link>
           <Link
             to="/status"
@@ -50,7 +50,7 @@ export function MainDashPage() {
           >
             <ShieldCheck className="h-3.5 w-3.5 text-[#80D39B]" />
             Status
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#F9A03F]" />
+            <ArrowUpRight className="h-3.5 w-3.5 text-[#80D39B]" />
           </Link>
         </div>
       </div>
@@ -94,7 +94,7 @@ export function MainDashPage() {
               className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
             >
               OPEN MODULE
-              <ArrowUpRight className="h-3 w-3 text-[#F9A03F]" />
+              <ArrowUpRight className="h-3 w-3 text-[#7C98B3]" />
             </Link>
           </div>
 
@@ -143,7 +143,7 @@ export function MainDashPage() {
               className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100"
             >
               OPEN MODULE
-              <ArrowUpRight className="h-3 w-3 text-[#F9A03F]" />
+              <ArrowUpRight className="h-3 w-3 text-[#80D39B]" />
             </Link>
           </div>
 

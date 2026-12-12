@@ -17,16 +17,15 @@ export function SponsurfLogo({ className = "h-7 w-7" }: SponsurfLogoProps) {
           <stop offset="100%" stopColor="#171B19" />
         </linearGradient>
         <linearGradient id="ssBorder" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#7C98B3" stopOpacity="0.7" />
-          <stop offset="50%" stopColor="#F9A03F" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#80D39B" stopOpacity="0.7" />
+          <stop offset="0%" stopColor="#7C98B3" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#80D39B" stopOpacity="0.75" />
         </linearGradient>
         <linearGradient id="ssTopWave" x1="8" y1="8" x2="31" y2="21" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#A8C1D8" />
+          <stop offset="0%" stopColor="#B5CBE0" />
           <stop offset="100%" stopColor="#7C98B3" />
         </linearGradient>
         <linearGradient id="ssBotWave" x1="32" y1="32" x2="9" y2="19" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#A7E6BA" />
+          <stop offset="0%" stopColor="#B1EBC3" />
           <stop offset="100%" stopColor="#80D39B" />
         </linearGradient>
       </defs>
@@ -56,11 +55,11 @@ export function SponsurfLogo({ className = "h-7 w-7" }: SponsurfLogoProps) {
 
       <path
         d="M14.8 12.2C17.2 10.1 20.4 9.5 23.8 9.8"
-        stroke="#F9A03F"
-        strokeWidth="1.3"
+        stroke="#FFFFFF"
+        strokeOpacity="0.7"
+        strokeWidth="1.2"
         strokeLinecap="round"
       />
-      <circle cx="20" cy="20" r="1.4" fill="#F9A03F" />
     </svg>
   );
 }

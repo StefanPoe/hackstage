@@ -47,7 +47,7 @@ export function StatusPage() {
           to="/"
           className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-xs text-zinc-100"
         >
-          <ArrowLeft className="h-3.5 w-3.5 text-[#F9A03F]" />
+          <ArrowLeft className="h-3.5 w-3.5 text-[#80D39B]" />
           Main Dash
         </Link>
       </div>
@@ -64,7 +64,7 @@ export function StatusPage() {
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] text-[#F9A03F]">{m.id}</span>
+                  <span className="font-mono text-[11px] text-[#80D39B]">{m.id}</span>
                   <span className="text-sm font-medium text-zinc-100">{m.title}</span>
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-400">{m.detail}</p>
