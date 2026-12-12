@@ -13,8 +13,8 @@ export function SponsurfLogo({ className = "h-7 w-7" }: SponsurfLogoProps) {
     >
       <defs>
         <linearGradient id="ssBg" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#282F2B" />
-          <stop offset="100%" stopColor="#171B19" />
+          <stop offset="0%" stopColor="#242220" />
+          <stop offset="100%" stopColor="#121110" />
         </linearGradient>
         <linearGradient id="ssBorder" x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#726E97" stopOpacity="0.85" />

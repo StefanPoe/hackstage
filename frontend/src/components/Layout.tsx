@@ -51,11 +51,11 @@ export function Layout({ system }: LayoutProps) {
   const alerts = system.summary?.recent_alerts ?? [];
 
   return (
-    <div className="flex min-h-screen bg-[#1F2421] text-zinc-100">
+    <div className="flex min-h-screen bg-[#171614] text-zinc-100">
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Compact Top Bar */}
-        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between border-b border-[#343D38] bg-[#191E1B]/95 px-6 backdrop-blur">
+        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between border-b border-[#2F2D2A] bg-[#121110]/95 px-6 backdrop-blur">
           <div className="flex items-center gap-3">
             <Link to="/" className="flex items-center gap-2.5">
               <SponsurfLogo className="h-7 w-7" />
@@ -82,7 +82,7 @@ export function Layout({ system }: LayoutProps) {
                 {system.apiOnline && system.wsOnline ? "SYNCED" : "CONNECTING"}
               </span>
             </div>
-            <div className="h-3.5 w-px bg-[#343D38]" />
+            <div className="h-3.5 w-px bg-[#2F2D2A]" />
             <span className="text-zinc-300 tabular-nums">{clock}</span>
           </div>
         </header>
@@ -95,9 +95,9 @@ export function Layout({ system }: LayoutProps) {
       </div>
 
       {/* Right Sidebar: Live Notification Log */}
-      <aside className="sticky top-0 flex h-screen w-80 shrink-0 flex-col border-l border-[#343D38] bg-[#191E1B]">
+      <aside className="sticky top-0 flex h-screen w-80 shrink-0 flex-col border-l border-[#2F2D2A] bg-[#121110]">
         {/* Notification Header */}
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#343D38] px-4">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#2F2D2A] px-4">
           <div className="flex items-center gap-2">
             <Bell className="h-3.5 w-3.5 text-[#C9A0C7]" />
             <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
@@ -114,7 +114,7 @@ export function Layout({ system }: LayoutProps) {
           {alerts.map((alert) => (
             <div
               key={alert.id}
-              className="rounded-md border border-[#343D38] bg-[#252B28] p-3"
+              className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3"
             >
               <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
                 <span className="rounded border border-[#7F557D]/60 bg-[#7F557D]/25 px-1.5 py-0.5 uppercase text-[#DEC0DC]">
@@ -144,7 +144,7 @@ export function Layout({ system }: LayoutProps) {
           ))}
 
           {/* Real System Event Entry */}
-          <div className="rounded-md border border-[#343D38] bg-[#252B28] p-3">
+          <div className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3">
             <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
               <span className="rounded border border-[#726E97]/60 bg-[#726E97]/25 px-1.5 py-0.5 text-[#CFCCE8]">
                 SYS
@@ -163,8 +163,8 @@ export function Layout({ system }: LayoutProps) {
         </div>
 
         {/* Compact Backend Link Footer */}
-        <div className="border-t border-[#343D38] p-3">
-          <div className="rounded-md border border-[#343D38] bg-[#252B28] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <div className="border-t border-[#2F2D2A] p-3">
+          <div className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
             <div className="mb-2 flex items-center justify-between">
               <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
                 Backend Link

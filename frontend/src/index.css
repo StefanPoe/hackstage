@@ -3,14 +3,14 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --ss-bg: #1f2421;
+    --ss-bg: #171614;
     --ss-indigo: #726e97;
     --ss-plum: #7f557d;
   }
 
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-    background-color: #1f2421;
+    background-color: #171614;
     color: #f4f4f5;
     min-height: 100vh;
   }
@@ -23,7 +23,7 @@
 @layer components {
   /* Machined neutral graphite chrome button */
   .btn-chrome {
-    background: linear-gradient(180deg, #353d38 0%, #242a27 52%, #1c211e 100%);
+    background: linear-gradient(180deg, #2f2d2a 0%, #201f1d 52%, #181715 100%);
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.2),
@@ -33,7 +33,7 @@
   }
 
   .btn-chrome:hover {
-    background: linear-gradient(180deg, #404a44 0%, #2b322e 52%, #222825 100%);
+    background: linear-gradient(180deg, #3b3834 0%, #282623 52%, #1f1e1b 100%);
     border-color: rgba(255, 255, 255, 0.26);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.28),

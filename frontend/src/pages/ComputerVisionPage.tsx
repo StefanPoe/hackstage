@@ -31,7 +31,7 @@ const CV_MODULES = [
 export function ComputerVisionPage() {
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#343D38] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2F2D2A] pb-4">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded border border-[#726E97]/60 bg-[#726E97]/25 text-[#B4B0D6]">
             <Camera className="h-4 w-4" />
@@ -55,11 +55,11 @@ export function ComputerVisionPage() {
         </Link>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-[#343D38] border-t-2 border-t-[#726E97] bg-[#252B28]">
-        <div className="border-b border-[#343D38] bg-[#2B322E] px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+      <div className="overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
+        <div className="border-b border-[#2F2D2A] bg-[#242320] px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
           Planned Pipeline Modules
         </div>
-        <div className="divide-y divide-[#343D38]/75">
+        <div className="divide-y divide-[#2F2D2A]/80">
           {CV_MODULES.map((m) => (
             <div
               key={m.id}
@@ -72,7 +72,7 @@ export function ComputerVisionPage() {
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-400">{m.detail}</p>
               </div>
-              <code className="shrink-0 rounded border border-[#343D38] bg-[#1B201D] px-2.5 py-1 font-mono text-[11px] text-zinc-300">
+              <code className="shrink-0 rounded border border-[#2F2D2A] bg-[#151412] px-2.5 py-1 font-mono text-[11px] text-zinc-300">
                 {m.endpoint}
               </code>
             </div>
