@@ -154,7 +154,7 @@ export function MainDashPage() {
                   Channels &amp; Scrapers
                 </div>
                 <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-zinc-300">
-                  Social · Hashtags · Live TS
+                  Social · Tags · Live TS
                 </div>
               </div>
             </div>
@@ -174,7 +174,7 @@ export function MainDashPage() {
                   Brands
                 </div>
                 <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-[#E2C2E1]">
-                  Sponsors · Contracts · ROI
+                  Sponsors · Goals · ROI
                 </div>
               </div>
             </div>

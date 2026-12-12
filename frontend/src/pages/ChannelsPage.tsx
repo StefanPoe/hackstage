@@ -10,7 +10,7 @@ export function ChannelsPage() {
         <div className="flex items-center gap-3">
           <Link
             to="/"
-            className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-zinc-100"
+            className="btn-chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs text-zinc-100"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Main Dash
           </Link>
