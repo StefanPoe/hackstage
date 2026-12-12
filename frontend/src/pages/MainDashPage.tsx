@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowUpRight, Camera, Radar, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { VenueMapSection } from "../components/VenueMapSection";
 import type { BrandHealth, BrandSummaryTile, DashboardSummary } from "../types/contracts";
 
 const HEALTH_STYLE: Record<BrandHealth, string> = {
@@ -212,6 +213,8 @@ export function MainDashPage() {
           </div>
         ))}
       </section>
+
+      <VenueMapSection />
 
       <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
         <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
