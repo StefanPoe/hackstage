@@ -41,6 +41,11 @@ try:
 except Exception:  # pragma: no cover
     _learning = None  # type: ignore[assignment]
 
+try:
+    from cv_engine import people as _people_mod
+except Exception:  # pragma: no cover
+    _people_mod = None  # type: ignore[assignment]
+
 logger = logging.getLogger("sponsurf.cv_engine.detector")
 
 # --------------------------------------------------------------------------- #
@@ -869,7 +874,14 @@ def _nms(rects: list[tuple[float, float, float, float]], scores: list[float], ov
 
 
 def _detect_people(frame: "np.ndarray") -> list[dict[str, Any]]:
-    """HOG pedestrian detection on a downscaled copy; boxes in original coords."""
+    """Detect people using Apple Vision (macOS) / OpenCV Haar / HOG fallback."""
+    if _people_mod is not None:
+        try:
+            detected = _people_mod.detect_people(frame)
+            if detected:
+                return detected
+        except Exception as exc:  # pragma: no cover
+            logger.debug("people module failed: %s", exc)
     if not HOG_AVAILABLE:
         return []
     h, w = frame.shape[:2]
@@ -1246,7 +1258,12 @@ def analyze_frame(
     for p in people:
         boxes.append({"kind": "person", "label": "person", "brand_id": None, **p})
     result["people_count"] = len(people)
-    info["people_detector"] = "hog" if HOG_AVAILABLE else "unavailable (needs OpenCV 4.x HOGDescriptor)"
+    people_backend = (
+        _people_mod.get_people_detector_name()
+        if _people_mod is not None
+        else ("hog" if HOG_AVAILABLE else "unavailable")
+    )
+    info["people_detector"] = people_backend
     timings["people_ms"] = round((time.perf_counter() - t) * 1000, 2)
 
     # 4) Detections -------------------------------------------------------------
@@ -1270,7 +1287,7 @@ def analyze_frame(
         for brand in targets:
             detections.append(
                 build_detection(brand, "stand_people", len(people), avg_conf, source_id,
-                                metadata={"method": "hog", "boxes": len(people)})
+                                metadata={"method": people_backend, "boxes": len(people)})
             )
 
     # 5) Evidence ------------------------------------------------------------------

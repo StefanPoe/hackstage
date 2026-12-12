@@ -860,6 +860,7 @@ async def _run_external_detector(
     frame_bytes: bytes,
     brands: list[dict[str, Any]],
     source_id: str,
+    stand_brand_id: Optional[str] = None,
 ) -> Optional[dict[str, Any]]:
     """Invoke cv_engine.detector automatically once merged by another worker."""
     mod = _load_detector_module()
@@ -904,6 +905,8 @@ async def _run_external_detector(
             kwargs["band_uncertain"] = True
         if "evidence_only_on_hits" in param_names:
             kwargs["evidence_only_on_hits"] = True
+        if stand_brand_id and "stand_brand_id" in param_names:
+            kwargs["stand_brand_id"] = stand_brand_id
 
         if params:
             res = fn(first_arg, **kwargs)
@@ -1465,7 +1468,7 @@ async def analyze_frame(
     brand_by_id = {b["id"]: b for b in brands}
 
     # 1) Prefer cv_engine.detector once merged
-    ext_result = await _run_external_detector(frame_bytes, brands, source.id)
+    ext_result = await _run_external_detector(frame_bytes, brands, source.id, stand_brand_id=brand_id)
     if ext_result is not None:
         frame_size = (ext_result.get("engine_info") or {}).get("frame_size") or {}
         fw = max(1.0, float(frame_size.get("width") or 0))

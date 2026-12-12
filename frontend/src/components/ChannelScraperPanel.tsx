@@ -83,6 +83,36 @@ function formatTime(iso?: string | null): string {
   return Number.isNaN(d.getTime()) ? "—" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
+function getMethodBadge(method: string): { label: string; className: string } {
+  switch (method) {
+    case "youtube_captions":
+      return {
+        label: "Captions",
+        className: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
+      };
+    case "thumbnail_cv":
+      return {
+        label: "Visual CV",
+        className: "border-[#726E97]/50 bg-[#726E97]/15 text-zinc-100",
+      };
+    case "text_exact":
+      return {
+        label: "Metadata",
+        className: "border-[#2F2D2A] bg-[#151412] text-zinc-300",
+      };
+    case "demo_audit":
+      return {
+        label: "Preview",
+        className: "border-amber-500/35 bg-amber-500/10 text-amber-300",
+      };
+    default:
+      return {
+        label: method,
+        className: "border-[#2F2D2A] bg-[#151412] text-zinc-400",
+      };
+  }
+}
+
 export interface ChannelScraperPanelProps {
   onScanComplete?: () => void;
 }
@@ -102,6 +132,16 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   const [scanningAll, setScanningAll] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
+
+  const markImageFailed = useCallback((url: string) => {
+    setFailedImages((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  }, []);
 
   const selectedMeta = PLATFORMS.find((p) => p.value === platform) ?? PLATFORMS[0];
 
@@ -115,6 +155,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       if (chRes.ok) setChannels((await chRes.json()) as EventChannel[]);
       if (scRes.ok) setCaptures((await scRes.json()) as SocialCapture[]);
       if (tsRes.ok) setTimestamps((await tsRes.json()) as LivestreamTimestamp[]);
+      setFailedImages(new Set());
     } catch {
       setErrorBanner("Could not reach channel scraper API.");
     }
@@ -418,11 +459,23 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#242320]"
                 >
                   {sc.screenshot_url ? (
-                    <img
-                      src={sc.screenshot_url}
-                      alt={sc.caption || sc.author_handle}
-                      className="h-28 w-full bg-[#171614] object-cover"
-                    />
+                    failedImages.has(sc.screenshot_url) ? (
+                      <div className="flex h-28 flex-col items-center justify-center gap-1.5 border-b border-[#2F2D2A] bg-[#151412] px-3 text-center">
+                        <Camera className="h-4 w-4 text-zinc-500" strokeWidth={1.5} />
+                        <span className="text-[11px] text-zinc-400">
+                          Screenshot unavailable · Click Scan to refresh
+                        </span>
+                      </div>
+                    ) : (
+                      <img
+                        src={sc.screenshot_url}
+                        alt={sc.caption || sc.author_handle}
+                        onError={() => {
+                          if (sc.screenshot_url) markImageFailed(sc.screenshot_url);
+                        }}
+                        className="h-28 w-full bg-[#171614] object-cover"
+                      />
+                    )
                   ) : (
                     <div className="flex h-20 items-center justify-center bg-[#1E1D1B] text-zinc-500">
                       <PlatformIcon platform={sc.platform} className="h-5 w-5" />
@@ -476,37 +529,43 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
             </p>
           ) : (
             <div className="space-y-2">
-              {timestamps.slice(0, 8).map((ts) => (
-                <div
-                  key={ts.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-[#2F2D2A] bg-[#242320] px-3 py-2"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
-                        {ts.brand_name ?? ts.brand_id}
-                      </span>
-                      <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] text-zinc-400">
-                        {ts.method}
-                      </span>
-                      <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
-                        {Math.round(ts.confidence * 100)}%
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate text-xs text-zinc-100">{ts.livestream_title}</p>
-                  </div>
-
-                  <a
-                    href={ts.deep_link_url || ts.livestream_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#726E97] px-3 py-1 font-mono text-xs text-white tabular-nums transition-colors hover:bg-[#807CA6]"
+              {timestamps.slice(0, 8).map((ts) => {
+                const methodBadge = getMethodBadge(ts.method);
+                return (
+                  <div
+                    key={ts.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-[#2F2D2A] bg-[#242320] px-3 py-2"
                   >
-                    {ts.timestamp_label}
-                    <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-                  </a>
-                </div>
-              ))}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
+                          {ts.brand_name ?? ts.brand_id}
+                        </span>
+                        <span
+                          className={`rounded border px-2 py-0.5 text-[11px] font-medium ${methodBadge.className}`}
+                          title={ts.method}
+                        >
+                          {methodBadge.label}
+                        </span>
+                        <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                          {Math.round(ts.confidence * 100)}%
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-xs text-zinc-100">{ts.livestream_title}</p>
+                    </div>
+
+                    <a
+                      href={ts.deep_link_url || ts.livestream_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#726E97] px-3 py-1 font-mono text-xs text-white tabular-nums transition-colors hover:bg-[#807CA6]"
+                    >
+                      {ts.timestamp_label}
+                      <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                    </a>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

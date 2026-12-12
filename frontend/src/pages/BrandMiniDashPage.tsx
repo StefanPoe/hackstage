@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Radar, RefreshCw, X } from "lucide-react";
+import { ArrowLeft, Camera, ExternalLink, Radar, RefreshCw, X } from "lucide-react";
 import { BrandCctvMonitor } from "../components/BrandCctvMonitor";
 import type { BrandHealth, BrandMiniDash } from "../types/contracts";
 
@@ -36,12 +36,52 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
+function getMethodBadge(method: string): { label: string; className: string } {
+  switch (method) {
+    case "youtube_captions":
+      return {
+        label: "Captions",
+        className: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
+      };
+    case "thumbnail_cv":
+      return {
+        label: "Visual CV",
+        className: "border-[#726E97]/50 bg-[#726E97]/15 text-zinc-100",
+      };
+    case "text_exact":
+      return {
+        label: "Metadata",
+        className: "border-[#2F2D2A] bg-[#151412] text-zinc-300",
+      };
+    case "demo_audit":
+      return {
+        label: "Preview",
+        className: "border-amber-500/35 bg-amber-500/10 text-amber-300",
+      };
+    default:
+      return {
+        label: method,
+        className: "border-[#2F2D2A] bg-[#151412] text-zinc-400",
+      };
+  }
+}
+
 export function BrandMiniDashPage() {
   const { brandId } = useParams<{ brandId: string }>();
   const [data, setData] = useState<BrandMiniDash | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
+  const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
+
+  const markImageFailed = useCallback((url: string) => {
+    setFailedImages((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  }, []);
 
   const load = useCallback(async () => {
     if (!brandId) return;
@@ -49,6 +89,7 @@ export function BrandMiniDashPage() {
       const res = await fetch(`/api/brands/${encodeURIComponent(brandId)}/mini-dash`);
       if (!res.ok) throw new Error(res.status === 404 ? "Brand not found" : `HTTP ${res.status}`);
       setData((await res.json()) as BrandMiniDash);
+      setFailedImages(new Set());
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load brand");
@@ -193,28 +234,38 @@ export function BrandMiniDashPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2F2D2A]">
-                  {data.livestream_timestamps.map((t) => (
-                    <tr key={t.id}>
-                      <td className="px-4 py-2 font-mono text-zinc-100 tabular-nums">
-                        {t.timestamp_label}
-                      </td>
-                      <td className="px-2 py-2 text-zinc-100">{t.livestream_title}</td>
-                      <td className="px-2 py-2 font-mono text-[11px] text-zinc-400">{t.method}</td>
-                      <td className="px-2 py-2 font-mono text-zinc-400 tabular-nums">
-                        {(t.confidence * 100).toFixed(0)}%
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        <a
-                          href={t.deep_link_url ?? t.livestream_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-2 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6]"
-                        >
-                          YouTube <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
+                  {data.livestream_timestamps.map((t) => {
+                    const methodBadge = getMethodBadge(t.method);
+                    return (
+                      <tr key={t.id}>
+                        <td className="px-4 py-2 font-mono text-zinc-100 tabular-nums">
+                          {t.timestamp_label}
+                        </td>
+                        <td className="px-2 py-2 text-zinc-100">{t.livestream_title}</td>
+                        <td className="px-2 py-2">
+                          <span
+                            className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-medium ${methodBadge.className}`}
+                            title={t.method}
+                          >
+                            {methodBadge.label}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2 font-mono text-zinc-400 tabular-nums">
+                          {(t.confidence * 100).toFixed(0)}%
+                        </td>
+                        <td className="px-4 py-2 text-right">
+                          <a
+                            href={t.deep_link_url ?? t.livestream_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-2 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6]"
+                          >
+                            YouTube <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                          </a>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -231,17 +282,29 @@ export function BrandMiniDashPage() {
                     className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#242320]"
                   >
                     {c.screenshot_url ? (
-                      <button
-                        type="button"
-                        className="block w-full"
-                        onClick={() => setLightbox(c.screenshot_url ?? null)}
-                      >
-                        <img
-                          src={c.screenshot_url}
-                          alt={`${c.platform} capture`}
-                          className="h-40 w-full object-cover"
-                        />
-                      </button>
+                      failedImages.has(c.screenshot_url) ? (
+                        <div className="flex h-40 flex-col items-center justify-center gap-1.5 border-b border-[#2F2D2A] bg-[#151412] px-3 text-center">
+                          <Camera className="h-5 w-5 text-zinc-500" strokeWidth={1.5} />
+                          <span className="text-[11px] text-zinc-400">
+                            Screenshot unavailable · Click Scan to refresh
+                          </span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="block w-full"
+                          onClick={() => setLightbox(c.screenshot_url ?? null)}
+                        >
+                          <img
+                            src={c.screenshot_url}
+                            alt={`${c.platform} capture`}
+                            onError={() => {
+                              if (c.screenshot_url) markImageFailed(c.screenshot_url);
+                            }}
+                            className="h-40 w-full object-cover"
+                          />
+                        </button>
+                      )
                     ) : (
                       <div className="flex h-40 items-center justify-center bg-[#151412] text-[11px] text-zinc-500">
                         No screenshot
@@ -292,7 +355,24 @@ export function BrandMiniDashPage() {
           >
             <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
-          <img src={lightbox} alt="zoom" className="max-h-full max-w-full rounded-lg" />
+          {failedImages.has(lightbox) ? (
+            <div
+              className="flex flex-col items-center justify-center gap-2 rounded-lg border border-[#2F2D2A] bg-[#151412] px-8 py-10 text-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Camera className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />
+              <span className="text-xs text-zinc-400">
+                Screenshot unavailable · Click Scan to refresh
+              </span>
+            </div>
+          ) : (
+            <img
+              src={lightbox}
+              alt="zoom"
+              onError={() => markImageFailed(lightbox)}
+              className="max-h-full max-w-full rounded-lg"
+            />
+          )}
         </div>
       )}
     </div>
