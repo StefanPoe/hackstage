@@ -119,6 +119,28 @@ export function useSystemLink(): SystemLinkState {
               severity: "info",
               timestamp: ts,
             };
+          } else if (evType === "learning.review_needed") {
+            const brand = String(p.brand_name ?? p.brand_id ?? "Brand");
+            const pct = typeof p.confidence === "number" ? `${Math.round(p.confidence * 100)}%` : "uncertain";
+            item = {
+              id: `ws-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              module: "LEARN",
+              title: `Review needed · ${brand} (${pct})`,
+              message: `Uncertain ${String(p.method ?? "CV").toUpperCase()} match queued for Accept / Deny in Self-Improvement.`,
+              severity: "warning",
+              timestamp: ts,
+            };
+          } else if (evType === "learning.review_resolved") {
+            const status = String(p.status ?? "resolved").toUpperCase();
+            const brand = String(p.brand_name ?? p.brand_id ?? "Brand");
+            item = {
+              id: `ws-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              module: "LEARN",
+              title: `Self-Improvement · ${status} (${brand})`,
+              message: String(p.message ?? "Updated CV memory from human feedback."),
+              severity: "info",
+              timestamp: ts,
+            };
           } else if (evType === "status.brand_created" || evType === "status.brand_updated") {
             refreshSummary();
           }

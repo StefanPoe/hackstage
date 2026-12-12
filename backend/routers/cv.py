@@ -423,8 +423,15 @@ def _match_brands_in_text(text: str, brands: list[dict[str, Any]]) -> list[dict[
 def _prune_old_evidence(max_files: int = 120) -> None:
     try:
         database.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+        # Never prune social capture screenshots (capture_*) or active-learning review crops (crop_*)
         files = sorted(
-            [p for p in database.EVIDENCE_DIR.iterdir() if p.is_file()],
+            [
+                p
+                for p in database.EVIDENCE_DIR.iterdir()
+                if p.is_file()
+                and not p.name.startswith("capture_")
+                and not p.name.startswith("crop_")
+            ],
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         )
@@ -893,6 +900,10 @@ async def _run_external_detector(
             kwargs["logos_dir"] = database.LOGOS_DIR
         if "evidence_dir" in param_names or has_var_kw:
             kwargs["evidence_dir"] = database.EVIDENCE_DIR
+        if "band_uncertain" in param_names:
+            kwargs["band_uncertain"] = True
+        if "evidence_only_on_hits" in param_names:
+            kwargs["evidence_only_on_hits"] = True
 
         if params:
             res = fn(first_arg, **kwargs)
@@ -1519,6 +1530,35 @@ async def analyze_frame(
                     },
                 )
                 created_events.append(ev)
+
+        # Queue uncertain recognitions into human-in-the-loop Self-Improvement review queue
+        ext_uncertain = ext_result.get("uncertain") or []
+        if isinstance(ext_uncertain, list) and ext_uncertain:
+            try:
+                from routers.learning import queue_uncertain_review  # type: ignore
+
+                for uitem in ext_uncertain:
+                    if not isinstance(uitem, dict):
+                        continue
+                    ub_id = uitem.get("brand_id")
+                    if not ub_id or ub_id not in brand_by_id:
+                        continue
+                    await queue_uncertain_review(
+                        source_id=source.id,
+                        source_name=source.name,
+                        brand_id=ub_id,
+                        brand_name=brand_by_id[ub_id]["name"],
+                        kind=uitem.get("kind", "logo_screentime"),
+                        value=float(uitem.get("value", frame_interval_sec)),
+                        confidence=float(uitem.get("confidence", 0.55)),
+                        method=str(uitem.get("method", "orb")),
+                        matched_text=uitem.get("matched_text"),
+                        bbox=uitem.get("bbox"),
+                        crop_url=uitem.get("crop_url"),
+                        evidence_url=uitem.get("evidence_url") or ext_result.get("evidence_url"),
+                    )
+            except Exception as exc:
+                logger.debug("Skipping uncertain review enqueue: %s", exc)
 
     # 2) Standalone OpenCV ORB + Haar analysis when external detector did not run
     if ext_result is None:

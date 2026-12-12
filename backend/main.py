@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from database import EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, get_connection, init_db
 from routers.channels import router as channels_router
 from routers.cv import router as cv_router
+from routers.learning import router as learning_router
 from routers.status import router as status_router
 from schemas import BrandSummaryTile, DashboardSummary, HealthResponse
 from services import status_engine
@@ -50,6 +51,7 @@ app.mount("/media/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploa
 app.include_router(cv_router)
 app.include_router(status_router)
 app.include_router(channels_router)
+app.include_router(learning_router)
 
 
 @app.get("/api/health", response_model=HealthResponse)
@@ -61,6 +63,7 @@ async def health() -> HealthResponse:
             "cv": "live",
             "status": "live",
             "channels": "live",
+            "learning": "live",
         },
     )
 
@@ -77,6 +80,9 @@ async def dashboard_summary() -> DashboardSummary:
         )
         total_sources = int(conn.execute("SELECT COUNT(*) FROM media_sources").fetchone()[0])
         monitored_channels = int(conn.execute("SELECT COUNT(*) FROM event_channels").fetchone()[0])
+        pending_reviews_count = int(
+            conn.execute("SELECT COUNT(*) FROM pending_reviews WHERE status = 'pending'").fetchone()[0]
+        )
 
         cctv_counts = {
             r["brand_id"]: int(r["c"])
@@ -134,7 +140,7 @@ async def dashboard_summary() -> DashboardSummary:
     ]
 
     return DashboardSummary(
-        phase="phase-3",
+        phase="phase-4",
         cv_connected=True,
         status_connected=True,
         active_feeds=active_feeds,
@@ -143,6 +149,7 @@ async def dashboard_summary() -> DashboardSummary:
         monitored_channels=monitored_channels,
         avg_contract_completion_pct=avg_pct,
         open_alerts=len(alerts),
+        pending_reviews_count=pending_reviews_count,
         brands=tiles,
         recent_alerts=alerts[:15],
     )

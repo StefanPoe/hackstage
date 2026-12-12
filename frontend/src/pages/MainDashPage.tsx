@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowUpRight, Camera, Radar, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Camera, Radar, ShieldCheck, Sparkles } from "lucide-react";
 import type { BrandHealth, BrandSummaryTile, DashboardSummary } from "../types/contracts";
 
 const HEALTH_STYLE: Record<BrandHealth, string> = {
@@ -113,8 +113,23 @@ export function MainDashPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[#2F2D2A] pb-6">
-        <div className="text-center">
+      <div className="relative border-b border-[#2F2D2A] pb-6">
+        <div className="flex justify-end sm:absolute sm:right-0 sm:top-0">
+          <Link
+            to="/learning"
+            className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-[11px] font-medium text-zinc-100"
+            title="Review uncertain detections and train SPONSURF"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#C9A0C7]" />
+            <span>Self-Improvement</span>
+            {(summary?.pending_reviews_count ?? 0) > 0 && (
+              <span className="rounded bg-[#7F557D] px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                {summary?.pending_reviews_count}
+              </span>
+            )}
+          </Link>
+        </div>
+        <div className="mt-3 text-center sm:mt-0">
           <h1 className="text-2xl font-semibold tracking-tight text-white">Main Dash</h1>
           <p className="mt-1 text-xs text-zinc-400">
             Overall status and brand-oriented navigation across Computer Vision, Channels &amp; Scrapers, and Brands.

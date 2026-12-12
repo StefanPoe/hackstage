@@ -36,6 +36,11 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 from urllib.parse import unquote, urlparse
 
+try:
+    from cv_engine import learning as _learning
+except Exception:  # pragma: no cover
+    _learning = None  # type: ignore[assignment]
+
 logger = logging.getLogger("sponsurf.cv_engine.detector")
 
 # --------------------------------------------------------------------------- #
@@ -981,8 +986,29 @@ def _save_evidence(image: "np.ndarray", source_id: str) -> Optional[str]:
 # --------------------------------------------------------------------------- #
 
 
+def _resolve_template_path(url_or_path: str) -> Optional[Path]:
+    raw = str(url_or_path or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("/media/logos/"):
+        p = _logos_dir() / Path(unquote(raw.split("/media/logos/", 1)[1])).name
+        return p if p.is_file() else None
+    if raw.startswith("/media/evidence/"):
+        p = _evidence_dir() / Path(unquote(raw.split("/media/evidence/", 1)[1])).name
+        return p if p.is_file() else None
+    p = Path(raw)
+    return p if p.is_file() else None
+
+
 def _empty_result(info: dict[str, Any]) -> dict[str, Any]:
-    return {"detections": [], "boxes": [], "people_count": 0, "evidence_url": None, "engine_info": info}
+    return {
+        "detections": [],
+        "uncertain": [],
+        "boxes": [],
+        "people_count": 0,
+        "evidence_url": None,
+        "engine_info": info,
+    }
 
 
 def analyze_frame(
@@ -996,6 +1022,7 @@ def analyze_frame(
     run_ocr: bool = True,
     detect_people: bool = True,
     evidence_only_on_hits: bool = False,
+    band_uncertain: bool = False,
 ) -> dict[str, Any]:
     """Analyse a single frame (encoded image bytes or a BGR numpy array).
 
@@ -1019,7 +1046,25 @@ def analyze_frame(
     timings: dict[str, float] = {}
 
     boxes: list[dict[str, Any]] = []
+    uncertain: list[dict[str, Any]] = []
     hits: dict[str, dict[str, Any]] = {}
+
+    rules_by_brand: dict[str, dict[str, list[str]]] = {}
+    if _learning is not None:
+        try:
+            rules_by_brand = _learning.load_brand_learning_rules()
+        except Exception:
+            rules_by_brand = {}
+
+    # Enrich normalized brands with learned positive OCR keywords
+    if rules_by_brand and norm:
+        for b in norm:
+            extra_kw = rules_by_brand.get(b["id"], {}).get("positive_keywords") or []
+            if extra_kw:
+                existing_l = {str(k).lower() for k in b.get("keywords", [])}
+                b["keywords"] = list(b.get("keywords", [])) + [
+                    k for k in extra_kw if str(k).lower() not in existing_l
+                ]
 
     def _hit(brand: dict[str, Any], confidence: float, method: str) -> dict[str, Any]:
         entry = hits.setdefault(brand["id"], {"brand": brand, "confidence": 0.0, "methods": [], "meta": {}})
@@ -1028,31 +1073,109 @@ def analyze_frame(
             entry["methods"].append(method)
         return entry
 
-    # 1) Logo matching ------------------------------------------------------
+    def _norm_bbox(box_dict: dict[str, Any]) -> list[float]:
+        bx = max(0.0, min(1.0, float(box_dict.get("x", 0)) / max(1.0, float(fw))))
+        by = max(0.0, min(1.0, float(box_dict.get("y", 0)) / max(1.0, float(fh))))
+        bw = max(0.0, min(1.0 - bx, float(box_dict.get("w", 0)) / max(1.0, float(fw))))
+        bh = max(0.0, min(1.0 - by, float(box_dict.get("h", 0)) / max(1.0, float(fh))))
+        return [round(bx, 4), round(by, 4), round(bw, 4), round(bh, 4)]
+
+    # 1) Logo matching (primary logo + learned positive templates) ----------
     t = time.perf_counter()
     logos_checked, logos_missing = 0, []
     if CV2_AVAILABLE and norm:
-        logo_jobs = []
+        logo_jobs: list[tuple[dict[str, Any], list[tuple[dict[str, Any], bool]]]] = []
         for brand in norm:
-            path = _resolve_logo_path(brand)
-            entry = _load_logo_features(path) if path else None
-            if entry is None:
+            brand_entries: list[tuple[dict[str, Any], bool]] = []
+            primary_path = _resolve_logo_path(brand)
+            if primary_path is not None:
+                primary_entry = _load_logo_features(primary_path)
+                if primary_entry is not None:
+                    brand_entries.append((primary_entry, False))
+            learned_urls = (rules_by_brand.get(brand["id"], {}).get("positive_templates") or [])[:12]
+            for tmpl_url in learned_urls:
+                tmpl_path = _resolve_template_path(tmpl_url)
+                if tmpl_path is not None:
+                    tmpl_entry = _load_logo_features(tmpl_path)
+                    if tmpl_entry is not None:
+                        brand_entries.append((tmpl_entry, True))
+            if not brand_entries:
                 logos_missing.append(brand["id"])
             else:
-                logo_jobs.append((brand, entry))
+                logo_jobs.append((brand, brand_entries))
+
         if logo_jobs:
             frame_pts, frame_des = _frame_features(frame)
-            for brand, entry in logo_jobs:
+            for brand, entries in logo_jobs:
                 logos_checked += 1
-                match = _match_logo(entry, frame_pts, frame_des, frame.shape)
-                if not match:
+                best_match: Optional[dict[str, Any]] = None
+                best_is_learned = False
+                for entry, is_learned in entries:
+                    match = _match_logo(entry, frame_pts, frame_des, frame.shape)
+                    if not match:
+                        continue
+                    eff_conf = min(
+                        1.0,
+                        match["confidence"] + (_learning.LEARNED_TEMPLATE_BOOST if (is_learned and _learning) else 0.0),
+                    )
+                    if best_match is None or eff_conf > best_match["confidence"]:
+                        best_match = {**match, "confidence": round(eff_conf, 4)}
+                        best_is_learned = is_learned
+                if not best_match:
                     continue
-                boxes.append(
-                    {"kind": "logo", "label": brand["name"], "brand_id": brand["id"],
-                     **match["box"], "confidence": match["confidence"]}
+
+                neg_hashes = rules_by_brand.get(brand["id"], {}).get("negative_hashes") or []
+                if _learning is not None and neg_hashes:
+                    cand_crop = _learning.crop_region(frame, best_match["box"])
+                    if _learning.is_visually_suppressed(cand_crop, neg_hashes):
+                        continue
+
+                band = (
+                    _learning.classify_confidence(best_match["confidence"], is_learned_template=False)
+                    if (_learning is not None and band_uncertain)
+                    else "accept"
                 )
-                h = _hit(brand, match["confidence"], "orb")
-                h["meta"]["orb"] = {"good_matches": match["good_matches"], "inliers": match["inliers"]}
+                if band == "uncertain":
+                    crop_url = _learning.save_detection_crop(frame, best_match["box"]) if _learning else None
+                    uncertain.append(
+                        {
+                            "brand_id": brand["id"],
+                            "brand_name": brand["name"],
+                            "kind": "logo_screentime",
+                            "value": max(0.5, float(frame_duration_sec)),
+                            "confidence": best_match["confidence"],
+                            "method": "orb",
+                            "matched_text": None,
+                            "box": best_match["box"],
+                            "bbox": _norm_bbox(best_match["box"]),
+                            "crop_url": crop_url,
+                        }
+                    )
+                    boxes.append(
+                        {
+                            "kind": "uncertain",
+                            "label": f"{brand['name']} (?)",
+                            "brand_id": brand["id"],
+                            **best_match["box"],
+                            "confidence": best_match["confidence"],
+                        }
+                    )
+                elif band == "accept":
+                    boxes.append(
+                        {
+                            "kind": "logo",
+                            "label": brand["name"],
+                            "brand_id": brand["id"],
+                            **best_match["box"],
+                            "confidence": best_match["confidence"],
+                        }
+                    )
+                    h = _hit(brand, best_match["confidence"], "orb_learned" if best_is_learned else "orb")
+                    h["meta"]["orb"] = {
+                        "good_matches": best_match["good_matches"],
+                        "inliers": best_match["inliers"],
+                        "learned_template": best_is_learned,
+                    }
     info["logos_checked"] = logos_checked
     info["logos_missing"] = logos_missing
     timings["logo_ms"] = round((time.perf_counter() - t) * 1000, 2)
@@ -1061,17 +1184,59 @@ def analyze_frame(
     t = time.perf_counter()
     ocr_texts: list[str] = []
     if run_ocr and norm:
+        ocr_thresh = 72 if band_uncertain else TEXT_MATCH_THRESHOLD
         for item in _run_ocr(frame):
             ocr_texts.append(item["text"])
-            for m in match_brands_in_text(item["text"], norm):
+            for m in match_brands_in_text(item["text"], norm, threshold=ocr_thresh):
                 brand = brand_by_id[m["brand_id"]]
+                b_rules = rules_by_brand.get(brand["id"], {})
+                neg_kw = b_rules.get("negative_keywords") or []
+                neg_hashes = b_rules.get("negative_hashes") or []
+                if _learning is not None and neg_kw and _learning.is_text_suppressed(item["text"], neg_kw):
+                    continue
+                if _learning is not None and neg_hashes:
+                    cand_crop = _learning.crop_region(frame, item["box"])
+                    if _learning.is_visually_suppressed(cand_crop, neg_hashes):
+                        continue
+
                 conf = round(_clamp01(m["score"] * float(item.get("score", 1.0))), 4)
-                boxes.append(
-                    {"kind": "text", "label": f"{brand['name']} (text)", "brand_id": brand["id"],
-                     **item["box"], "confidence": conf}
+                band = (
+                    _learning.classify_confidence(conf, is_learned_template=False)
+                    if (_learning is not None and band_uncertain)
+                    else "accept"
                 )
-                h = _hit(brand, conf, "ocr")
-                h["meta"].setdefault("ocr_terms", []).append(item["text"])
+                if band == "uncertain":
+                    crop_url = _learning.save_detection_crop(frame, item["box"]) if _learning else None
+                    uncertain.append(
+                        {
+                            "brand_id": brand["id"],
+                            "brand_name": brand["name"],
+                            "kind": "logo_screentime",
+                            "value": max(0.5, float(frame_duration_sec)),
+                            "confidence": conf,
+                            "method": "ocr",
+                            "matched_text": item["text"],
+                            "box": item["box"],
+                            "bbox": _norm_bbox(item["box"]),
+                            "crop_url": crop_url,
+                        }
+                    )
+                    boxes.append(
+                        {
+                            "kind": "uncertain",
+                            "label": f"{brand['name']} (?)",
+                            "brand_id": brand["id"],
+                            **item["box"],
+                            "confidence": conf,
+                        }
+                    )
+                elif band == "accept":
+                    boxes.append(
+                        {"kind": "text", "label": f"{brand['name']} (text)", "brand_id": brand["id"],
+                         **item["box"], "confidence": conf}
+                    )
+                    h = _hit(brand, conf, "ocr")
+                    h["meta"].setdefault("ocr_terms", []).append(item["text"])
     info["ocr_texts"] = ocr_texts[:50]
     timings["ocr_ms"] = round((time.perf_counter() - t) * 1000, 2)
 
@@ -1109,18 +1274,21 @@ def analyze_frame(
             )
 
     # 5) Evidence ------------------------------------------------------------------
-    if save_evidence and (not evidence_only_on_hits or detections or boxes):
+    if save_evidence and (not evidence_only_on_hits or detections or boxes or uncertain):
         t = time.perf_counter()
         header = f"SPONSURF | {source_id} | logos: {len(hits)} | people: {len(people)}"
         url = _save_evidence(_annotate(frame, boxes, header), source_id)
         result["evidence_url"] = url
         for det in detections:
             det["evidence_url"] = url
+        for unc in uncertain:
+            unc["evidence_url"] = url
         timings["evidence_ms"] = round((time.perf_counter() - t) * 1000, 2)
 
     timings["total_ms"] = round((time.perf_counter() - t_start) * 1000, 2)
     info["timings_ms"] = timings
     result["detections"] = detections
+    result["uncertain"] = uncertain
     result["boxes"] = boxes
     return result
 

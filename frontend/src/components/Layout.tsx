@@ -11,6 +11,7 @@ interface LayoutProps {
 function routeBreadcrumb(pathname: string) {
   if (pathname.startsWith("/cv")) return "computer-vision";
   if (pathname.startsWith("/channels")) return "channels";
+  if (pathname.startsWith("/learning")) return "self-improvement";
   if (pathname.startsWith("/status")) return "brands";
   if (pathname.startsWith("/brands/")) return "brand-dash";
   return "main-dash";
@@ -162,6 +163,14 @@ export function Layout({ system }: LayoutProps) {
               <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
                 {ev.message}
               </p>
+              {ev.module === "LEARN" && (
+                <Link
+                  to="/learning"
+                  className="mt-2 inline-flex items-center rounded border border-[#726E97]/50 bg-[#726E97]/20 px-2 py-0.5 font-mono text-[10px] text-[#E0DEF2] transition hover:border-[#B4B0D6]"
+                >
+                  Open Self-Improvement →
+                </Link>
+              )}
             </div>
           ))}
 
