@@ -12,9 +12,11 @@ import {
   Crop,
   ExternalLink,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
   Scan,
+  Sparkles,
   Square,
   Video,
   X,
@@ -51,9 +53,15 @@ interface LogoBoxOverlay {
   confidence?: number;
 }
 
+type TrackedPersonWithOptionalExtras = TrackedPersonOverlay & {
+  feet_x?: number;
+  feet_y?: number;
+  state?: string;
+};
+
 interface AnalyzeFrameResponse {
   boxes?: LogoBoxOverlay[];
-  tracked_people?: TrackedPersonOverlay[];
+  tracked_people?: TrackedPersonWithOptionalExtras[];
   detections?: Array<{
     brand_id?: string;
     brand_name?: string;
@@ -72,7 +80,7 @@ interface Rect {
 }
 
 const DWELL_OPTIONS: AllowedMinDwellSec[] = [5, 15, 30];
-const HANDLE_HIT_RADIUS_PX = 22;
+const HANDLE_HIT_RADIUS_NORM = 0.03;
 
 function clonePerimeter(points?: PerimeterPoint[]): PerimeterPoint[] {
   if (Array.isArray(points) && points.length >= 3) {
@@ -165,6 +173,8 @@ export function LiveVideoMonitor({
     clonePerimeter(source.perimeter),
   );
   const [editingPerimeter, setEditingPerimeter] = useState(false);
+  const [drawingNewPolygon, setDrawingNewPolygon] = useState(false);
+  const [draftPoints, setDraftPoints] = useState<PerimeterPoint[]>([]);
   const [hoveredCorner, setHoveredCorner] = useState<number | null>(null);
   const [savingPerimeter, setSavingPerimeter] = useState(false);
   const [minDwell, setMinDwell] = useState<AllowedMinDwellSec>(() =>
@@ -173,7 +183,7 @@ export function LiveVideoMonitor({
   const [savingDwell, setSavingDwell] = useState(false);
 
   const [logoBoxes, setLogoBoxes] = useState<LogoBoxOverlay[]>([]);
-  const [trackedPeople, setTrackedPeople] = useState<TrackedPersonOverlay[]>([]);
+  const [trackedPeople, setTrackedPeople] = useState<TrackedPersonWithOptionalExtras[]>([]);
   const [inPerimeterCount, setInPerimeterCount] = useState(0);
   const [countedAttendees, setCountedAttendees] = useState(0);
   const [lastHit, setLastHit] = useState<string | null>(null);
@@ -348,7 +358,7 @@ export function LiveVideoMonitor({
       form.append("file", blob, "frame.jpg");
       form.append("source_id", source.id);
       form.append("source_name", source.name);
-      form.append("frame_interval_sec", "1.0");
+      form.append("frame_interval_sec", mode === "archive" ? "0.55" : "1.0");
       if (brandId) {
         form.append("brand_id", brandId);
       }
@@ -411,13 +421,15 @@ export function LiveVideoMonitor({
   const isScanningActive =
     cvScanEnabled && (mode === "webcam" ? live : archivePlaying && Boolean(source.url));
 
+  const scanIntervalMs = mode === "archive" ? 550 : 1000;
+
   useEffect(() => {
     if (!isScanningActive) return;
     const id = window.setInterval(() => {
       void analyzeCurrentFrame();
-    }, 1000);
+    }, scanIntervalMs);
     return () => window.clearInterval(id);
-  }, [isScanningActive, analyzeCurrentFrame]);
+  }, [isScanningActive, analyzeCurrentFrame, scanIntervalMs]);
 
   // Draw synchronized overlay (Stand Perimeter + Logo boxes + Tracked people)
   useEffect(() => {
@@ -443,7 +455,7 @@ export function LiveVideoMonitor({
     if (rect.w <= 0 || rect.h <= 0) return;
 
     // (a) Stand Perimeter polygon
-    if (perimeter.length >= 3) {
+    if (perimeter.length >= 3 && !(editingPerimeter && drawingNewPolygon && draftPoints.length > 0)) {
       const pts = perimeter.map(([nx, ny]) => ({
         x: rect.x + nx * rect.w,
         y: rect.y + ny * rect.h,
@@ -456,10 +468,10 @@ export function LiveVideoMonitor({
         ctx.lineTo(pts[i].x, pts[i].y);
       }
       ctx.closePath();
-      ctx.fillStyle = "rgba(114, 110, 151, 0.12)";
+      ctx.fillStyle = "rgba(114, 110, 151, 0.14)";
       ctx.fill();
 
-      ctx.setLineDash([6, 4]);
+      ctx.setLineDash([]);
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#726E97";
       ctx.stroke();
@@ -470,7 +482,7 @@ export function LiveVideoMonitor({
       const minY = Math.min(...pts.map((p) => p.y));
       drawLabelTag(
         ctx,
-        `Stand perimeter · min ${minDwell}s`,
+        `Stand perimeter (>=${minDwell}s)`,
         minX,
         minY - 4,
         cssW,
@@ -478,22 +490,62 @@ export function LiveVideoMonitor({
         "rgba(21, 20, 18, 0.88)",
       );
 
-      // Draggable square corner handles when editing
-      if (editingPerimeter) {
+      // Draggable white circular vertex handles when editing
+      if (editingPerimeter && !drawingNewPolygon) {
         ctx.save();
         ctx.setLineDash([]);
         pts.forEach((pt, idx) => {
           const active = hoveredCorner === idx || draggingCornerRef.current === idx;
-          const size = active ? 16 : 14;
-          const half = size / 2;
-          ctx.fillStyle = "#7F557D";
-          ctx.strokeStyle = "#F4F4F5";
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, active ? 7 : 6, 0, Math.PI * 2);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fill();
+          ctx.strokeStyle = "#726E97";
           ctx.lineWidth = 2;
-          ctx.fillRect(pt.x - half, pt.y - half, size, size);
-          ctx.strokeRect(pt.x - half, pt.y - half, size, size);
+          ctx.stroke();
         });
         ctx.restore();
       }
+    }
+
+    // (a2) Live draft polygon polyline + vertex dots when drawing new polygon
+    if (editingPerimeter && drawingNewPolygon && draftPoints.length > 0) {
+      const dPts = draftPoints.map(([nx, ny]) => ({
+        x: rect.x + nx * rect.w,
+        y: rect.y + ny * rect.h,
+      }));
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(dPts[0].x, dPts[0].y);
+      for (let i = 1; i < dPts.length; i += 1) {
+        ctx.lineTo(dPts[i].x, dPts[i].y);
+      }
+      ctx.setLineDash([]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#B4B0D6";
+      ctx.stroke();
+
+      if (dPts.length >= 3) {
+        ctx.beginPath();
+        ctx.moveTo(dPts[dPts.length - 1].x, dPts[dPts.length - 1].y);
+        ctx.lineTo(dPts[0].x, dPts[0].y);
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = "rgba(180, 176, 214, 0.65)";
+        ctx.stroke();
+      }
+
+      ctx.setLineDash([]);
+      for (const pt of dPts) {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.strokeStyle = "#726E97";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // (b1) Logo boxes (slate-indigo #B4B0D6)
@@ -537,53 +589,62 @@ export function LiveVideoMonitor({
       drawLabelTag(ctx, text, x, y, cssW, "#F4F4F5");
     }
 
-    // (b2) Tracked people boxes
+    // (b2) Tracked people boxes (ZoneCanvasEditor parity)
     for (const person of trackedPeople) {
-      const [bx, by, bw, bh] = person.bbox;
-      const x = rect.x + bx * rect.w;
-      const y = rect.y + by * rect.h;
-      const w = bw * rect.w;
-      const h = bh * rect.h;
+      const [nx, ny, nw, nh] = person.bbox;
+      const x = rect.x + nx * rect.w;
+      const y = rect.y + ny * rect.h;
+      const w = nw * rect.w;
+      const h = nh * rect.h;
+
+      const feetNx = typeof person.feet_x === "number" ? person.feet_x : nx + nw * 0.5;
+      const feetNy = typeof person.feet_y === "number" ? person.feet_y : ny + nh;
+      const feetX = rect.x + feetNx * rect.w;
+      const feetY = rect.y + feetNy * rect.h;
+
+      const personState =
+        person.state === "qualified" || person.state === "counting" || person.state === "outside"
+          ? person.state
+          : person.counted
+            ? "qualified"
+            : person.in_perimeter
+              ? "counting"
+              : "outside";
+
+      const color =
+        personState === "qualified"
+          ? "#22c55e"
+          : personState === "counting"
+            ? "#f59e0b"
+            : "#94a3b8";
+
       const dwellRounded = Math.round(person.dwell_sec);
       const targetDwell = Math.round(person.min_dwell_sec || minDwell);
+      const badgeText =
+        personState === "qualified"
+          ? `#${person.track_id} ${dwellRounded}s ✓`
+          : personState === "counting"
+            ? `#${person.track_id} ${dwellRounded}s / ${targetDwell}s`
+            : `#${person.track_id}`;
 
       ctx.save();
-      if (person.counted) {
-        ctx.setLineDash([]);
-        ctx.strokeStyle = "#10B981";
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(x, y, w, h);
-        ctx.restore();
-        drawLabelTag(
-          ctx,
-          `Attendee #${person.track_id} · ${dwellRounded}s`,
-          x,
-          y,
-          cssW,
-          "#10B981",
-        );
-      } else if (person.in_perimeter) {
-        ctx.setLineDash([5, 3]);
-        ctx.strokeStyle = "#C9A0C7";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(x, y, w, h);
-        ctx.restore();
-        drawLabelTag(
-          ctx,
-          `#${person.track_id} · ${dwellRounded}s / ${targetDwell}s`,
-          x,
-          y,
-          cssW,
-          "#C9A0C7",
-        );
-      } else {
-        ctx.setLineDash([]);
-        ctx.strokeStyle = "#71717A";
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(x, y, w, h);
-        ctx.restore();
-        drawLabelTag(ctx, "Passerby", x, y, cssW, "#A1A1AA");
-      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, w, h);
+
+      // Crisp filled feet dot at ground footpoint
+      ctx.beginPath();
+      ctx.arc(feetX, feetY, 5, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = "#020617";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      // Sharp solid-colored top badge
+      drawLabelTag(ctx, badgeText, x, y, cssW, "#020617", color);
     }
   }, [
     stageSize,
@@ -591,6 +652,8 @@ export function LiveVideoMonitor({
     perimeter,
     minDwell,
     editingPerimeter,
+    drawingNewPolygon,
+    draftPoints,
     hoveredCorner,
     logoBoxes,
     trackedPeople,
@@ -623,13 +686,11 @@ export function LiveVideoMonitor({
   );
 
   const findNearestCorner = useCallback(
-    (px: number, py: number, rect: Rect): number | null => {
+    (nx: number, ny: number): number | null => {
       let bestIdx: number | null = null;
-      let bestDist = HANDLE_HIT_RADIUS_PX;
+      let bestDist = HANDLE_HIT_RADIUS_NORM;
       for (let i = 0; i < perimeter.length; i += 1) {
-        const cx = rect.x + perimeter[i][0] * rect.w;
-        const cy = rect.y + perimeter[i][1] * rect.h;
-        const dist = Math.hypot(px - cx, py - cy);
+        const dist = Math.hypot(nx - perimeter[i][0], ny - perimeter[i][1]);
         if (dist <= bestDist) {
           bestDist = dist;
           bestIdx = i;
@@ -640,19 +701,92 @@ export function LiveVideoMonitor({
     [perimeter],
   );
 
+  // Persist perimeter polygon
+  const persistPerimeter = useCallback(
+    async (pointsToSave: PerimeterPoint[]) => {
+      setSavingPerimeter(true);
+      setErrorMsg(null);
+      try {
+        const res = await fetch(
+          `/api/cv/sources/${encodeURIComponent(source.id)}/perimeter`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ perimeter: pointsToSave }),
+          },
+        );
+        if (!res.ok) {
+          setErrorMsg(`Failed to save perimeter (${res.status})`);
+          return;
+        }
+        const data = (await res.json().catch(() => null)) as MediaSource | null;
+        const updated: MediaSource =
+          data && typeof data.id === "string"
+            ? data
+            : { ...source, perimeter: pointsToSave, min_dwell_sec: minDwell };
+        setEditingPerimeter(false);
+        setDrawingNewPolygon(false);
+        setDraftPoints([]);
+        setHoveredCorner(null);
+        onSourceUpdated?.(updated);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to save perimeter");
+      } finally {
+        setSavingPerimeter(false);
+      }
+    },
+    [minDwell, onSourceUpdated, source],
+  );
+
+  const handleSavePerimeter = useCallback(async () => {
+    await persistPerimeter(perimeter);
+  }, [perimeter, persistPerimeter]);
+
+  const handleFinishDraftPolygon = useCallback(async () => {
+    if (draftPoints.length < 3) return;
+    const finalized = draftPoints.map(([x, y]): PerimeterPoint => [clamp01(x), clamp01(y)]);
+    setPerimeter(finalized);
+    setDrawingNewPolygon(false);
+    setDraftPoints([]);
+    await persistPerimeter(finalized);
+  }, [draftPoints, persistPerimeter]);
+
   const handleCanvasPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLCanvasElement>) => {
       if (!editingPerimeter) return;
       const info = getPointerInfo(e);
       if (!info) return;
-      const idx = findNearestCorner(info.px, info.py, info.rect);
+
+      if (drawingNewPolygon) {
+        e.preventDefault();
+        const nextPoints: PerimeterPoint[] = [...draftPoints, [info.nx, info.ny]];
+        if (nextPoints.length >= 4) {
+          const closed = nextPoints.slice(0, 4);
+          setPerimeter(closed);
+          setDrawingNewPolygon(false);
+          setDraftPoints([]);
+          void persistPerimeter(closed);
+        } else {
+          setDraftPoints(nextPoints);
+        }
+        return;
+      }
+
+      const idx = findNearestCorner(info.nx, info.ny);
       if (idx === null) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
       draggingCornerRef.current = idx;
       setHoveredCorner(idx);
     },
-    [editingPerimeter, findNearestCorner, getPointerInfo],
+    [
+      draftPoints,
+      drawingNewPolygon,
+      editingPerimeter,
+      findNearestCorner,
+      getPointerInfo,
+      persistPerimeter,
+    ],
   );
 
   const handleCanvasPointerMove = useCallback(
@@ -660,6 +794,11 @@ export function LiveVideoMonitor({
       if (!editingPerimeter) return;
       const info = getPointerInfo(e);
       if (!info) return;
+
+      if (drawingNewPolygon) {
+        setHoveredCorner(null);
+        return;
+      }
 
       const dragIdx = draggingCornerRef.current;
       if (dragIdx !== null) {
@@ -670,10 +809,10 @@ export function LiveVideoMonitor({
         return;
       }
 
-      const near = findNearestCorner(info.px, info.py, info.rect);
+      const near = findNearestCorner(info.nx, info.ny);
       setHoveredCorner(near);
     },
-    [editingPerimeter, findNearestCorner, getPointerInfo],
+    [drawingNewPolygon, editingPerimeter, findNearestCorner, getPointerInfo],
   );
 
   const handleCanvasPointerUp = useCallback((e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -719,56 +858,95 @@ export function LiveVideoMonitor({
     [onSourceUpdated, perimeter, source],
   );
 
-  // Persist perimeter polygon
-  const handleSavePerimeter = useCallback(async () => {
-    setSavingPerimeter(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch(
-        `/api/cv/sources/${encodeURIComponent(source.id)}/perimeter`,
-        {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ perimeter }),
-        },
-      );
-      if (!res.ok) {
-        setErrorMsg(`Failed to save perimeter (${res.status})`);
-        return;
-      }
-      const data = (await res.json().catch(() => null)) as MediaSource | null;
-      const updated: MediaSource =
-        data && typeof data.id === "string"
-          ? data
-          : { ...source, perimeter, min_dwell_sec: minDwell };
-      setEditingPerimeter(false);
-      setHoveredCorner(null);
-      onSourceUpdated?.(updated);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to save perimeter");
-    } finally {
-      setSavingPerimeter(false);
+  const handleToggleDrawPolygon = useCallback(() => {
+    draggingCornerRef.current = null;
+    setHoveredCorner(null);
+    setDraftPoints([]);
+    setDrawingNewPolygon((prev) => !prev);
+  }, []);
+
+  const handleAutoDetectStand = useCallback(() => {
+    const box = logoBoxes.find(
+      (b) =>
+        (Array.isArray(b.bbox) && b.bbox.length === 4) ||
+        (typeof b.x === "number" &&
+          typeof b.y === "number" &&
+          typeof b.w === "number" &&
+          typeof b.h === "number"),
+    );
+    if (!box) {
+      setErrorMsg("No brand logo detected in current frame");
+      return;
     }
-  }, [minDwell, onSourceUpdated, perimeter, source]);
+
+    let x1 = 0;
+    let y1 = 0;
+    let bw = 0;
+    let bh = 0;
+
+    if (Array.isArray(box.bbox) && box.bbox.length === 4) {
+      [x1, y1, bw, bh] = box.bbox;
+    } else if (
+      typeof box.x === "number" &&
+      typeof box.y === "number" &&
+      typeof box.w === "number" &&
+      typeof box.h === "number"
+    ) {
+      const fw = box.frame_width || videoDims.width || 640;
+      const fh = box.frame_height || videoDims.height || 360;
+      x1 = box.x / fw;
+      y1 = box.y / fh;
+      bw = box.w / fw;
+      bh = box.h / fh;
+    }
+
+    const y2 = y1 + bh;
+    const cx = clamp01(x1 + bw * 0.5);
+    const top_y = Math.min(0.88, Math.max(y2 + 0.02, y1 + bh * 1.15));
+    const depth = Math.min(0.38, Math.max(0.16, bh * 2.2));
+    const bot_y = clamp01(top_y + depth);
+    const top_half_w = Math.min(0.42, Math.max(0.10, bw * 0.75));
+    const bot_half_w = Math.min(0.48, top_half_w * 1.35);
+
+    const trapezoid: PerimeterPoint[] = [
+      [clamp01(cx - top_half_w), clamp01(top_y)],
+      [clamp01(cx + top_half_w), clamp01(top_y)],
+      [clamp01(cx + bot_half_w), bot_y],
+      [clamp01(cx - bot_half_w), bot_y],
+    ];
+
+    setErrorMsg(null);
+    setDrawingNewPolygon(false);
+    setDraftPoints([]);
+    setHoveredCorner(null);
+    draggingCornerRef.current = null;
+    setPerimeter(trapezoid);
+  }, [logoBoxes, videoDims.height, videoDims.width]);
 
   const handleResetPerimeter = useCallback(() => {
+    setDrawingNewPolygon(false);
+    setDraftPoints([]);
     setPerimeter(clonePerimeter(DEFAULT_STAND_PERIMETER));
   }, []);
 
   const handleCancelEditPerimeter = useCallback(() => {
     setPerimeter(clonePerimeter(source.perimeter));
     setEditingPerimeter(false);
+    setDrawingNewPolygon(false);
+    setDraftPoints([]);
     setHoveredCorner(null);
     draggingCornerRef.current = null;
   }, [source.perimeter]);
 
   const isFeedLive = mode === "webcam" ? live : archivePlaying && Boolean(source.url);
   const canvasCursor = editingPerimeter
-    ? draggingCornerRef.current !== null
-      ? "cursor-grabbing"
-      : hoveredCorner !== null
-        ? "cursor-grab"
-        : "cursor-crosshair"
+    ? drawingNewPolygon
+      ? "cursor-crosshair"
+      : draggingCornerRef.current !== null
+        ? "cursor-grabbing"
+        : hoveredCorner !== null
+          ? "cursor-grab"
+          : "cursor-crosshair"
     : "pointer-events-none";
 
   return (
@@ -972,6 +1150,43 @@ export function LiveVideoMonitor({
               <button
                 type="button"
                 disabled={savingPerimeter}
+                onClick={handleToggleDrawPolygon}
+                className={`inline-flex items-center gap-1 rounded-none border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                  drawingNewPolygon
+                    ? "border-[#B4B0D6] bg-[#726E97] text-white hover:bg-[#807CA6]"
+                    : "border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
+                }`}
+              >
+                <Pencil className="h-3 w-3" strokeWidth={1.5} />
+                {drawingNewPolygon ? `Drawing (${draftPoints.length}/4)` : "Draw new polygon"}
+              </button>
+              {drawingNewPolygon && draftPoints.length >= 3 && (
+                <button
+                  type="button"
+                  disabled={savingPerimeter}
+                  onClick={() => void handleFinishDraftPolygon()}
+                  className="inline-flex items-center gap-1 rounded-none bg-emerald-600 px-2.5 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  <Check className="h-3 w-3" strokeWidth={1.5} />
+                  Finish
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={savingPerimeter || logoBoxes.length === 0}
+                onClick={handleAutoDetectStand}
+                title={
+                  logoBoxes.length === 0
+                    ? "Wait for a brand logo detection in the current frame"
+                    : "Project stand trapezoid beneath detected brand banner"
+                }
+                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
+              >
+                <Sparkles className="h-3 w-3 text-[#B4B0D6]" strokeWidth={1.5} /> Auto-detect stand
+              </button>
+              <button
+                type="button"
+                disabled={savingPerimeter}
                 onClick={() => void handleSavePerimeter()}
                 className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-2.5 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
               >
@@ -1033,10 +1248,18 @@ export function LiveVideoMonitor({
           ) : lastHit ? (
             <span className="text-[#B4B0D6]">Last logo hit: {lastHit}</span>
           ) : editingPerimeter ? (
-            <span className="text-zinc-400">Drag corner handles to adjust stand zone</span>
+            <span className="text-zinc-400">
+              {drawingNewPolygon
+                ? `Click ${4 - draftPoints.length} more point${4 - draftPoints.length === 1 ? "" : "s"} on video to close & save`
+                : "Drag corner handles, draw 4 points, or auto-detect stand"}
+            </span>
           ) : (
             <span className="text-zinc-500">
-              {isScanningActive ? "Scanning 1.0s frames" : "Standby"}
+              {isScanningActive
+                ? mode === "archive"
+                  ? "Scanning 550ms frames"
+                  : "Scanning 1.0s frames"
+                : "Standby"}
             </span>
           )}
         </div>

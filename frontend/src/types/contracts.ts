@@ -56,6 +56,9 @@ export interface TrackedPersonOverlay {
   min_dwell_sec: number;
   counted: boolean;
   just_counted: boolean;
+  feet_x?: number;
+  feet_y?: number;
+  state?: "qualified" | "counting" | "outside";
 }
 
 export interface DetectionEvent {

@@ -1767,6 +1767,7 @@ async def analyze_frame(
         {
             "bbox": b["bbox"],
             "confidence": float(b.get("confidence", 0.7)),
+            "hist": b.get("hist"),
         }
         for b in boxes
         if b.get("kind") in ("person", "stand_people")

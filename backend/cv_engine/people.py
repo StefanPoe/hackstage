@@ -3,19 +3,22 @@
 Provides fast, accurate person detection on both macOS and Windows — including
 environments running OpenCV 5.x where ``cv2.HOGDescriptor`` was removed:
 
-1. **Primary (macOS):** Apple Vision ``VNDetectHumanRectanglesRequest``
-   (upper-body mode enabled when supported, so both seated and standing
-   attendees at a stand or webcam are detected reliably) via Quartz
-   ``CGImageSourceCreateWithData`` and ``Vision.VNImageRequestHandler``.
-2. **Fallback (cross-platform):** OpenCV Haar Cascades bundled in
+1. **Primary (cross-platform):** YOLO11 ONNX person detector
+   (``yolo11s_960.onnx`` or ``yolo11n.onnx`` in ``MODELS_DIR``) via
+   ``onnxruntime.InferenceSession`` (CoreML + CPU on macOS, CPU on Windows),
+   with 8x4 HSV torso appearance histograms for downstream re-identification.
+2. **Fallback 1 (macOS):** Apple Vision ``VNDetectHumanRectanglesRequest``
+   (full-body mode) via Quartz ``CGImageSourceCreateWithData`` and
+   ``Vision.VNImageRequestHandler``.
+3. **Fallback 2 (cross-platform):** OpenCV Haar Cascades bundled in
    ``cv2.data.haarcascades`` (``haarcascade_frontalface_default.xml`` and
    ``haarcascade_upperbody.xml``, cached at module load), expanding detected
    faces into realistic upper-body boxes and deduplicating overlapping
    detections via IoU (> 0.45 keeps the higher-confidence box).
 
-All optional dependencies (``numpy``, ``cv2``, ``objc``, ``Quartz``,
-``Vision``, ``Foundation``) are imported defensively so this module can always
-be imported cleanly on any platform.
+All optional dependencies (``numpy``, ``cv2``, ``onnxruntime``, ``objc``,
+``Quartz``, ``Vision``, ``Foundation``) are imported defensively so this module
+can always be imported cleanly on any platform.
 """
 
 from __future__ import annotations
@@ -47,6 +50,33 @@ try:  # pragma: no cover - environment-dependent
 except Exception:  # pragma: no cover
     cv2 = None  # type: ignore[assignment]
     CV2_AVAILABLE = False
+
+try:  # pragma: no cover - environment-dependent
+    import onnxruntime as _ort  # type: ignore[import-not-found]
+
+    ONNX_AVAILABLE: bool = True
+except Exception:  # pragma: no cover
+    _ort = None
+    ONNX_AVAILABLE = False
+
+# Runtime failure latch for ONNX Runtime
+_ONNX_FAILED: bool = False
+
+try:  # pragma: no cover - database module path depends on cwd / sys.path
+    import database as _database  # type: ignore[import-not-found]
+except Exception:  # pragma: no cover
+    try:
+        from .. import database as _database  # type: ignore[import-not-found]
+    except Exception:
+        _database = None  # type: ignore[assignment]
+
+_DATA_DIR: Path = Path(
+    getattr(_database, "DATA_DIR", None)
+    or getattr(_database, "DB_DIR", None)
+    or (Path(__file__).resolve().parent.parent / "data")
+)
+MODELS_DIR: Path = _DATA_DIR / "models"
+_YOLO_MODEL_FILENAMES: tuple[str, ...] = ("yolo11s_960.onnx", "yolo11n.onnx")
 
 try:  # pragma: no cover - macOS PyObjC frameworks
     import objc as _objc  # type: ignore[import-not-found]
@@ -275,14 +305,273 @@ def _prepare_bgr_frame(frame_bgr: Any) -> Optional["np.ndarray"]:
     return np.ascontiguousarray(arr)
 
 
+def _appearance_hist(
+    frame_bgr: Any,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+) -> Optional[list[float]]:
+    """Compute an L2-normalized 8x4 HSV torso appearance histogram (32 floats).
+
+    Crops the central torso region (20..75% height, 20..80% width) of the
+    bounding box ``(x1, y1, x2, y2)``. Returns ``None`` if the crop is too
+    small or OpenCV/NumPy are unavailable.
+    """
+    if not (CV2_AVAILABLE and NUMPY_AVAILABLE) or frame_bgr is None:
+        return None
+    fh, fw = frame_bgr.shape[:2]
+    bx1 = max(0, min(fw, int(x1)))
+    by1 = max(0, min(fh, int(y1)))
+    bx2 = max(0, min(fw, int(x2)))
+    by2 = max(0, min(fh, int(y2)))
+    bw = bx2 - bx1
+    bh = by2 - by1
+    if bw <= 0 or bh <= 0:
+        return None
+
+    tx1 = max(0, min(fw, int(round(bx1 + 0.20 * bw))))
+    tx2 = max(0, min(fw, int(round(bx1 + 0.80 * bw))))
+    ty1 = max(0, min(fh, int(round(by1 + 0.20 * bh))))
+    ty2 = max(0, min(fh, int(round(by1 + 0.75 * bh))))
+    if tx2 - tx1 < 2 or ty2 - ty1 < 2:
+        return None
+
+    crop = frame_bgr[ty1:ty2, tx1:tx2]
+    if crop.size == 0:
+        return None
+
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    hist = cv2.calcHist([hsv], [0, 1], None, [8, 4], [0, 180, 0, 256])
+    flat = hist.flatten().astype(np.float32)
+    norm = float(np.linalg.norm(flat))
+    if norm <= 0.0:
+        return None
+    normalized = flat / norm
+    return [float(v) for v in normalized.tolist()]
+
+
 # --------------------------------------------------------------------------- #
 # Backends
 # --------------------------------------------------------------------------- #
 
 
+def _find_yolo_onnx_model() -> Optional[Path]:
+    """Return the first available YOLO11 ONNX model file in ``MODELS_DIR``."""
+    for filename in _YOLO_MODEL_FILENAMES:
+        candidate = MODELS_DIR / filename
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+class OnnxYoloPersonDetector:
+    """Thread-safe lazy YOLO11 ONNX person detector."""
+
+    def __init__(self, model_path: Optional[Path] = None) -> None:
+        self._model_path = model_path
+        self._session: Any = None
+        self._input_name: str = ""
+        self._input_h: int = 640
+        self._input_w: int = 640
+        self._lock = threading.Lock()
+
+    def _ensure_session(self) -> Any:
+        global _ONNX_FAILED
+        if self._session is not None:
+            return self._session
+        with self._lock:
+            if self._session is not None:
+                return self._session
+            if not (ONNX_AVAILABLE and CV2_AVAILABLE and NUMPY_AVAILABLE) or _ONNX_FAILED:
+                return None
+            model_path = self._model_path or _find_yolo_onnx_model()
+            if model_path is None or not model_path.is_file():
+                return None
+
+            try:
+                sess_opts = (
+                    _ort.SessionOptions() if hasattr(_ort, "SessionOptions") else None
+                )
+                try:
+                    kwargs: dict[str, Any] = {
+                        "providers": ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+                    }
+                    if sess_opts is not None:
+                        kwargs["sess_options"] = sess_opts
+                    sess = _ort.InferenceSession(str(model_path), **kwargs)
+                except Exception:
+                    kwargs = {"providers": ["CPUExecutionProvider"]}
+                    if sess_opts is not None:
+                        kwargs["sess_options"] = sess_opts
+                    sess = _ort.InferenceSession(str(model_path), **kwargs)
+
+                inp = sess.get_inputs()[0]
+                self._input_name = str(inp.name)
+                default_dim = 960 if "960" in model_path.name else 640
+                self._input_h = default_dim
+                self._input_w = default_dim
+                shape = getattr(inp, "shape", None) or ()
+                if len(shape) >= 4:
+                    ih, iw = shape[2], shape[3]
+                    if isinstance(ih, int) and ih > 0:
+                        self._input_h = ih
+                    if isinstance(iw, int) and iw > 0:
+                        self._input_w = iw
+
+                self._session = sess
+                return self._session
+            except Exception as exc:  # pragma: no cover - runtime / corrupt model
+                logger.warning(
+                    "YOLO11 ONNX model load failed (%s), falling back: %s",
+                    model_path,
+                    exc,
+                )
+                _ONNX_FAILED = True
+                return None
+
+    def detect(
+        self,
+        frame_bgr: "np.ndarray",
+        conf_thr: float = 0.20,
+    ) -> list[dict[str, Any]]:
+        """Detect people in ``frame_bgr`` using YOLO11 ONNX."""
+        global _ONNX_FAILED
+        if not (ONNX_AVAILABLE and CV2_AVAILABLE and NUMPY_AVAILABLE) or _ONNX_FAILED:
+            return []
+
+        sess = self._ensure_session()
+        if sess is None:
+            return []
+
+        h0, w0 = frame_bgr.shape[:2]
+        in_h, in_w = self._input_h, self._input_w
+        scale = min(in_w / float(w0), in_h / float(h0))
+        new_w = max(1, int(round(w0 * scale)))
+        new_h = max(1, int(round(h0 * scale)))
+        pad_w = (in_w - new_w) / 2.0
+        pad_h = (in_h - new_h) / 2.0
+        top = int(round(pad_h - 0.1))
+        bottom = int(round(pad_h + 0.1))
+        left = int(round(pad_w - 0.1))
+        right = int(round(pad_w + 0.1))
+
+        resized = (
+            frame_bgr
+            if (new_w, new_h) == (w0, h0)
+            else cv2.resize(frame_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+        )
+        padded = cv2.copyMakeBorder(
+            resized,
+            top,
+            bottom,
+            left,
+            right,
+            cv2.BORDER_CONSTANT,
+            value=(114, 114, 114),
+        )
+        rgb = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB)
+        blob = np.ascontiguousarray(
+            np.transpose(rgb.astype(np.float32) / 255.0, (2, 0, 1))[None, ...]
+        )
+
+        try:
+            outputs = sess.run(None, {self._input_name: blob})
+        except Exception as exc:  # pragma: no cover - runtime inference failure
+            logger.warning("YOLO11 ONNX inference failed, falling back: %s", exc)
+            _ONNX_FAILED = True
+            return []
+
+        if not outputs:
+            return []
+        preds = np.asarray(outputs[0])
+        if preds.ndim >= 3:
+            preds = np.squeeze(preds, axis=0)
+        if preds.ndim == 2 and preds.shape[0] < preds.shape[1]:
+            preds = preds.T
+        if preds.ndim != 2 or preds.shape[1] < 5 or preds.shape[0] == 0:
+            return []
+
+        scores = preds[:, 4]
+        mask = scores >= conf_thr
+        preds = preds[mask]
+        scores = scores[mask]
+        if len(preds) == 0:
+            return []
+
+        cx = preds[:, 0]
+        cy = preds[:, 1]
+        bw = preds[:, 2]
+        bh = preds[:, 3]
+        x1 = np.clip((cx - bw / 2.0 - left) / scale, 0.0, float(w0))
+        y1 = np.clip((cy - bh / 2.0 - top) / scale, 0.0, float(h0))
+        x2 = np.clip((cx + bw / 2.0 - left) / scale, 0.0, float(w0))
+        y2 = np.clip((cy + bh / 2.0 - top) / scale, 0.0, float(h0))
+
+        boxes_xywh = [
+            [float(x1[i]), float(y1[i]), float(x2[i] - x1[i]), float(y2[i] - y1[i])]
+            for i in range(len(preds))
+        ]
+        confs = [float(s) for s in scores]
+        indices = cv2.dnn.NMSBoxes(boxes_xywh, confs, float(conf_thr), 0.45)
+        if indices is None or len(indices) == 0:
+            return []
+
+        flat_indices = np.asarray(indices, dtype=np.int64).reshape(-1).tolist()
+        detections: list[dict[str, Any]] = []
+        for idx in flat_indices:
+            bx1 = max(0, min(w0, int(round(float(x1[idx])))))
+            by1 = max(0, min(h0, int(round(float(y1[idx])))))
+            bx2 = max(0, min(w0, int(round(float(x2[idx])))))
+            by2 = max(0, min(h0, int(round(float(y2[idx])))))
+            pw = bx2 - bx1
+            ph = by2 - by1
+            if pw <= 0 or ph <= 0:
+                continue
+            if (pw / float(w0)) < 0.008 or (ph / float(h0)) < 0.015:
+                continue
+            detections.append(
+                {
+                    "x": bx1,
+                    "y": by1,
+                    "w": pw,
+                    "h": ph,
+                    "confidence": round(float(scores[idx]), 4),
+                    "detector": "yolo11-onnx",
+                    "hist": _appearance_hist(frame_bgr, bx1, by1, bx2, by2),
+                }
+            )
+
+        detections.sort(key=lambda d: (d["x"], d["y"]))
+        return detections
+
+
+_ONNX_DETECTOR_LOCK = threading.Lock()
+_ONNX_DETECTOR: Optional[OnnxYoloPersonDetector] = None
+
+
+def _get_onnx_detector() -> OnnxYoloPersonDetector:
+    global _ONNX_DETECTOR
+    if _ONNX_DETECTOR is None:
+        with _ONNX_DETECTOR_LOCK:
+            if _ONNX_DETECTOR is None:
+                _ONNX_DETECTOR = OnnxYoloPersonDetector()
+    return _ONNX_DETECTOR
+
+
+def _is_onnx_ready() -> bool:
+    return bool(
+        ONNX_AVAILABLE
+        and CV2_AVAILABLE
+        and NUMPY_AVAILABLE
+        and not _ONNX_FAILED
+        and _find_yolo_onnx_model() is not None
+    )
+
+
 def _detect_apple_vision(
     frame: "np.ndarray",
-    min_confidence: float,
+    min_confidence: float = 0.25,
 ) -> list[dict[str, Any]]:
     """Detect people using macOS Apple Vision ``VNDetectHumanRectanglesRequest``."""
     global _APPLE_VISION_HUMAN_FAILED
@@ -329,7 +618,7 @@ def _detect_apple_vision(
             )
             req = _Vision.VNDetectHumanRectanglesRequest.alloc().init()
             if hasattr(req, "setUpperBodyOnly_"):
-                req.setUpperBodyOnly_(True)
+                req.setUpperBodyOnly_(False)
 
             success, err = handler.performRequests_error_([req], None)
             if not success:
@@ -358,6 +647,13 @@ def _detect_apple_vision(
                         "h": px["h"],
                         "confidence": round(conf, 4),
                         "detector": "apple_vision",
+                        "hist": _appearance_hist(
+                            frame,
+                            px["x"],
+                            px["y"],
+                            px["x"] + px["w"],
+                            px["y"] + px["h"],
+                        ),
                     }
                 )
     except Exception as exc:  # pragma: no cover - macOS runtime / XPC errors
@@ -478,9 +774,11 @@ def _detect_haar(
 def get_people_detector_name() -> str:
     """Return the active people-detector backend identifier.
 
-    Returns one of ``"apple_vision_human"``, ``"opencv_haar"``, or
-    ``"unavailable"``.
+    Returns one of ``"yolo11_onnx"``, ``"apple_vision_human"``,
+    ``"opencv_haar"``, or ``"unavailable"``.
     """
+    if _is_onnx_ready():
+        return "yolo11_onnx"
     if (
         APPLE_VISION_HUMAN_AVAILABLE
         and CV2_AVAILABLE
@@ -495,19 +793,25 @@ def get_people_detector_name() -> str:
 
 def detect_people(
     frame_bgr: Any,
-    min_confidence: float = 0.45,
+    min_confidence: float = 0.20,
 ) -> list[dict[str, Any]]:
     """Detect people in a BGR frame.
 
-    Returns a list of ``{x, y, w, h, confidence, detector}`` dictionaries in
-    top-left pixel coordinates. Uses Apple Vision on macOS when available and
-    falls back cleanly to OpenCV Haar cascades on Windows or if Vision fails.
+    Returns a list of ``{x, y, w, h, confidence, detector, ...}`` dictionaries in
+    top-left pixel coordinates. Uses YOLO11 ONNX as primary backend when
+    available, falling back cleanly to Apple Vision (macOS) and OpenCV Haar
+    cascades.
     """
     frame = _prepare_bgr_frame(frame_bgr)
     if frame is None:
         return []
 
     threshold = _clamp01(min_confidence)
+
+    if _is_onnx_ready():
+        onnx_hits = _get_onnx_detector().detect(frame, conf_thr=threshold)
+        if not _ONNX_FAILED:
+            return onnx_hits
 
     if (
         APPLE_VISION_HUMAN_AVAILABLE
@@ -527,6 +831,9 @@ def detect_people(
 __all__ = [
     "APPLE_VISION_HUMAN_AVAILABLE",
     "HAAR_AVAILABLE",
+    "MODELS_DIR",
+    "ONNX_AVAILABLE",
+    "OnnxYoloPersonDetector",
     "compute_iou",
     "deduplicate_detections",
     "detect_people",

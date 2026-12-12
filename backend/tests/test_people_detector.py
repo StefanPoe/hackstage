@@ -180,6 +180,7 @@ class _StubCascade:
 
 @pytest.mark.skipif(not HAS_NUMPY, reason="numpy not installed")
 def test_haar_fallback_on_synthetic_frame_no_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(people, "ONNX_AVAILABLE", False)
     monkeypatch.setattr(people, "APPLE_VISION_HUMAN_AVAILABLE", False)
     frame = np.full((240, 320, 3), 128, dtype=np.uint8)
     result = people.detect_people(frame, min_confidence=0.45)
@@ -197,6 +198,7 @@ def test_haar_fallback_expands_face_and_deduplicates_with_upperbody(
     if not people.CV2_AVAILABLE:
         pytest.skip("cv2 not installed")
 
+    monkeypatch.setattr(people, "ONNX_AVAILABLE", False)
     monkeypatch.setattr(people, "APPLE_VISION_HUMAN_AVAILABLE", False)
     monkeypatch.setattr(people, "HAAR_AVAILABLE", True)
     # Face at (100, 40, 60, 60) expands to x=55..205 (w=150), y=25..196 (h=171).
@@ -246,6 +248,7 @@ def test_apple_vision_runtime_error_sets_flag_and_falls_back_to_haar(
         def CGImageSourceCreateWithData(data: Any, opts: Any) -> Any:
             raise RuntimeError("XPC connection interrupted")
 
+    monkeypatch.setattr(people, "ONNX_AVAILABLE", False)
     monkeypatch.setattr(people, "APPLE_VISION_HUMAN_AVAILABLE", True)
     monkeypatch.setattr(people, "_APPLE_VISION_HUMAN_FAILED", False)
     monkeypatch.setattr(people, "_objc", _FakeObjc)
@@ -275,7 +278,16 @@ def test_get_people_detector_name_modes(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(people, "NUMPY_AVAILABLE", True)
     monkeypatch.setattr(people, "CV2_AVAILABLE", True)
 
-    # 1. Primary Apple Vision active
+    # 0. Primary YOLO11 ONNX active when model is present
+    monkeypatch.setattr(people, "ONNX_AVAILABLE", True)
+    monkeypatch.setattr(people, "_ONNX_FAILED", False)
+    monkeypatch.setattr(people, "_find_yolo_onnx_model", lambda: Path("yolo11s_960.onnx"))
+    assert people.get_people_detector_name() == "yolo11_onnx"
+
+    # Disable ONNX to test Apple Vision and Haar fallbacks
+    monkeypatch.setattr(people, "ONNX_AVAILABLE", False)
+
+    # 1. Apple Vision active
     monkeypatch.setattr(people, "APPLE_VISION_HUMAN_AVAILABLE", True)
     monkeypatch.setattr(people, "_APPLE_VISION_HUMAN_FAILED", False)
     monkeypatch.setattr(people, "HAAR_AVAILABLE", True)

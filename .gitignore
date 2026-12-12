@@ -25,3 +25,4 @@ backend/data/*.db-wal
 backend/data/logos/
 backend/data/evidence/
 backend/data/uploads/
+backend/data/models/
