@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowUpRight, Camera, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Camera, Radar, ShieldCheck } from "lucide-react";
 import type { BrandHealth, BrandSummaryTile, DashboardSummary } from "../types/contracts";
 
 const HEALTH_STYLE: Record<BrandHealth, string> = {
@@ -117,42 +117,63 @@ export function MainDashPage() {
         <div className="text-center">
           <h1 className="text-2xl font-semibold tracking-tight text-white">Main Dash</h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Overall status and brand-oriented navigation across Computer Vision and Brands.
+            Overall status and brand-oriented navigation across Computer Vision, Channels &amp; Scrapers, and Brands.
           </p>
         </div>
-        <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div className="mx-auto mt-5 grid max-w-4xl grid-cols-1 gap-3.5 md:grid-cols-3">
           <Link
             to="/cv"
-            className="btn-chrome-indigo group flex items-center justify-between gap-4 rounded-xl px-5 py-4 text-left"
+            className="btn-chrome-indigo group flex items-center justify-between gap-3 rounded-xl px-5 py-4 text-left"
           >
-            <div className="flex items-center gap-3.5">
+            <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#B4B0D6]/35 bg-[#171614]/55 text-[#E0DEF2]">
                 <Camera className="h-5 w-5" />
               </div>
-              <div>
-                <div className="text-base font-semibold tracking-tight text-white">
+              <div className="min-w-0">
+                <div className="truncate text-base font-semibold tracking-tight text-white">
                   Computer Vision
                 </div>
-                <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[#D0CDE6]">
-                  Live CCTVs · OCR · Channels
+                <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-[#D0CDE6]">
+                  Live CCTVs · OCR · Feeds
                 </div>
               </div>
             </div>
             <ArrowUpRight className="h-5 w-5 shrink-0 text-[#D0CDE6] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </Link>
+
+          <Link
+            to="/channels"
+            className="btn-chrome group flex items-center justify-between gap-3 rounded-xl px-5 py-4 text-left"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#726E97]/45 bg-[#171614]/65 text-[#D8D5EC]">
+                <Radar className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-base font-semibold tracking-tight text-white">
+                  Channels &amp; Scrapers
+                </div>
+                <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-zinc-300">
+                  Social · Hashtags · Live TS
+                </div>
+              </div>
+            </div>
+            <ArrowUpRight className="h-5 w-5 shrink-0 text-zinc-300 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+          </Link>
+
           <Link
             to="/status"
-            className="btn-chrome-plum group flex items-center justify-between gap-4 rounded-xl px-5 py-4 text-left"
+            className="btn-chrome-plum group flex items-center justify-between gap-3 rounded-xl px-5 py-4 text-left"
           >
-            <div className="flex items-center gap-3.5">
+            <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#C9A0C7]/35 bg-[#171614]/55 text-[#F2DCF1]">
                 <ShieldCheck className="h-5 w-5" />
               </div>
-              <div>
-                <div className="text-base font-semibold tracking-tight text-white">
+              <div className="min-w-0">
+                <div className="truncate text-base font-semibold tracking-tight text-white">
                   Brands
                 </div>
-                <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[#E2C2E1]">
+                <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-[#E2C2E1]">
                   Sponsors · Contracts · ROI
                 </div>
               </div>
@@ -195,7 +216,7 @@ export function MainDashPage() {
           <div className="px-4 py-10 text-center">
             <p className="text-sm text-zinc-300">No brands registered yet.</p>
             <p className="mt-1 text-xs text-zinc-500">
-              Add partner brands in Brands or configure organizer channels in Computer Vision.
+              Add partner brands in Brands or configure organizer channels in Channels &amp; Scrapers.
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               <Link
@@ -205,10 +226,10 @@ export function MainDashPage() {
                 Open Brands
               </Link>
               <Link
-                to="/cv"
-                className="btn-chrome-indigo rounded-md px-4 py-2 text-xs font-medium text-[#E0DEF2]"
+                to="/channels"
+                className="btn-chrome rounded-md px-4 py-2 text-xs font-medium text-zinc-100"
               >
-                Configure channels in CV
+                Open Channels &amp; Scrapers
               </Link>
             </div>
           </div>

@@ -10,6 +10,7 @@ interface LayoutProps {
 
 function routeBreadcrumb(pathname: string) {
   if (pathname.startsWith("/cv")) return "computer-vision";
+  if (pathname.startsWith("/channels")) return "channels";
   if (pathname.startsWith("/status")) return "brands";
   if (pathname.startsWith("/brands/")) return "brand-dash";
   return "main-dash";
