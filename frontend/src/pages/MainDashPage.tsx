@@ -117,13 +117,13 @@ export function MainDashPage() {
         <div className="flex justify-end sm:absolute sm:right-0 sm:top-0">
           <Link
             to="/learning"
-            className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-[11px] font-medium text-zinc-100"
+            className="inline-flex items-center gap-1.5 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1.5 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
             title="Review uncertain detections and train SPONSURF"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#C9A0C7]" />
             <span>Self-Improvement</span>
             {(summary?.pending_reviews_count ?? 0) > 0 && (
-              <span className="rounded bg-[#7F557D] px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+              <span className="rounded-none bg-[#7F557D] px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
                 {summary?.pending_reviews_count}
               </span>
             )}
@@ -138,30 +138,30 @@ export function MainDashPage() {
         <div className="mx-auto mt-5 grid max-w-4xl grid-cols-1 gap-3.5 md:grid-cols-3">
           <Link
             to="/cv"
-            className="btn-chrome-indigo group flex items-center justify-between gap-3 rounded-xl px-5 py-4 text-left"
+            className="group flex items-center justify-between gap-3 rounded-none bg-[#726E97] px-5 py-4 text-left transition-colors hover:bg-[#807CA6]"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#B4B0D6]/35 bg-[#171614]/55 text-[#E0DEF2]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-none bg-black/20 text-white">
                 <Camera className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <div className="truncate text-base font-semibold tracking-tight text-white">
                   Computer Vision
                 </div>
-                <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-[#D0CDE6]">
+                <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-white/80">
                   Live CCTVs · OCR · Feeds
                 </div>
               </div>
             </div>
-            <ArrowUpRight className="h-5 w-5 shrink-0 text-[#D0CDE6] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <ArrowUpRight className="h-5 w-5 shrink-0 text-white/85 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </Link>
 
           <Link
             to="/channels"
-            className="btn-chrome group flex items-center justify-between gap-3 rounded-xl px-5 py-4 text-left"
+            className="group flex items-center justify-between gap-3 rounded-none bg-[#32302D] px-5 py-4 text-left transition-colors hover:bg-[#3F3D39]"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#726E97]/45 bg-[#171614]/65 text-[#D8D5EC]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-none bg-black/25 text-white">
                 <Radar className="h-5 w-5" />
               </div>
               <div className="min-w-0">
@@ -173,27 +173,27 @@ export function MainDashPage() {
                 </div>
               </div>
             </div>
-            <ArrowUpRight className="h-5 w-5 shrink-0 text-zinc-300 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <ArrowUpRight className="h-5 w-5 shrink-0 text-zinc-200 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </Link>
 
           <Link
             to="/status"
-            className="btn-chrome-plum group flex items-center justify-between gap-3 rounded-xl px-5 py-4 text-left"
+            className="group flex items-center justify-between gap-3 rounded-none bg-[#7F557D] px-5 py-4 text-left transition-colors hover:bg-[#8E628C]"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#C9A0C7]/35 bg-[#171614]/55 text-[#F2DCF1]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-none bg-black/20 text-white">
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <div className="min-w-0">
                 <div className="truncate text-base font-semibold tracking-tight text-white">
                   Brands
                 </div>
-                <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-[#E2C2E1]">
+                <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-white/80">
                   Sponsors · Goals · ROI
                 </div>
               </div>
             </div>
-            <ArrowUpRight className="h-5 w-5 shrink-0 text-[#E2C2E1] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            <ArrowUpRight className="h-5 w-5 shrink-0 text-white/85 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </Link>
         </div>
       </div>
@@ -236,13 +236,13 @@ export function MainDashPage() {
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               <Link
                 to="/status"
-                className="btn-chrome-plum rounded-md px-4 py-2 text-xs font-medium text-[#EED7ED]"
+                className="rounded-none bg-[#7F557D] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
               >
                 Open Brands
               </Link>
               <Link
                 to="/channels"
-                className="btn-chrome rounded-md px-4 py-2 text-xs font-medium text-zinc-100"
+                className="rounded-none bg-[#32302D] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#3F3D39]"
               >
                 Open Channels &amp; Scrapers
               </Link>
