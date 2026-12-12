@@ -855,7 +855,7 @@ export function StatusPage() {
             <ShieldCheck className="h-4 w-4" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-white">Sponsor Status</h1>
+            <h1 className="text-lg font-semibold tracking-tight text-white">Brands</h1>
             <p className="text-xs text-zinc-400">
               Brand obligations, live feedback, and AI alert engine.
             </p>

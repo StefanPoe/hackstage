@@ -995,7 +995,7 @@ export function ComputerVisionPage() {
             className="btn-chrome-plum inline-flex shrink-0 items-center gap-1.5 rounded-md px-3.5 py-2 font-mono text-xs font-medium text-[#EED7ED]"
           >
             <ShieldCheck className="h-3.5 w-3.5 text-[#C9A0C7]" />
-            Add Brands in Status
+            Open Brands
             <ExternalLink className="h-3 w-3 text-[#C9A0C7]" />
           </Link>
         </div>

@@ -102,7 +102,7 @@ export function BrandMiniDashPage() {
             to="/status"
             className="btn-chrome-plum inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-[#EED7ED]"
           >
-            Open in Status <ExternalLink className="h-3.5 w-3.5" />
+            Open in Brands <ExternalLink className="h-3.5 w-3.5" />
           </Link>
         </div>
       </div>

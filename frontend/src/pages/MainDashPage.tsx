@@ -104,7 +104,7 @@ export function MainDashPage() {
     {
       label: "OPEN ALERTS",
       value: summary ? String(summary.open_alerts) : "--",
-      sub: "CV + Status",
+      sub: "CV + Brands",
       dot: "bg-zinc-400",
     },
   ];
@@ -113,27 +113,51 @@ export function MainDashPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[#2F2D2A] pb-5">
-        <h1 className="text-xl font-semibold tracking-tight text-white">Main Dash</h1>
-        <p className="mt-1 text-xs text-zinc-400">
-          Overall status and brand-oriented navigation across Computer Vision and Sponsor Status.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+      <div className="border-b border-[#2F2D2A] pb-6">
+        <div className="text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-white">Main Dash</h1>
+          <p className="mt-1 text-xs text-zinc-400">
+            Overall status and brand-oriented navigation across Computer Vision and Brands.
+          </p>
+        </div>
+        <div className="mx-auto mt-5 grid max-w-2xl grid-cols-1 gap-3.5 sm:grid-cols-2">
           <Link
             to="/cv"
-            className="btn-chrome-indigo inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-[#E0DEF2]"
+            className="btn-chrome-indigo group flex items-center justify-between gap-4 rounded-xl px-5 py-4 text-left"
           >
-            <Camera className="h-3.5 w-3.5 text-[#B4B0D6]" />
-            Computer Vision
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#B4B0D6]" />
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#B4B0D6]/35 bg-[#171614]/55 text-[#E0DEF2]">
+                <Camera className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-base font-semibold tracking-tight text-white">
+                  Computer Vision
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[#D0CDE6]">
+                  Live CCTVs · OCR · Channels
+                </div>
+              </div>
+            </div>
+            <ArrowUpRight className="h-5 w-5 shrink-0 text-[#D0CDE6] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </Link>
           <Link
             to="/status"
-            className="btn-chrome-plum inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-medium text-[#EED7ED]"
+            className="btn-chrome-plum group flex items-center justify-between gap-4 rounded-xl px-5 py-4 text-left"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-[#C9A0C7]" />
-            Status
-            <ArrowUpRight className="h-3.5 w-3.5 text-[#C9A0C7]" />
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#C9A0C7]/35 bg-[#171614]/55 text-[#F2DCF1]">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-base font-semibold tracking-tight text-white">
+                  Brands
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[#E2C2E1]">
+                  Sponsors · Contracts · ROI
+                </div>
+              </div>
+            </div>
+            <ArrowUpRight className="h-5 w-5 shrink-0 text-[#E2C2E1] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </Link>
         </div>
       </div>
@@ -171,14 +195,14 @@ export function MainDashPage() {
           <div className="px-4 py-10 text-center">
             <p className="text-sm text-zinc-300">No brands registered yet.</p>
             <p className="mt-1 text-xs text-zinc-500">
-              Add partner brands in Status or configure organizer channels in Computer Vision.
+              Add partner brands in Brands or configure organizer channels in Computer Vision.
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2.5">
               <Link
                 to="/status"
                 className="btn-chrome-plum rounded-md px-4 py-2 text-xs font-medium text-[#EED7ED]"
               >
-                Add brands in Status
+                Open Brands
               </Link>
               <Link
                 to="/cv"
