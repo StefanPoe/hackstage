@@ -258,14 +258,14 @@ export function Layout({ system }: LayoutProps) {
         <div className="relative">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-1.5 left-1/2 h-3 w-4/5 -translate-x-1/2 rounded-full bg-[#726E97]/85 blur-md"
+            className="pointer-events-none absolute -inset-1 rounded-md bg-[#7F557D]/55 blur-md"
           />
           <button
             type="button"
             onClick={() => setIsOpen((prev) => !prev)}
             aria-expanded={isOpen}
             aria-label="Toggle alerts and live feed"
-            className="relative flex items-center gap-2.5 rounded-md border border-[#726E97]/65 bg-[#1E1D1B] px-4 py-2.5 text-zinc-100 transition-colors hover:border-[#726E97] hover:bg-[#2A2926]"
+            className="relative flex items-center gap-2.5 rounded-md border border-[#7F557D]/70 bg-[#1E1D1B] px-4 py-2.5 text-zinc-100 transition-colors hover:border-[#7F557D] hover:bg-[#2A2926]"
           >
             <AlertTriangle className="h-4 w-4 text-zinc-300" strokeWidth={1.5} />
             <span className="font-mono text-xs font-semibold tracking-wider">
