@@ -4,24 +4,25 @@ import { ChannelScraperPanel } from "../components/ChannelScraperPanel";
 
 export function ChannelsPage() {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F2D2A] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2F2D2A] pb-4">
         <div className="flex items-center gap-3">
           <Link
             to="/"
-            className="btn-chrome inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs text-zinc-100"
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Main Dash
+            <ArrowLeft className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+            Main Dash
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <Radar className="h-4 w-4 text-[#B4B0D6]" />
-              <h1 className="text-lg font-semibold tracking-tight text-white">
+              <Radar className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+              <h1 className="text-lg font-semibold tracking-tight text-zinc-100">
                 Channels &amp; Scrapers
               </h1>
             </div>
-            <p className="text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-zinc-400">
               Track official Instagram, YouTube, and TikTok accounts plus festival #hashtags and
               locations with proof screenshots and livestream timestamps.
             </p>
@@ -31,16 +32,16 @@ export function ChannelsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/cv"
-            className="btn-chrome-indigo inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-[#E0DEF2]"
+            className="inline-flex items-center gap-2 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
           >
-            <Camera className="h-3.5 w-3.5 text-[#B4B0D6]" />
+            <Camera className="h-4 w-4 text-white" strokeWidth={1.5} />
             Computer Vision
           </Link>
           <Link
             to="/status"
-            className="btn-chrome-plum inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-[#EED7ED]"
+            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-[#C9A0C7]" />
+            <ShieldCheck className="h-4 w-4 text-white" strokeWidth={1.5} />
             Brands
           </Link>
         </div>

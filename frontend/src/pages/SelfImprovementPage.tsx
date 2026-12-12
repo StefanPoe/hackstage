@@ -49,18 +49,18 @@ function pct(c: number): number {
 function Thumb({ src, label, onOpen }: { src?: string | null; label: string; onOpen: (u: string) => void }) {
   return (
     <div className="min-w-0 flex-1">
-      <div className="mb-1 font-mono text-[9px] tracking-wider text-zinc-500">{label}</div>
+      <div className="mb-1 font-mono text-[11px] text-zinc-500">{label}</div>
       {src ? (
         <button
           type="button"
           onClick={() => onOpen(src)}
-          className="block h-28 w-full overflow-hidden rounded-md border border-[#2F2D2A] bg-[#171614] transition hover:border-[#726E97]"
+          className="block h-28 w-full overflow-hidden rounded-md border border-[#2F2D2A] bg-[#151412] transition-colors hover:border-[#726E97]"
         >
           <img src={src} alt={label} className="h-full w-full object-contain" />
         </button>
       ) : (
-        <div className="flex h-28 items-center justify-center rounded-md border border-dashed border-[#2F2D2A] bg-[#171614] font-mono text-[10px] text-zinc-600">
-          no image
+        <div className="flex h-28 items-center justify-center rounded-md border border-dashed border-[#2F2D2A] bg-[#151412] font-mono text-[11px] text-zinc-500">
+          No image
         </div>
       )}
     </div>
@@ -106,22 +106,22 @@ function ReviewCard({
 
   return (
     <div className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
-      <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-2.5">
+      <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
         <span className="truncate text-sm font-medium text-zinc-100">{review.brand_name}</span>
-        <span className="rounded border border-[#726E97]/50 bg-[#726E97]/15 px-2 py-0.5 font-mono text-[10px] uppercase text-[#B4B0D6]">
+        <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
           {review.method}
         </span>
       </div>
       <div className="space-y-3 p-4">
         <div className="flex gap-3">
-          <Thumb src={review.crop_url} label="CROP" onOpen={onOpen} />
-          <Thumb src={review.evidence_url} label="EVIDENCE" onOpen={onOpen} />
+          <Thumb src={review.crop_url} label="Crop" onOpen={onOpen} />
+          <Thumb src={review.evidence_url} label="Evidence" onOpen={onOpen} />
         </div>
 
         <div>
-          <div className="flex items-center justify-between font-mono text-[10px] text-zinc-400">
-            <span>CONFIDENCE</span>
-            <span className="text-zinc-100">{conf.toFixed(0)}%</span>
+          <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+            <span>Confidence</span>
+            <span className="text-zinc-100 tabular-nums">{conf.toFixed(0)}%</span>
           </div>
           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#171614]">
             <div className="h-full rounded-full bg-[#726E97]" style={{ width: `${conf}%` }} />
@@ -130,22 +130,22 @@ function ReviewCard({
 
         {review.matched_text && (
           <div className="font-mono text-[11px] text-zinc-400">
-            matched: <span className="text-[#C9A0C7]">"{review.matched_text}"</span>
+            Matched: <span className="text-zinc-100">"{review.matched_text}"</span>
           </div>
         )}
-        <div className="flex items-center justify-between font-mono text-[10px] text-zinc-500">
+        <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-500">
           <span className="truncate">{review.source_name}</span>
-          <span>{fmtDate(review.created_at)}</span>
+          <span className="shrink-0 tabular-nums">{fmtDate(review.created_at)}</span>
         </div>
 
         {brands.length > 0 && (
           <label className="block">
-            <span className="font-mono text-[10px] tracking-wider text-zinc-500">REASSIGN BRAND</span>
+            <span className="font-mono text-[11px] text-zinc-500">Reassign brand</span>
             <select
               value={brandId}
               onChange={(e) => setBrandId(e.target.value)}
               disabled={busy}
-              className="mt-1 w-full rounded-md border border-[#2F2D2A] bg-[#171614] px-2 py-1.5 text-xs text-zinc-200 outline-none focus:border-[#726E97]"
+              className="mt-1 w-full rounded border border-[#2F2D2A] bg-[#151412] px-2 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
             >
               {brands.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -160,7 +160,7 @@ function ReviewCard({
           <div
             className={`rounded-md border px-3 py-2 text-xs ${
               msg.ok
-                ? "border-[#726E97]/50 bg-[#726E97]/10 text-[#B4B0D6]"
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
                 : "border-rose-500/40 bg-rose-500/10 text-rose-300"
             }`}
           >
@@ -173,17 +173,17 @@ function ReviewCard({
             type="button"
             disabled={busy}
             onClick={() => void act("accept")}
-            className="btn-chrome-indigo flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium disabled:opacity-50"
+            className="flex flex-1 items-center justify-center gap-2 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
           >
-            <Check className="h-3.5 w-3.5" /> Accept &amp; Learn
+            <Check className="h-4 w-4" strokeWidth={1.5} /> Accept &amp; Learn
           </button>
           <button
             type="button"
             disabled={busy}
             onClick={() => void act("deny")}
-            className="btn-chrome-plum flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium text-[#EED7ED] disabled:opacity-50"
+            className="flex flex-1 items-center justify-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-50"
           >
-            <X className="h-3.5 w-3.5" /> Deny &amp; Suppress
+            <X className="h-4 w-4" strokeWidth={1.5} /> Deny &amp; Suppress
           </button>
         </div>
       </div>
@@ -267,15 +267,15 @@ export function SelfImprovementPage() {
   };
 
   const kpis = [
-    { label: "PENDING REVIEW", value: summary ? String(summary.pending_count) : "--", sub: "awaiting human", dot: "bg-[#7F557D]" },
+    { label: "Pending review", value: summary ? String(summary.pending_count) : "--", sub: "awaiting human", dot: "bg-[#7F557D]" },
     {
-      label: "ACCEPTANCE RATE",
+      label: "Acceptance rate",
       value: summary && summary.accuracy_pct !== null ? `${summary.accuracy_pct.toFixed(0)}%` : "--",
       sub: summary ? `${summary.accepted_count} accepted / ${summary.denied_count} denied` : "accepted vs denied",
       dot: "bg-[#726E97]",
     },
-    { label: "LEARNED TEMPLATES", value: summary ? String(summary.templates_learned) : "--", sub: "positive visual templates", dot: "bg-[#726E97]" },
-    { label: "BLOCKED FALSE POSITIVES", value: summary ? String(summary.negative_rules_learned) : "--", sub: "suppression rules", dot: "bg-zinc-400" },
+    { label: "Learned templates", value: summary ? String(summary.templates_learned) : "--", sub: "positive visual templates", dot: "bg-[#726E97]" },
+    { label: "Blocked false positives", value: summary ? String(summary.negative_rules_learned) : "--", sub: "suppression rules", dot: "bg-zinc-400" },
   ];
 
   const templates = rules.filter((r) => r.rule_type === "positive_template");
@@ -291,28 +291,31 @@ export function SelfImprovementPage() {
     <div className="space-y-6">
       <div className="border-b border-[#2F2D2A] pb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <Link to="/" className="btn-chrome flex items-center gap-1.5 rounded-md px-3 py-2 text-xs text-zinc-100">
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to Main Dash
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+          >
+            <ArrowLeft className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Back to Main Dash
           </Link>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => void simulate()}
-              className="btn-chrome-plum flex items-center gap-1.5 rounded-md px-3 py-2 text-xs text-[#EED7ED]"
+              className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
             >
-              <FlaskConical className="h-3.5 w-3.5" /> Test Uncertain Match
+              <FlaskConical className="h-4 w-4" strokeWidth={1.5} /> Test Uncertain Match
             </button>
             <button
               type="button"
               onClick={() => void load()}
-              className="btn-chrome flex items-center gap-1.5 rounded-md px-3 py-2 text-xs text-zinc-100"
+              className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
             >
-              <RefreshCw className="h-3.5 w-3.5" /> Refresh
+              <RefreshCw className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Refresh
             </button>
           </div>
         </div>
         <div className="mt-4 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Self-Improvement</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">Self-Improvement</h1>
           <p className="mx-auto mt-1 max-w-2xl text-xs text-zinc-400">
             Human-in-the-loop review of uncertain detections. Accept to teach the system new templates and keywords;
             deny to suppress recurring false positives.
@@ -324,31 +327,35 @@ export function SelfImprovementPage() {
         <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</div>
       )}
       {notice && (
-        <div className="flex items-center justify-between rounded-md border border-[#726E97]/50 bg-[#726E97]/10 px-3 py-2 text-xs text-[#B4B0D6]">
+        <div className="flex items-center justify-between rounded-md border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100">
           {notice}
-          <button type="button" onClick={() => setNotice(null)}>
-            <X className="h-3.5 w-3.5" />
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="text-zinc-400 transition-colors hover:text-zinc-100"
+          >
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
       )}
 
-      <section className="grid grid-cols-2 divide-y divide-[#2F2D2A] overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-[#2F2D2A] overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {kpis.map((cell) => (
-          <div key={cell.label} className="px-4 py-3.5">
-            <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-zinc-300">
-              <span className={`h-1.5 w-1.5 rounded-full ${cell.dot}`} />
+          <div key={cell.label} className="p-4">
+            <span className="flex items-center gap-2 font-mono text-[11px] text-zinc-400">
+              <span className={`h-2 w-2 rounded-full ${cell.dot}`} />
               {cell.label}
             </span>
             <div className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">{cell.value}</div>
-            <div className="mt-0.5 font-mono text-[10px] text-zinc-500">{cell.sub}</div>
+            <div className="mt-1 font-mono text-[11px] text-zinc-500">{cell.sub}</div>
           </div>
         ))}
       </section>
 
       <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
         <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
-          <span className="font-mono text-[11px] tracking-wider text-zinc-200">PENDING UNCERTAIN RECOGNITIONS</span>
-          <span className="font-mono text-[10px] text-zinc-500">{pending.length} pending</span>
+          <span className="text-xs font-medium text-zinc-100">Pending uncertain recognitions</span>
+          <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{pending.length} pending</span>
         </div>
         {pending.length === 0 ? (
           <div className="px-4 py-10 text-center text-xs text-zinc-500">
@@ -365,13 +372,17 @@ export function SelfImprovementPage() {
 
       <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
         <div className="flex flex-wrap items-center gap-2 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
-          <span className="mr-3 font-mono text-[11px] tracking-wider text-zinc-200">LEARNED KNOWLEDGE BANK</span>
+          <span className="mr-3 text-xs font-medium text-zinc-100">Learned knowledge bank</span>
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`${tab === t.id ? "btn-chrome-indigo" : "btn-chrome"} rounded-md px-3 py-1.5 text-[11px]`}
+              className={`rounded-none px-3 py-2 text-xs font-medium transition-colors tabular-nums ${
+                tab === t.id
+                  ? "bg-[#726E97] text-white hover:bg-[#807CA6]"
+                  : "border border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
+              }`}
             >
               {t.label}
             </button>
@@ -385,19 +396,19 @@ export function SelfImprovementPage() {
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
                 {templates.map((r) => (
-                  <div key={r.id} className="overflow-hidden rounded-md border border-[#2F2D2A] bg-[#171614]">
+                  <div key={r.id} className="overflow-hidden rounded-md border border-[#2F2D2A] bg-[#151412]">
                     <button type="button" onClick={() => setLightbox(r.value)} className="block h-24 w-full">
                       <img src={r.value} alt={r.brand_name ?? r.brand_id} className="h-full w-full object-contain" />
                     </button>
-                    <div className="flex items-center justify-between gap-1 border-t border-[#2F2D2A] px-2 py-1.5">
-                      <span className="truncate text-[11px] text-[#B4B0D6]">{r.brand_name ?? r.brand_id}</span>
+                    <div className="flex items-center justify-between gap-1 border-t border-[#2F2D2A] px-2 py-2">
+                      <span className="truncate text-[11px] text-zinc-100">{r.brand_name ?? r.brand_id}</span>
                       <button
                         type="button"
                         onClick={() => void deleteRule(r.id)}
-                        className="text-zinc-500 hover:text-[#C9A0C7]"
+                        className="text-zinc-500 transition-colors hover:text-rose-300"
                         aria-label="Delete template"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                       </button>
                     </div>
                   </div>
@@ -415,24 +426,26 @@ export function SelfImprovementPage() {
                   return (
                     <div key={r.id} className="flex items-center gap-3 px-3 py-2">
                       <span
-                        className={`rounded border px-2 py-0.5 font-mono text-[10px] ${
+                        className={`rounded border px-2 py-1 font-mono text-[11px] ${
                           positive
-                            ? "border-[#726E97]/50 bg-[#726E97]/15 text-[#B4B0D6]"
-                            : "border-[#7F557D]/50 bg-[#7F557D]/15 text-[#C9A0C7]"
+                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                            : "border-rose-500/40 bg-rose-500/15 text-rose-300"
                         }`}
                       >
                         {r.rule_type}
                       </span>
-                      <span className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-200">{r.value}</span>
-                      <span className="hidden text-[11px] text-zinc-500 sm:inline">{r.brand_name ?? r.brand_id}</span>
-                      <span className="hidden font-mono text-[10px] text-zinc-600 md:inline">{fmtDate(r.created_at)}</span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-100">{r.value}</span>
+                      <span className="hidden text-[11px] text-zinc-400 sm:inline">{r.brand_name ?? r.brand_id}</span>
+                      <span className="hidden font-mono text-[11px] text-zinc-500 tabular-nums md:inline">
+                        {fmtDate(r.created_at)}
+                      </span>
                       <button
                         type="button"
                         onClick={() => void deleteRule(r.id)}
-                        className="text-zinc-500 hover:text-[#C9A0C7]"
+                        className="text-zinc-500 transition-colors hover:text-rose-300"
                         aria-label="Delete rule"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                       </button>
                     </div>
                   );
@@ -448,19 +461,21 @@ export function SelfImprovementPage() {
                 {history.map((r) => (
                   <div key={r.id} className="flex items-center gap-3 px-3 py-2">
                     <span
-                      className={`rounded border px-2 py-0.5 font-mono text-[10px] uppercase ${
+                      className={`rounded border px-2 py-1 font-mono text-[11px] ${
                         r.status === "accepted"
-                          ? "border-[#726E97]/50 bg-[#726E97]/15 text-[#B4B0D6]"
-                          : "border-[#7F557D]/50 bg-[#7F557D]/15 text-[#C9A0C7]"
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-rose-500/40 bg-rose-500/15 text-rose-300"
                       }`}
                     >
                       {r.status}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-xs text-zinc-200">
-                      {r.brand_name} <span className="text-zinc-500">· {r.method} · {pct(r.confidence).toFixed(0)}%</span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-zinc-100 tabular-nums">
+                      {r.brand_name} <span className="text-zinc-400">· {r.method} · {pct(r.confidence).toFixed(0)}%</span>
                     </span>
-                    <span className="hidden text-[11px] text-zinc-500 sm:inline">{r.source_name}</span>
-                    <span className="font-mono text-[10px] text-zinc-600">{fmtDate(r.resolved_at ?? r.created_at)}</span>
+                    <span className="hidden text-[11px] text-zinc-400 sm:inline">{r.source_name}</span>
+                    <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                      {fmtDate(r.resolved_at ?? r.created_at)}
+                    </span>
                   </div>
                 ))}
               </div>

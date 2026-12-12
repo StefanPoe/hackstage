@@ -47,35 +47,35 @@ const TIERS = ["title", "gold", "silver", "bronze", "partner"];
 
 const HEALTH_STYLE: Record<BrandHealth, { label: string; cls: string; dot: string }> = {
   completed: {
-    label: "COMPLETED",
-    cls: "border-emerald-500/60 bg-emerald-500/20 text-emerald-200",
+    label: "Completed",
+    cls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
     dot: "bg-emerald-400",
   },
   on_track: {
-    label: "ON TRACK",
-    cls: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+    label: "On track",
+    cls: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
     dot: "bg-emerald-500",
   },
   at_risk: {
-    label: "AT RISK",
-    cls: "border-amber-500/50 bg-amber-500/15 text-amber-200",
+    label: "At risk",
+    cls: "border-amber-500/40 bg-amber-500/15 text-amber-300",
     dot: "bg-amber-400",
   },
   behind: {
-    label: "BEHIND",
-    cls: "border-red-500/55 bg-red-500/15 text-red-200",
-    dot: "bg-red-400",
+    label: "Behind",
+    cls: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+    dot: "bg-rose-400",
   },
 };
 
 const SEVERITY_STYLE: Record<AlertSeverity, { label: string; cls: string }> = {
-  info: { label: "INFO", cls: "border-[#726E97]/60 bg-[#726E97]/20 text-[#CFCCE8]" },
-  warning: { label: "WARNING", cls: "border-amber-500/50 bg-amber-500/15 text-amber-200" },
-  critical: { label: "CRITICAL", cls: "border-red-500/55 bg-red-500/15 text-red-200" },
+  info: { label: "Info", cls: "border-[#2F2D2A] bg-[#151412] text-zinc-400" },
+  warning: { label: "Warning", cls: "border-amber-500/40 bg-amber-500/15 text-amber-300" },
+  critical: { label: "Critical", cls: "border-rose-500/40 bg-rose-500/15 text-rose-300" },
 };
 
 const inputCls =
-  "w-full rounded-md border border-[#2F2D2A] bg-[#151412] px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#7F557D] focus:outline-none";
+  "w-full rounded-md border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#7F557D] focus:outline-none";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -147,8 +147,8 @@ function Panel({
       className="flex flex-col overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 bg-[#1E1D1B]"
       style={{ borderTopColor: accent }}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-[#2F2D2A] bg-[#242320] px-4 py-2.5">
-        <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+      <div className="flex items-center justify-between gap-3 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+        <div className="flex items-center gap-2 text-xs font-medium text-zinc-100">
           {icon}
           {title}
         </div>
@@ -170,7 +170,7 @@ function BrandAvatar({ brand }: { brand: BrandProgress }) {
     );
   }
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#7F557D]/50 bg-[#7F557D]/20 font-mono text-sm font-semibold text-[#E3C4E1]">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] font-mono text-sm font-semibold text-zinc-100">
       {brand.name.slice(0, 1).toUpperCase()}
     </div>
   );
@@ -178,9 +178,9 @@ function BrandAvatar({ brand }: { brand: BrandProgress }) {
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border border-[#2F2D2A] bg-[#151412] px-2.5 py-2">
-      <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">{label}</div>
-      <div className="mt-0.5 font-mono text-sm font-semibold text-zinc-100 tabular-nums">{value}</div>
+    <div className="rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2">
+      <div className="font-mono text-[11px] text-zinc-500">{label}</div>
+      <div className="mt-1 font-mono text-sm font-semibold text-zinc-100 tabular-nums">{value}</div>
     </div>
   );
 }
@@ -204,12 +204,12 @@ function BrandCard({
           <BrandAvatar brand={brand} />
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-zinc-100">{brand.name}</div>
-            <div className="mt-0.5 flex items-center gap-2">
-              <span className="rounded border border-[#726E97]/50 bg-[#726E97]/15 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[#CFCCE8]">
+            <div className="mt-1 flex items-center gap-2">
+              <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
                 {brand.tier}
               </span>
               <span
-                className={`flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] tracking-wider ${health.cls}`}
+                className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono text-[11px] ${health.cls}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${health.dot}`} />
                 {health.label}
@@ -218,14 +218,14 @@ function BrandCard({
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">Exposure</div>
-          <div className="font-mono text-2xl font-semibold leading-none text-[#E3C4E1] tabular-nums">
+          <div className="font-mono text-[11px] text-zinc-500">Exposure</div>
+          <div className="font-mono text-2xl font-semibold leading-none text-zinc-100 tabular-nums">
             {Math.round(brand.exposure_score)}
           </div>
         </div>
       </div>
 
-      <div className="space-y-3 px-4 py-3">
+      <div className="space-y-3 p-4">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Metric label="Logo sec" value={fmtNum(brand.logo_screentime_sec)} />
           <Metric label="Shoutouts" value={String(brand.audio_shoutouts)} />
@@ -234,13 +234,13 @@ function BrandCard({
         </div>
 
         <div>
-          <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+          <div className="mb-1 flex items-center justify-between font-mono text-[11px] text-zinc-400">
             <span>Contract completion</span>
-            <span className="text-zinc-200 tabular-nums">{fmtNum(brand.contract_completion_pct)}%</span>
+            <span className="text-zinc-100 tabular-nums">{fmtNum(brand.contract_completion_pct)}%</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-[#151412]">
             <div
-              className="h-full rounded-full bg-[#7F557D] transition-all"
+              className="h-full rounded-full bg-[#7F557D] transition-colors"
               style={{ width: `${brand.contract_completion_pct}%` }}
             />
           </div>
@@ -255,14 +255,14 @@ function BrandCard({
             {brand.obligations.map((o) => (
               <li key={o.id}>
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-zinc-300">{o.label}</span>
+                  <span className="text-zinc-100">{o.label}</span>
                   <span className="font-mono text-zinc-400 tabular-nums">
                     {fmtNum(o.current_value)} / {fmtNum(o.target_value)} {o.unit}
                   </span>
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#151412]">
                   <div
-                    className="h-full rounded-full bg-[#726E97] transition-all"
+                    className="h-full rounded-full bg-[#726E97] transition-colors"
                     style={{ width: `${pct(o.current_value, o.target_value)}%` }}
                   />
                 </div>
@@ -276,7 +276,7 @@ function BrandCard({
             {brand.keywords.map((k) => (
               <span
                 key={k}
-                className="rounded border border-[#2F2D2A] bg-[#151412] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
+                className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400"
               >
                 {k}
               </span>
@@ -292,14 +292,14 @@ function BrandCard({
             <button
               type="button"
               onClick={onDelete}
-              className="rounded border border-red-500/55 bg-red-500/20 px-2.5 py-1 font-mono text-[11px] text-red-200 hover:bg-red-500/30"
+              className="rounded-none border border-rose-500/40 bg-rose-500/15 px-3 py-1 font-mono text-[11px] text-rose-300 transition-colors hover:bg-rose-500/25"
             >
               Confirm
             </button>
             <button
               type="button"
               onClick={() => setConfirming(false)}
-              className="btn-chrome rounded px-2.5 py-1 font-mono text-[11px] text-zinc-100"
+              className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
             >
               Cancel
             </button>
@@ -309,17 +309,17 @@ function BrandCard({
             <button
               type="button"
               onClick={onEdit}
-              className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] text-zinc-100"
+              className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
             >
-              <Pencil className="h-3 w-3 text-[#C9A0C7]" />
+              <Pencil className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
               Edit
             </button>
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] text-zinc-100"
+              className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
             >
-              <Trash2 className="h-3 w-3 text-zinc-400" />
+              <Trash2 className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
               Delete
             </button>
           </>
@@ -461,7 +461,7 @@ function BrandModal({
     >
       <form
         onSubmit={submit}
-        className="my-6 w-full max-w-xl overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#7F557D] bg-[#1E1D1B] shadow-2xl"
+        className="my-6 w-full max-w-xl overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#7F557D] bg-[#1E1D1B]"
       >
         <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
           <span className="text-sm font-semibold text-zinc-100">
@@ -471,16 +471,16 @@ function BrandModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded p-1 text-zinc-400 hover:bg-white/5 hover:text-zinc-100"
+            className="rounded-none p-1 text-zinc-400 transition-colors hover:bg-[#2A2926] hover:text-zinc-100"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
 
-        <div className="space-y-4 px-4 py-4">
+        <div className="space-y-4 p-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="sm:col-span-2">
-              <span className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+              <span className="mb-1 block font-mono text-[11px] text-zinc-400">
                 Brand name
               </span>
               <input
@@ -492,7 +492,7 @@ function BrandModal({
               />
             </label>
             <label>
-              <span className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+              <span className="mb-1 block font-mono text-[11px] text-zinc-400">
                 Tier
               </span>
               <select className={inputCls} value={tier} onChange={(e) => setTier(e.target.value)}>
@@ -506,7 +506,7 @@ function BrandModal({
           </div>
 
           <label className="block">
-            <span className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+            <span className="mb-1 block font-mono text-[11px] text-zinc-400">
               Keywords (comma separated)
             </span>
             <input
@@ -518,7 +518,7 @@ function BrandModal({
           </label>
 
           <div>
-            <span className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+            <span className="mb-1 block font-mono text-[11px] text-zinc-400">
               Logo (optional)
             </span>
             <div className="flex items-center gap-3">
@@ -529,21 +529,21 @@ function BrandModal({
                   className="h-12 w-12 rounded-md border border-[#2F2D2A] bg-[#151412] object-contain"
                 />
               ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded-md border border-dashed border-[#2F2D2A] text-zinc-600">
-                  <ImagePlus className="h-4 w-4" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-md border border-dashed border-[#2F2D2A] text-zinc-500">
+                  <ImagePlus className="h-4 w-4" strokeWidth={1.5} />
                 </div>
               )}
               <input
                 type="file"
                 accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*"
                 onChange={(e) => setLogo(e.target.files?.[0] ?? null)}
-                className="text-xs text-zinc-400 file:mr-3 file:cursor-pointer file:rounded file:border file:border-[#2F2D2A] file:bg-[#242320] file:px-2.5 file:py-1 file:font-mono file:text-[11px] file:text-zinc-200"
+                className="text-xs text-zinc-400 file:mr-3 file:cursor-pointer file:rounded-none file:border file:border-[#3F3D38] file:bg-[#2A2926] file:px-3 file:py-1 file:font-mono file:text-[11px] file:text-zinc-100"
               />
             </div>
           </div>
 
           <div>
-            <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+            <span className="mb-2 block font-mono text-[11px] text-zinc-400">
               Contract obligations
             </span>
             <div className="space-y-2">
@@ -551,10 +551,10 @@ function BrandModal({
                 <div
                   key={d.kind}
                   className={`rounded-md border px-3 py-2 ${
-                    d.enabled ? "border-[#7F557D]/50 bg-[#242320]" : "border-[#2F2D2A] bg-[#151412]"
+                    d.enabled ? "border-[#7F557D]/60 bg-[#242320]" : "border-[#2F2D2A] bg-[#151412]"
                   }`}
                 >
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-200">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-100">
                     <input
                       type="checkbox"
                       checked={d.enabled}
@@ -595,7 +595,7 @@ function BrandModal({
           </div>
 
           {error && (
-            <div className="rounded border border-red-500/50 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+            <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
               {error}
             </div>
           )}
@@ -605,16 +605,16 @@ function BrandModal({
           <button
             type="button"
             onClick={onClose}
-            className="btn-chrome rounded-md px-3 py-1.5 font-mono text-xs text-zinc-100"
+            className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430]"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="btn-chrome-plum inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium text-[#EED7ED] disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-60"
           >
-            <Check className="h-3.5 w-3.5 text-[#C9A0C7]" />
+            <Check className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
             {saving ? "Saving…" : brand ? "Save changes" : "Add brand"}
           </button>
         </div>
@@ -836,68 +836,68 @@ export function StatusPage() {
   const atRisk = brands.filter((b) => b.health === "at_risk" || b.health === "behind").length;
 
   const kpis = [
-    { label: "PARTNER BRANDS", value: String(brands.length), dot: "bg-[#7F557D]" },
+    { label: "Partner brands", value: String(brands.length), dot: "bg-[#7F557D]" },
     {
-      label: "AVG CONTRACT PROGRESS",
+      label: "Avg contract progress",
       value: avgCompletion === null ? "--" : `${Math.round(avgCompletion)}%`,
       dot: "bg-[#7F557D]",
     },
-    { label: "BRANDS NEEDING ATTENTION", value: String(atRisk), dot: "bg-zinc-400" },
-    { label: "OPEN ALERTS", value: String(openAlerts.length), dot: "bg-zinc-400" },
+    { label: "Brands needing attention", value: String(atRisk), dot: "bg-zinc-400" },
+    { label: "Open alerts", value: String(openAlerts.length), dot: "bg-zinc-400" },
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2F2D2A] pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded border border-[#7F557D]/60 bg-[#7F557D]/25 text-[#C9A0C7]">
-            <ShieldCheck className="h-4 w-4" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] text-zinc-400">
+            <ShieldCheck className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-white">Brands</h1>
+            <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Brands</h1>
             <p className="text-xs text-zinc-400">
               Brand obligations, live feedback, and AI alert engine.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2 py-1 font-mono text-[10px] text-zinc-400">
-            <span className={`h-1.5 w-1.5 rounded-full ${wsOnline ? "bg-[#C9A0C7]" : "bg-zinc-600"}`} />
-            {wsOnline ? "LIVE" : "OFFLINE"}
+          <span className="flex items-center gap-2 rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2 py-1 font-mono text-[11px] text-zinc-400">
+            <span className={`h-1.5 w-1.5 rounded-full ${wsOnline ? "bg-[#7F557D]" : "bg-zinc-500"}`} />
+            {wsOnline ? "Live" : "Offline"}
           </span>
           <button
             type="button"
             onClick={() => setModal({ brand: null })}
-            className="btn-chrome-plum inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-[#EED7ED]"
+            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
           >
-            <Plus className="h-3.5 w-3.5 text-[#C9A0C7]" />
+            <Plus className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
             Add Brand
           </button>
           <Link
             to="/"
-            className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-mono text-xs text-zinc-100"
+            className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430]"
           >
-            <ArrowLeft className="h-3.5 w-3.5 text-[#C9A0C7]" />
+            <ArrowLeft className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
             Main Dash
           </Link>
         </div>
       </div>
 
       {apiError && (
-        <div className="flex items-start justify-between gap-3 rounded-md border border-red-500/50 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+        <div className="flex items-start justify-between gap-3 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
           <span>{apiError}</span>
           <button type="button" onClick={() => setApiError(null)} aria-label="Dismiss">
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         </div>
       )}
 
       {/* KPI strip */}
-      <section className="grid grid-cols-2 divide-y divide-[#2F2D2A] overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-[#2F2D2A] overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {kpis.map((k) => (
-          <div key={k.label} className="px-4 py-3.5">
-            <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-zinc-300">
+          <div key={k.label} className="p-4">
+            <span className="flex items-center gap-2 font-mono text-[11px] text-zinc-400">
               <span className={`h-1.5 w-1.5 rounded-full ${k.dot}`} />
               {k.label}
             </span>
@@ -911,14 +911,14 @@ export function StatusPage() {
       {/* brand progress */}
       <Panel
         title="Brand Progress"
-        icon={<ShieldCheck className="h-3.5 w-3.5 text-[#C9A0C7]" />}
+        icon={<ShieldCheck className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />}
         right={
           <button
             type="button"
             onClick={() => void refresh()}
-            className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] text-zinc-100"
+            className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
           >
-            <RefreshCw className="h-3 w-3 text-[#C9A0C7]" />
+            <RefreshCw className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
             Refresh
           </button>
         }
@@ -927,8 +927,8 @@ export function StatusPage() {
           <div className="px-4 py-10 text-center font-mono text-xs text-zinc-500">Loading…</div>
         ) : brands.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#7F557D]/50 bg-[#7F557D]/15 text-[#C9A0C7]">
-              <ShieldCheck className="h-5 w-5" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] text-zinc-400">
+              <ShieldCheck className="h-5 w-5" strokeWidth={1.5} />
             </div>
             <div>
               <div className="text-sm font-medium text-zinc-100">No sponsor brands yet</div>
@@ -940,9 +940,9 @@ export function StatusPage() {
             <button
               type="button"
               onClick={() => setModal({ brand: null })}
-              className="btn-chrome-plum inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-xs font-medium text-[#EED7ED]"
+              className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
             >
-              <Plus className="h-3.5 w-3.5 text-[#C9A0C7]" />
+              <Plus className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
               Add your first brand
             </button>
           </div>
@@ -961,12 +961,12 @@ export function StatusPage() {
       </Panel>
 
       {/* logs */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel
           title="Live Feedback Log"
-          icon={<Send className="h-3.5 w-3.5 text-[#C9A0C7]" />}
+          icon={<Send className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />}
           right={
-            <span className="font-mono text-[10px] text-zinc-500">{feedback.length} entries</span>
+            <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{feedback.length} entries</span>
           }
         >
           <form
@@ -995,36 +995,36 @@ export function StatusPage() {
             <button
               type="submit"
               disabled={noteBusy || !note.trim()}
-              className="btn-chrome inline-flex items-center gap-1 rounded-md px-3 py-1.5 font-mono text-xs text-zinc-100 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
             >
-              <Plus className="h-3 w-3 text-[#C9A0C7]" />
+              <Plus className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
               Add
             </button>
           </form>
-          <div className="max-h-[28rem] divide-y divide-[#2F2D2A]/80 overflow-y-auto">
+          <div className="max-h-96 divide-y divide-[#2F2D2A] overflow-y-auto">
             {feedback.length === 0 ? (
               <div className="px-4 py-8 text-center text-xs text-zinc-500">
                 No feedback yet. Detections and notes will stream in here live.
               </div>
             ) : (
               feedback.map((f) => (
-                <div key={f.id} className="flex gap-3 px-4 py-2.5 text-xs">
-                  <span className="shrink-0 font-mono text-[10px] text-zinc-500 tabular-nums">
+                <div key={f.id} className="flex gap-3 px-4 py-3 text-xs">
+                  <span className="shrink-0 font-mono text-[11px] text-zinc-500 tabular-nums">
                     {fmtTime(f.created_at)}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded border border-[#726E97]/40 bg-[#726E97]/15 px-1.5 font-mono text-[9px] uppercase text-[#CFCCE8]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
                         {f.source_module}
                       </span>
-                      <span className="font-mono text-[9px] uppercase text-zinc-500">{f.category}</span>
+                      <span className="font-mono text-[11px] text-zinc-500">{f.category}</span>
                       {f.brand_name && (
-                        <span className="rounded border border-[#7F557D]/40 bg-[#7F557D]/15 px-1.5 font-mono text-[9px] text-[#E3C4E1]">
+                        <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-100">
                           {f.brand_name}
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-zinc-300">{f.message}</p>
+                    <p className="mt-1 text-zinc-100">{f.message}</p>
                   </div>
                 </div>
               ))
@@ -1034,22 +1034,22 @@ export function StatusPage() {
 
         <Panel
           title="Alert & AI Suggestions Log"
-          icon={<BellRing className="h-3.5 w-3.5 text-[#C9A0C7]" />}
+          icon={<BellRing className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />}
           right={
             <button
               type="button"
               onClick={() => void runCheck()}
               disabled={checking}
-              className="btn-chrome-plum inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-mono text-[11px] text-[#EED7ED] disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-60"
             >
-              <Sparkles className="h-3 w-3 text-[#C9A0C7]" />
+              <Sparkles className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
               {checking ? "Checking…" : "Run AI Check"}
             </button>
           }
         >
-          <div className="flex items-center justify-between gap-3 border-b border-[#2F2D2A] px-4 py-2 text-[11px] text-zinc-400">
+          <div className="flex items-center justify-between gap-3 border-b border-[#2F2D2A] px-4 py-2 text-[11px] text-zinc-400 tabular-nums">
             <span>{checkMsg ?? `${openAlerts.length} open alert${openAlerts.length === 1 ? "" : "s"}`}</span>
-            <label className="flex cursor-pointer items-center gap-1.5 font-mono text-[10px]">
+            <label className="flex cursor-pointer items-center gap-2 font-mono text-[11px] text-zinc-400">
               <input
                 type="checkbox"
                 checked={showAcked}
@@ -1059,7 +1059,7 @@ export function StatusPage() {
               Show acknowledged
             </label>
           </div>
-          <div className="max-h-[28rem] divide-y divide-[#2F2D2A]/80 overflow-y-auto">
+          <div className="max-h-96 divide-y divide-[#2F2D2A] overflow-y-auto">
             {visibleAlerts.length === 0 ? (
               <div className="px-4 py-8 text-center text-xs text-zinc-500">
                 No open alerts. Run an AI check to compare progress against contract pace.
@@ -1071,28 +1071,28 @@ export function StatusPage() {
                   <div key={a.id} className={`px-4 py-3 text-xs ${a.acknowledged ? "opacity-55" : ""}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span
-                            className={`rounded border px-1.5 py-0.5 font-mono text-[9px] tracking-wider ${sev.cls}`}
+                            className={`rounded border px-2 py-1 font-mono text-[11px] ${sev.cls}`}
                           >
                             {sev.label}
                           </span>
                           <span className="font-medium text-zinc-100">{a.title}</span>
                           {a.brand_name && (
-                            <span className="rounded border border-[#7F557D]/40 bg-[#7F557D]/15 px-1.5 font-mono text-[9px] text-[#E3C4E1]">
+                            <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-100">
                               {a.brand_name}
                             </span>
                           )}
                         </div>
                         <p className="mt-1 text-zinc-400">{a.message}</p>
                       </div>
-                      <span className="shrink-0 font-mono text-[10px] text-zinc-500 tabular-nums">
+                      <span className="shrink-0 font-mono text-[11px] text-zinc-500 tabular-nums">
                         {fmtTime(a.created_at)}
                       </span>
                     </div>
                     {a.suggestion && (
-                      <div className="mt-2 flex gap-2 rounded border border-[#7F557D]/35 bg-[#7F557D]/10 px-2.5 py-2 text-zinc-200">
-                        <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-[#C9A0C7]" />
+                      <div className="mt-2 flex gap-2 rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-zinc-100">
+                        <Sparkles className="mt-1 h-3.5 w-3.5 shrink-0 text-zinc-400" strokeWidth={1.5} />
                         <span>{a.suggestion}</span>
                       </div>
                     )}
@@ -1101,9 +1101,9 @@ export function StatusPage() {
                         <button
                           type="button"
                           onClick={() => void ack(a.id)}
-                          className="btn-chrome inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[11px] text-zinc-100"
+                          className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
                         >
-                          <Check className="h-3 w-3 text-[#C9A0C7]" />
+                          <Check className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
                           Acknowledge
                         </button>
                       </div>
@@ -1113,8 +1113,8 @@ export function StatusPage() {
               })
             )}
           </div>
-          <div className="mt-auto flex items-center gap-1.5 border-t border-[#2F2D2A] bg-[#151412] px-4 py-2 font-mono text-[10px] text-zinc-500">
-            <AlertTriangle className="h-3 w-3" />
+          <div className="mt-auto flex items-center gap-2 border-t border-[#2F2D2A] bg-[#151412] px-4 py-2 font-mono text-[11px] text-zinc-500">
+            <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.5} />
             Suggestions are generated from CV detections vs. contract pace.
           </div>
         </Panel>

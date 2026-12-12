@@ -32,48 +32,48 @@ const PLATFORMS: PlatformMeta[] = [
     value: "instagram",
     label: "Instagram @username",
     placeholder: "@festival_official",
-    badgeClass: "border-[#7F557D]/60 bg-[#7F557D]/15 text-[#d9b6d7]",
+    badgeClass: "border-[#2F2D2A] bg-[#151412] text-zinc-400",
   },
   {
     value: "youtube",
     label: "YouTube @channel / Live URL",
     placeholder: "https://youtube.com/watch?v=... or @StageLive",
-    badgeClass: "border-[#726E97]/60 bg-[#726E97]/15 text-[#c7c4e0]",
+    badgeClass: "border-[#2F2D2A] bg-[#151412] text-zinc-400",
   },
   {
     value: "tiktok",
     label: "TikTok @username",
     placeholder: "@festival_tiktok",
-    badgeClass: "border-[#7F557D]/50 bg-[#7F557D]/12 text-[#d6b2d4]",
+    badgeClass: "border-[#2F2D2A] bg-[#151412] text-zinc-400",
   },
   {
     value: "hashtag",
     label: "Festival #hashtag",
     placeholder: "#SummerFest2026",
-    badgeClass: "border-[#726E97]/50 bg-[#726E97]/12 text-[#c4c1e0]",
+    badgeClass: "border-[#2F2D2A] bg-[#151412] text-zinc-400",
   },
   {
     value: "location",
     label: "Festival Location",
     placeholder: "Main Arena, Cluj-Napoca",
-    badgeClass: "border-white/20 bg-white/5 text-zinc-200",
+    badgeClass: "border-[#2F2D2A] bg-[#151412] text-zinc-400",
   },
 ];
 
 function PlatformIcon({ platform, className = "h-3.5 w-3.5" }: { platform: string; className?: string }) {
   switch (platform) {
     case "instagram":
-      return <Instagram className={className} />;
+      return <Instagram className={className} strokeWidth={1.5} />;
     case "youtube":
-      return <Youtube className={className} />;
+      return <Youtube className={className} strokeWidth={1.5} />;
     case "tiktok":
-      return <Music2 className={className} />;
+      return <Music2 className={className} strokeWidth={1.5} />;
     case "hashtag":
-      return <Hash className={className} />;
+      return <Hash className={className} strokeWidth={1.5} />;
     case "location":
-      return <MapPin className={className} />;
+      return <MapPin className={className} strokeWidth={1.5} />;
     default:
-      return <Radar className={className} />;
+      return <Radar className={className} strokeWidth={1.5} />;
   }
 }
 
@@ -220,12 +220,12 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   };
 
   return (
-    <section className="rounded-xl border border-[#2F2D2A] bg-[#1E1D1B] p-5 space-y-5">
+    <section className="space-y-6 rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] p-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F2D2A] pb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#726E97]/50 bg-[#726E97]/15 text-[#c7c4e0]">
-            <Radar className="h-4 w-4" />
+        <div className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] text-zinc-400">
+            <Radar className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div>
             <h2 className="text-sm font-semibold tracking-tight text-zinc-100">
@@ -241,16 +241,16 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           type="button"
           onClick={() => void handleScanAll()}
           disabled={scanningAll || channels.length === 0}
-          className="btn-chrome-indigo inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium text-zinc-100 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${scanningAll ? "animate-spin" : ""}`} />
+          <RefreshCw className={`h-3.5 w-3.5 ${scanningAll ? "animate-spin" : ""}`} strokeWidth={1.5} />
           {scanningAll ? "Scanning All..." : "Scan All Channels"}
         </button>
       </div>
 
       {/* Add Channel Form */}
-      <form onSubmit={(e) => void handleAddChannel(e)} className="rounded-lg border border-[#2F2D2A] bg-[#171614] p-4 space-y-3">
-        <div className="flex flex-wrap gap-1.5">
+      <form onSubmit={(e) => void handleAddChannel(e)} className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
+        <div className="flex flex-wrap gap-2">
           {PLATFORMS.map((p) => {
             const active = p.value === platform;
             return (
@@ -258,10 +258,10 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 key={p.value}
                 type="button"
                 onClick={() => setPlatform(p.value)}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center gap-2 rounded-none px-3 py-2 text-xs font-medium transition-colors ${
                   active
-                    ? "btn-chrome-plum text-zinc-100"
-                    : "border border-[#2F2D2A] bg-[#242320] text-zinc-400 hover:text-zinc-200"
+                    ? "bg-[#7F557D] text-white hover:bg-[#8E628C]"
+                    : "border border-[#2F2D2A] bg-[#242320] text-zinc-400 hover:text-zinc-100"
                 }`}
               >
                 <PlatformIcon platform={p.value} />
@@ -271,28 +271,28 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           })}
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <input
             type="text"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             placeholder={selectedMeta.placeholder}
             required
-            className="md:col-span-5 rounded-lg border border-[#2F2D2A] bg-[#242320] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+            className="rounded-md border border-[#2F2D2A] bg-[#242320] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none md:col-span-5"
           />
           <input
             type="text"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Label (optional, e.g. Main Stage Stream)"
-            className="md:col-span-4 rounded-lg border border-[#2F2D2A] bg-[#242320] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+            className="rounded-md border border-[#2F2D2A] bg-[#242320] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none md:col-span-4"
           />
           <button
             type="submit"
             disabled={submitting || !identifier.trim()}
-            className="btn-chrome-plum md:col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-zinc-100 disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-50 md:col-span-3"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
             {submitting ? "Adding..." : "Add Channel"}
           </button>
         </div>
@@ -302,17 +302,17 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           value={sampleText}
           onChange={(e) => setSampleText(e.target.value)}
           placeholder="Optional sample post caption / transcript snippet to test scan matching..."
-          className="w-full rounded-lg border border-[#2F2D2A] bg-[#242320]/70 px-3 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+          className="w-full rounded-md border border-[#2F2D2A] bg-[#242320] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
         />
       </form>
 
       {statusBanner && (
-        <div className="rounded-lg border border-[#726E97]/50 bg-[#726E97]/15 px-3 py-2 text-xs text-[#d6d3eb]">
+        <div className="rounded-md border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100">
           {statusBanner}
         </div>
       )}
       {errorBanner && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+        <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
           {errorBanner}
         </div>
       )}
@@ -320,20 +320,20 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       {/* Registered Channels List */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs text-zinc-400">
-          <span className="font-medium uppercase tracking-wider text-zinc-300">
+          <span className="font-medium text-zinc-100 tabular-nums">
             Registered Channels ({channels.length})
           </span>
-          <span className="tabular-nums">
+          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
             Total hits: {channels.reduce((acc, c) => acc + c.items_found, 0)}
           </span>
         </div>
 
         {channels.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#2F2D2A] bg-[#171614] p-6 text-center text-xs text-zinc-500">
+          <div className="rounded-lg border border-dashed border-[#2F2D2A] bg-[#151412] p-6 text-center text-xs text-zinc-500">
             No channels registered yet. Add an Instagram handle, YouTube livestream, TikTok handle, #hashtag, or location above.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {channels.map((ch) => {
               const meta = PLATFORMS.find((p) => p.value === ch.platform);
               const isScanning = scanningId === ch.id;
@@ -343,10 +343,10 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   className="flex items-center justify-between gap-3 rounded-lg border border-[#2F2D2A] bg-[#242320] p-3"
                 >
                   <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase ${
-                          meta?.badgeClass ?? "border-white/15 bg-white/5 text-zinc-300"
+                        className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium ${
+                          meta?.badgeClass ?? "border-[#2F2D2A] bg-[#151412] text-zinc-400"
                         }`}
                       >
                         <PlatformIcon platform={ch.platform} className="h-3 w-3" />
@@ -357,35 +357,35 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                       </span>
                     </div>
                     <p className="truncate text-[11px] text-zinc-400">{ch.identifier}</p>
-                    <div className="flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
-                      <span className="tabular-nums text-zinc-300">{ch.items_found} hits</span>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                      <span className="font-mono text-zinc-400 tabular-nums">{ch.items_found} hits</span>
                       <span>·</span>
-                      <span>{formatTime(ch.last_scanned_at)}</span>
+                      <span className="font-mono tabular-nums">{formatTime(ch.last_scanned_at)}</span>
                       {ch.content_types.map((ct) => (
-                        <span key={ct} className="rounded bg-[#171614] px-1.5 py-0.5 text-zinc-400">
+                        <span key={ct} className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] text-zinc-400">
                           {ct}
                         </span>
                       ))}
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-2">
                     <button
                       type="button"
                       onClick={() => void handleScanOne(ch)}
                       disabled={isScanning || scanningAll}
-                      className="btn-chrome inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-medium text-zinc-100 disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
                     >
-                      <RefreshCw className={`h-3 w-3 ${isScanning ? "animate-spin" : ""}`} />
+                      <RefreshCw className={`h-3 w-3 ${isScanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
                       Scan
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleDelete(ch.id)}
                       aria-label={`Delete ${ch.display_name}`}
-                      className="btn-chrome rounded-md p-1.5 text-zinc-400 hover:text-red-300"
+                      className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-2 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </button>
                   </div>
                 </div>
@@ -398,10 +398,10 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       {/* Captured Evidence: Social Screenshots & Livestream Timestamps */}
       <div className="grid grid-cols-1 gap-4 pt-2 lg:grid-cols-2">
         {/* Social Captures */}
-        <div className="rounded-lg border border-[#2F2D2A] bg-[#171614] p-4 space-y-3">
+        <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
           <div className="flex items-center justify-between">
-            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-200">
-              <Camera className="h-3.5 w-3.5 text-[#7F557D]" />
+            <h3 className="inline-flex items-center gap-2 text-xs font-medium text-zinc-100 tabular-nums">
+              <Camera className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
               Recent Social Captures ({captures.length})
             </h3>
           </div>
@@ -411,7 +411,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
               No social capture screenshots saved yet.
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {captures.slice(0, 6).map((sc) => (
                 <div
                   key={sc.id}
@@ -421,23 +421,23 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                     <img
                       src={sc.screenshot_url}
                       alt={sc.caption || sc.author_handle}
-                      className="h-28 w-full object-cover bg-[#171614]"
+                      className="h-28 w-full bg-[#171614] object-cover"
                     />
                   ) : (
                     <div className="flex h-20 items-center justify-center bg-[#1E1D1B] text-zinc-500">
                       <PlatformIcon platform={sc.platform} className="h-5 w-5" />
                     </div>
                   )}
-                  <div className="p-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate rounded bg-[#7F557D]/25 px-1.5 py-0.5 text-[10px] font-medium text-[#e0c3de]">
+                  <div className="space-y-1 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
                         {sc.brand_name ?? sc.brand_id}
                       </span>
-                      <span className="tabular-nums text-[10px] text-zinc-400">
+                      <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
                         {Math.round(sc.confidence * 100)}%
                       </span>
                     </div>
-                    <p className="truncate text-[11px] font-medium text-zinc-200">
+                    <p className="truncate text-[11px] font-medium text-zinc-100">
                       {sc.author_handle}{" "}
                       <span className="text-zinc-500">· {sc.content_type}</span>
                     </p>
@@ -449,9 +449,9 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         href={sc.post_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[10px] text-[#a9a5cf] hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition-colors hover:text-zinc-100 hover:underline"
                       >
-                        View post <ExternalLink className="h-2.5 w-2.5" />
+                        View post <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                       </a>
                     )}
                   </div>
@@ -462,10 +462,10 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
         </div>
 
         {/* Livestream Timestamps */}
-        <div className="rounded-lg border border-[#2F2D2A] bg-[#171614] p-4 space-y-3">
+        <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
           <div className="flex items-center justify-between">
-            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-200">
-              <Play className="h-3.5 w-3.5 text-[#726E97]" />
+            <h3 className="inline-flex items-center gap-2 text-xs font-medium text-zinc-100 tabular-nums">
+              <Play className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
               Saved Livestream Timestamps ({timestamps.length})
             </h3>
           </div>
@@ -482,28 +482,28 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   className="flex items-center justify-between gap-3 rounded-lg border border-[#2F2D2A] bg-[#242320] px-3 py-2"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="rounded bg-[#726E97]/25 px-1.5 py-0.5 text-[10px] font-medium text-[#d2cfe8]">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
                         {ts.brand_name ?? ts.brand_id}
                       </span>
-                      <span className="rounded bg-[#171614] px-1.5 py-0.5 text-[10px] uppercase text-zinc-400">
+                      <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] text-zinc-400">
                         {ts.method}
                       </span>
-                      <span className="tabular-nums text-[10px] text-zinc-500">
+                      <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
                         {Math.round(ts.confidence * 100)}%
                       </span>
                     </div>
-                    <p className="mt-1 truncate text-xs text-zinc-200">{ts.livestream_title}</p>
+                    <p className="mt-1 truncate text-xs text-zinc-100">{ts.livestream_title}</p>
                   </div>
 
                   <a
                     href={ts.deep_link_url || ts.livestream_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="btn-chrome-indigo inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-mono tabular-nums text-zinc-100"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#726E97] px-3 py-1 font-mono text-xs text-white tabular-nums transition-colors hover:bg-[#807CA6]"
                   >
                     {ts.timestamp_label}
-                    <ExternalLink className="h-3 w-3" />
+                    <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                   </a>
                 </div>
               ))}

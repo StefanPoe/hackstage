@@ -15,8 +15,8 @@ function Section({ title, count, children }: { title: string; count: number; chi
   return (
     <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
       <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
-        <span className="text-sm font-semibold text-zinc-100">{title}</span>
-        <span className="font-mono text-[10px] text-zinc-500">{count}</span>
+        <span className="text-xs font-medium text-zinc-100">{title}</span>
+        <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{count}</span>
       </div>
       {children}
     </section>
@@ -29,9 +29,9 @@ function Empty({ text }: { text: string }) {
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border border-[#2F2D2A] bg-[#171614] px-3 py-2">
+    <div className="rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2">
       <div className="font-mono text-lg font-semibold text-zinc-100 tabular-nums">{value}</div>
-      <div className="font-mono text-[9px] tracking-wider text-zinc-500">{label}</div>
+      <div className="mt-1 font-mono text-[11px] text-zinc-500">{label}</div>
     </div>
   );
 }
@@ -65,13 +65,13 @@ export function BrandMiniDashPage() {
   const pct = brand ? Math.min(100, Math.max(0, brand.contract_completion_pct)) : 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F2D2A] pb-4">
         <Link
           to="/"
-          className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-zinc-100"
+          className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Main Dash
+          <ArrowLeft className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Back to Main Dash
         </Link>
         <div className="flex flex-wrap gap-2">
           <button
@@ -86,23 +86,23 @@ export function BrandMiniDashPage() {
                 setScanning(false);
               }
             }}
-            className="btn-chrome-indigo inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-[#E0DEF2] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
           >
-            <Radar className={`h-3.5 w-3.5 ${scanning ? "animate-spin" : ""}`} />
+            <Radar className={`h-4 w-4 ${scanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
             {scanning ? "Scanning..." : "Scan Channels"}
           </button>
           <button
             type="button"
             onClick={() => void load()}
-            className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-zinc-100"
+            className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            <RefreshCw className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Refresh
           </button>
           <Link
             to="/status"
-            className="btn-chrome-plum inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-[#EED7ED]"
+            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
           >
-            Open in Brands <ExternalLink className="h-3.5 w-3.5" />
+            Open in Brands <ExternalLink className="h-4 w-4" strokeWidth={1.5} />
           </Link>
         </div>
       </div>
@@ -116,25 +116,25 @@ export function BrandMiniDashPage() {
 
       {data && brand && (
         <>
-          <div className="rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#7F557D] bg-[#1E1D1B] p-4">
+          <div className="rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] p-4">
             <div className="flex flex-wrap items-center gap-3">
               {brand.logo_url ? (
                 <img
                   src={brand.logo_url}
                   alt={brand.name}
-                  className="h-12 w-12 rounded-md border border-[#2F2D2A] bg-[#171614] object-contain"
+                  className="h-12 w-12 rounded-md border border-[#2F2D2A] bg-[#151412] object-contain"
                 />
               ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded-md border border-[#726E97]/50 bg-[#726E97]/20 font-semibold text-[#DCDAEE]">
+                <div className="flex h-12 w-12 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] text-sm font-semibold text-zinc-100">
                   {brand.name.slice(0, 2).toUpperCase()}
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-xl font-semibold text-white">{brand.name}</h1>
-                <div className="font-mono text-[10px] uppercase text-zinc-500">{brand.tier}</div>
+                <h1 className="truncate text-xl font-semibold tracking-tight text-zinc-100">{brand.name}</h1>
+                <div className="font-mono text-[11px] text-zinc-500">{brand.tier}</div>
               </div>
               <span
-                className={`rounded border px-2 py-0.5 font-mono text-[10px] uppercase ${HEALTH_STYLE[brand.health]}`}
+                className={`rounded border px-2 py-1 font-mono text-[11px] ${HEALTH_STYLE[brand.health]}`}
               >
                 {brand.health.replace("_", " ")}
               </span>
@@ -142,25 +142,25 @@ export function BrandMiniDashPage() {
                 <div className="font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
                   {brand.exposure_score.toFixed(1)}
                 </div>
-                <div className="font-mono text-[9px] tracking-wider text-zinc-500">EXPOSURE SCORE</div>
+                <div className="font-mono text-[11px] text-zinc-500">Exposure score</div>
               </div>
             </div>
 
             <div className="mt-4">
-              <div className="flex justify-between font-mono text-[10px] text-zinc-400">
-                <span>CONTRACT COMPLETION</span>
+              <div className="flex justify-between font-mono text-[11px] text-zinc-400">
+                <span>Contract completion</span>
                 <span className="tabular-nums">{brand.contract_completion_pct.toFixed(0)}%</span>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#171614]">
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#151412]">
                 <div className="h-full rounded-full bg-[#7F557D]" style={{ width: `${pct}%` }} />
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Metric label="LOGO SCREENTIME" value={`${brand.logo_screentime_sec.toFixed(0)}s`} />
-              <Metric label="AUDIO SHOUTOUTS" value={String(brand.audio_shoutouts)} />
-              <Metric label="STAND PEOPLE" value={String(brand.stand_people_count)} />
-              <Metric label="SOCIAL MENTIONS" value={String(brand.social_mentions)} />
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Metric label="Logo screentime" value={`${brand.logo_screentime_sec.toFixed(0)}s`} />
+              <Metric label="Audio shoutouts" value={String(brand.audio_shoutouts)} />
+              <Metric label="Stand people" value={String(brand.stand_people_count)} />
+              <Metric label="Social mentions" value={String(brand.social_mentions)} />
             </div>
           </div>
 
@@ -183,24 +183,24 @@ export function BrandMiniDashPage() {
               <Empty text="No livestream timestamps saved yet." />
             ) : (
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#242320] font-mono text-[10px] text-zinc-500">
+                <thead className="border-b border-[#2F2D2A] bg-[#242320] font-mono text-[11px] font-medium text-zinc-500">
                   <tr>
-                    <th className="px-4 py-2">TIMESTAMP</th>
-                    <th className="px-2 py-2">LIVESTREAM</th>
-                    <th className="px-2 py-2">METHOD</th>
-                    <th className="px-2 py-2">CONF.</th>
-                    <th className="px-4 py-2 text-right">JUMP</th>
+                    <th className="px-4 py-2">Timestamp</th>
+                    <th className="px-2 py-2">Livestream</th>
+                    <th className="px-2 py-2">Method</th>
+                    <th className="px-2 py-2">Conf.</th>
+                    <th className="px-4 py-2 text-right">Jump</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2F2D2A]/80">
+                <tbody className="divide-y divide-[#2F2D2A]">
                   {data.livestream_timestamps.map((t) => (
                     <tr key={t.id}>
-                      <td className="px-4 py-2 font-mono text-[#CFCCE8] tabular-nums">
+                      <td className="px-4 py-2 font-mono text-zinc-100 tabular-nums">
                         {t.timestamp_label}
                       </td>
-                      <td className="px-2 py-2 text-zinc-200">{t.livestream_title}</td>
-                      <td className="px-2 py-2 font-mono text-[10px] text-zinc-400">{t.method}</td>
-                      <td className="px-2 py-2 font-mono tabular-nums text-zinc-300">
+                      <td className="px-2 py-2 text-zinc-100">{t.livestream_title}</td>
+                      <td className="px-2 py-2 font-mono text-[11px] text-zinc-400">{t.method}</td>
+                      <td className="px-2 py-2 font-mono text-zinc-400 tabular-nums">
                         {(t.confidence * 100).toFixed(0)}%
                       </td>
                       <td className="px-4 py-2 text-right">
@@ -208,9 +208,9 @@ export function BrandMiniDashPage() {
                           href={t.deep_link_url ?? t.livestream_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="btn-chrome-indigo inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] text-[#E0DEF2]"
+                          className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-2 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6]"
                         >
-                          YouTube <ExternalLink className="h-3 w-3" />
+                          YouTube <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
                       </td>
                     </tr>
@@ -224,7 +224,7 @@ export function BrandMiniDashPage() {
             {data.social_captures.length === 0 ? (
               <Empty text="No social captures for this brand yet." />
             ) : (
-              <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
                 {data.social_captures.map((c) => (
                   <div
                     key={c.id}
@@ -243,31 +243,31 @@ export function BrandMiniDashPage() {
                         />
                       </button>
                     ) : (
-                      <div className="flex h-40 items-center justify-center bg-[#171614] text-[10px] text-zinc-600">
+                      <div className="flex h-40 items-center justify-center bg-[#151412] text-[11px] text-zinc-500">
                         No screenshot
                       </div>
                     )}
-                    <div className="space-y-1.5 p-3 text-xs">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded border border-[#7F557D]/60 bg-[#7F557D]/25 px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#DEC0DC]">
+                    <div className="space-y-2 p-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
                           {c.platform} · {c.content_type}
                         </span>
                         {c.hashtag_or_location && (
-                          <span className="font-mono text-[10px] text-[#B4B0D6]">
+                          <span className="font-mono text-[11px] text-zinc-500">
                             {c.hashtag_or_location}
                           </span>
                         )}
                       </div>
-                      <div className="font-medium text-zinc-200">@{c.author_handle.replace(/^@/, "")}</div>
+                      <div className="font-medium text-zinc-100">@{c.author_handle.replace(/^@/, "")}</div>
                       <p className="line-clamp-3 text-zinc-400">{c.caption}</p>
                       {c.post_url && (
                         <a
                           href={c.post_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#B4B0D6] hover:text-[#DCDAEE]"
+                          className="inline-flex items-center gap-1 text-zinc-400 transition-colors hover:text-zinc-100"
                         >
-                          View post <ExternalLink className="h-3 w-3" />
+                          View post <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
                       )}
                     </div>
@@ -286,11 +286,11 @@ export function BrandMiniDashPage() {
         >
           <button
             type="button"
-            className="btn-chrome absolute right-5 top-5 rounded p-2 text-zinc-100"
+            className="absolute right-4 top-4 rounded-none border border-[#3F3D38] bg-[#2A2926] p-2 text-zinc-100 transition-colors hover:bg-[#363430]"
             onClick={() => setLightbox(null)}
             aria-label="Close"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
           <img src={lightbox} alt="zoom" className="max-h-full max-w-full rounded-lg" />
         </div>

@@ -199,35 +199,39 @@ function WebcamCameraCard({
   }, [sendFrame]);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#171614]">
+    <div className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#151412]">
       <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <span
-            className={`h-2 w-2 shrink-0 rounded-full ${live ? "bg-emerald-400 animate-pulse" : "bg-[#726E97]"}`}
+            className={`h-2 w-2 shrink-0 rounded-full ${live ? "bg-emerald-400" : "bg-[#726E97]"}`}
           />
           <span className="truncate text-xs font-medium text-zinc-100">{source.name}</span>
-          <span className="font-mono text-[9px] uppercase text-zinc-500">
-            {live ? "LIVE CAM" : "WEBCAM"}
+          <span className="font-mono text-[11px] text-zinc-500">
+            {live ? "Live cam" : "Webcam"}
           </span>
         </div>
         <button
           type="button"
           onClick={() => (live ? stopCamera() : void startCamera())}
-          className={`${live ? "btn-chrome" : "btn-chrome-indigo"} inline-flex items-center gap-1 rounded px-2.5 py-1 font-mono text-[10px] text-zinc-100`}
+          className={`${
+            live
+              ? "border border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
+              : "bg-[#726E97] text-white hover:bg-[#807CA6]"
+          } inline-flex items-center gap-1 rounded-none px-3 py-1 font-mono text-[11px] font-medium transition-colors`}
         >
           {live ? (
             <>
-              <Square className="h-3 w-3" /> Stop
+              <Square className="h-3 w-3" strokeWidth={1.5} /> Stop
             </>
           ) : (
             <>
-              <Camera className="h-3 w-3" /> Start Live Cam
+              <Camera className="h-3 w-3" strokeWidth={1.5} /> Start Live Cam
             </>
           )}
         </button>
       </div>
 
-      <div className="relative aspect-video w-full bg-[#121110]">
+      <div className="relative aspect-video w-full bg-[#151412]">
         <video
           ref={videoRef}
           autoPlay
@@ -249,16 +253,16 @@ function WebcamCameraCard({
                   className="h-full w-full object-cover opacity-55"
                 />
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 p-4 text-center">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-300">
-                    Last Snapshot · Click Start Live Cam for real-time feed
+                  <span className="font-mono text-[11px] text-zinc-400">
+                    Last snapshot · Click Start Live Cam for real-time feed
                   </span>
                 </div>
               </>
             ) : (
               <div className="flex flex-col items-center gap-2 p-4 text-center">
-                <Camera className="h-6 w-6 text-[#726E97]" />
+                <Camera className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />
                 <span className="text-xs text-zinc-400">
-                  Click <span className="text-zinc-200">Start Live Cam</span> to monitor {brandName} live
+                  Click <span className="text-zinc-100">Start Live Cam</span> to monitor {brandName} live
                 </span>
               </div>
             )}
@@ -267,11 +271,11 @@ function WebcamCameraCard({
       </div>
 
       {(camError || lastHit) && (
-        <div className="border-t border-[#2F2D2A] bg-[#1E1D1B] px-3 py-1.5 font-mono text-[10px]">
+        <div className="border-t border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2 font-mono text-[11px]">
           {camError ? (
             <span className="text-rose-300">{camError}</span>
           ) : (
-            <span className="text-[#C9A0C7]">DETECTED: {lastHit}</span>
+            <span className="text-zinc-100 tabular-nums">Detected: {lastHit}</span>
           )}
         </div>
       )}
@@ -354,35 +358,35 @@ export function BrandCctvMonitor({
   };
 
   return (
-    <section className="overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
+    <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
         <div className="flex items-center gap-2">
-          <Video className="h-4 w-4 text-[#B4B0D6]" />
-          <span className="text-sm font-semibold text-zinc-100">
+          <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+          <span className="text-xs font-medium text-zinc-100">
             Stand CCTVs & Live Cameras
           </span>
-          <span className="rounded border border-[#726E97]/50 bg-[#726E97]/20 px-1.5 py-0.5 font-mono text-[10px] text-[#CFCCE8] tabular-nums">
+          <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
             {assignedSources.length} assigned
           </span>
         </div>
         <button
           type="button"
           onClick={() => setSelecting((v) => !v)}
-          className="btn-chrome inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-mono text-[10px] text-zinc-100"
+          className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
         >
-          <Settings2 className="h-3 w-3 text-[#B4B0D6]" />
+          <Settings2 className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
           {selecting ? "Done Selecting" : "Select CCTVs"}
         </button>
       </div>
 
       {/* Organizer Camera Selector Drawer */}
       {selecting && (
-        <div className="space-y-3 border-b border-[#2F2D2A] bg-[#171614] p-4">
+        <div className="space-y-3 border-b border-[#2F2D2A] bg-[#151412] p-4">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+            <span className="font-mono text-[11px] text-zinc-400">
               Select which cameras monitor {brandName}
             </span>
-            {saving && <span className="font-mono text-[10px] text-[#B4B0D6]">Saving...</span>}
+            {saving && <span className="font-mono text-[11px] text-zinc-400">Saving...</span>}
           </div>
 
           {allSources.length === 0 ? (
@@ -399,24 +403,24 @@ export function BrandCctvMonitor({
                     type="button"
                     disabled={saving}
                     onClick={() => void toggleSource(src.id)}
-                    className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors ${
+                    className={`inline-flex items-center gap-2 rounded border px-3 py-2 text-xs transition-colors ${
                       checked
-                        ? "border-[#726E97] bg-[#726E97]/25 text-white"
-                        : "border-[#2F2D2A] bg-[#1E1D1B] text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
+                        ? "border-[#726E97] bg-[#242320] text-zinc-100"
+                        : "border-[#2F2D2A] bg-[#1E1D1B] text-zinc-400 hover:border-[#3F3D38] hover:text-zinc-100"
                     }`}
                   >
                     <span
-                      className={`flex h-3.5 w-3.5 items-center justify-center rounded border ${
+                      className={`flex h-4 w-4 items-center justify-center rounded-none border ${
                         checked
-                          ? "border-[#B4B0D6] bg-[#726E97] text-white"
-                          : "border-zinc-600 bg-[#121110]"
+                          ? "border-[#726E97] bg-[#726E97] text-white"
+                          : "border-[#3F3D38] bg-[#151412]"
                       }`}
                     >
-                      {checked && <Check className="h-2.5 w-2.5" />}
+                      {checked && <Check className="h-3 w-3" strokeWidth={1.5} />}
                     </span>
                     <span>{src.name}</span>
-                    <span className="font-mono text-[9px] uppercase text-zinc-400">
-                      {isWebcamSource(src) ? "WEBCAM" : src.state}
+                    <span className="font-mono text-[11px] text-zinc-500">
+                      {isWebcamSource(src) ? "Webcam" : src.state}
                     </span>
                   </button>
                 );
@@ -429,7 +433,7 @@ export function BrandCctvMonitor({
             <select
               value={camMode}
               onChange={(e) => setCamMode(e.target.value as "webcam" | "rtsp")}
-              className="rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-[#726E97]"
+              className="rounded-none border border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
             >
               <option value="webcam">Browser Webcam</option>
               <option value="rtsp">RTSP / Network CCTV</option>
@@ -439,7 +443,7 @@ export function BrandCctvMonitor({
               value={camName}
               onChange={(e) => setCamName(e.target.value)}
               placeholder={`Camera name (e.g. ${brandName} Stand Cam)`}
-              className="min-w-[200px] flex-1 rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#726E97]"
+              className="min-w-[200px] flex-1 rounded-none border border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#726E97]"
             />
             {camMode === "rtsp" && (
               <input
@@ -447,15 +451,15 @@ export function BrandCctvMonitor({
                 value={camUrl}
                 onChange={(e) => setCamUrl(e.target.value)}
                 placeholder="rtsp://... or /media/uploads/clip.mp4"
-                className="min-w-[200px] flex-1 rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#726E97]"
+                className="min-w-[200px] flex-1 rounded-none border border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-[#726E97]"
               />
             )}
             <button
               type="submit"
               disabled={saving || !camName.trim()}
-              className="btn-chrome-indigo inline-flex items-center gap-1 rounded px-3 py-1.5 text-xs text-[#E0DEF2] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
             >
-              <Plus className="h-3.5 w-3.5" /> Add & Assign
+              <Plus className="h-4 w-4" strokeWidth={1.5} /> Add & Assign
             </button>
           </form>
         </div>
@@ -464,7 +468,7 @@ export function BrandCctvMonitor({
       {/* Live Camera Feeds Grid */}
       {assignedSources.length === 0 ? (
         <div className="px-4 py-8 text-center text-xs text-zinc-500">
-          Select one or more CCTV cameras above to monitor <span className="text-zinc-300">{brandName}</span> live here.
+          Select one or more CCTV cameras above to monitor <span className="text-zinc-100">{brandName}</span> live here.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2">
@@ -486,27 +490,27 @@ export function BrandCctvMonitor({
             return (
               <div
                 key={src.id}
-                className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#171614]"
+                className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#151412]"
               >
                 <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <span
                       className={`h-2 w-2 shrink-0 rounded-full ${
-                        src.state === "live" ? "bg-[#B4B0D6]" : "bg-zinc-500"
+                        src.state === "live" ? "bg-emerald-400" : "bg-zinc-500"
                       }`}
                     />
                     <span className="truncate text-xs font-medium text-zinc-100">{src.name}</span>
-                    <span className="font-mono text-[9px] uppercase text-zinc-400">{src.state}</span>
+                    <span className="font-mono text-[11px] text-zinc-500">{src.state}</span>
                   </div>
                   <Link
                     to="/cv"
-                    className="btn-chrome inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] text-zinc-200"
+                    className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
                   >
-                    CV Hub <ExternalLink className="h-2.5 w-2.5" />
+                    CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                   </Link>
                 </div>
 
-                <div className="relative aspect-video w-full bg-[#121110]">
+                <div className="relative aspect-video w-full bg-[#151412]">
                   {isPlayableVideo(src) && src.url ? (
                     <video
                       src={src.url}
@@ -529,9 +533,9 @@ export function BrandCctvMonitor({
                       />
                     </button>
                   ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-1.5 p-4 text-center">
-                      <Video className="h-5 w-5 text-zinc-500" />
-                      <span className="font-mono text-[10px] text-zinc-400">
+                    <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center">
+                      <Video className="h-5 w-5 text-zinc-500" strokeWidth={1.5} />
+                      <span className="font-mono text-[11px] text-zinc-400">
                         {src.url ?? "CCTV feed standby"}
                       </span>
                       <span className="text-[11px] text-zinc-500">
@@ -549,10 +553,11 @@ export function BrandCctvMonitor({
       {/* Recent Annotated CCTV Detection Snapshots */}
       {detections.length > 0 && (
         <div className="border-t border-[#2F2D2A]">
-          <div className="bg-[#242320]/60 px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-            Recent CCTV Evidence Captures ({detections.length})
+          <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-2 font-mono text-[11px] text-zinc-400">
+            <span>Recent CCTV evidence captures</span>
+            <span className="text-zinc-500 tabular-nums">{detections.length}</span>
           </div>
-          <div className="divide-y divide-[#2F2D2A]/80">
+          <div className="divide-y divide-[#2F2D2A]">
             {detections.slice(0, 8).map((d) => (
               <div key={d.id} className="flex items-center gap-3 px-4 py-2 text-xs">
                 {d.evidence_url ? (
@@ -560,20 +565,20 @@ export function BrandCctvMonitor({
                     <img
                       src={d.evidence_url}
                       alt="evidence"
-                      className="h-10 w-16 rounded border border-[#2F2D2A] object-cover hover:border-[#726E97]"
+                      className="h-10 w-16 rounded border border-[#2F2D2A] object-cover transition-colors hover:border-[#726E97]"
                     />
                   </button>
                 ) : (
                   <div className="h-10 w-16 rounded border border-dashed border-[#2F2D2A]" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="text-zinc-200">{d.kind.replace("_", " ")}</div>
-                  <div className="truncate font-mono text-[10px] text-zinc-500">
+                  <div className="text-zinc-100">{d.kind.replace("_", " ")}</div>
+                  <div className="truncate font-mono text-[11px] text-zinc-500 tabular-nums">
                     {allSources.find((s) => s.id === d.source_id)?.name ?? d.source_id} ·{" "}
                     {new Date(d.created_at).toLocaleString()}
                   </div>
                 </div>
-                <span className="font-mono text-[10px] text-zinc-400 tabular-nums">
+                <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
                   {(d.confidence * 100).toFixed(0)}%
                 </span>
               </div>
