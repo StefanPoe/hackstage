@@ -1031,6 +1031,7 @@ def analyze_frame(
     *,
     stand_brand_id: Optional[str] = None,
     frame_duration_sec: float = 1.0,
+    run_logos: bool = True,
     run_ocr: bool = True,
     detect_people: bool = True,
     evidence_only_on_hits: bool = False,
@@ -1095,7 +1096,7 @@ def analyze_frame(
     # 1) Logo matching (primary logo + learned positive templates) ----------
     t = time.perf_counter()
     logos_checked, logos_missing = 0, []
-    if CV2_AVAILABLE and norm:
+    if run_logos and CV2_AVAILABLE and norm:
         logo_jobs: list[tuple[dict[str, Any], list[tuple[dict[str, Any], bool]]]] = []
         for brand in norm:
             brand_entries: list[tuple[dict[str, Any], bool]] = []

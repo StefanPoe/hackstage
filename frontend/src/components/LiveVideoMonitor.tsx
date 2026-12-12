@@ -163,6 +163,8 @@ export function LiveVideoMonitor({
   const streamRef = useRef<MediaStream | null>(null);
   const inFlightRef = useRef(false);
   const lastVideoTimeRef = useRef<number | null>(null);
+  const lastScanWallRef = useRef<number | null>(null);
+  const scanCounterRef = useRef(0);
   const draggingCornerRef = useRef<number | null>(null);
 
   const [live, setLive] = useState(false);
@@ -212,6 +214,8 @@ export function LiveVideoMonitor({
     setLastHit(null);
     setErrorMsg(null);
     lastVideoTimeRef.current = null;
+    lastScanWallRef.current = null;
+    scanCounterRef.current = 0;
   }, [source.id]);
 
   // Keep canvas synchronized with video container via ResizeObserver
@@ -311,11 +315,16 @@ export function LiveVideoMonitor({
 
     inFlightRef.current = true;
     try {
-      // Detect archive video loop and reset backend person tracks
+      const nowMs = performance.now();
+      let dtSec = mode === "archive" ? 0.22 : 0.25;
+
+      // Detect archive video loop and compute true elapsed dt_sec
       if (mode === "archive") {
         const curTime = video.currentTime;
         if (lastVideoTimeRef.current !== null && curTime < lastVideoTimeRef.current - 1.0) {
           lastVideoTimeRef.current = curTime;
+          lastScanWallRef.current = nowMs;
+          scanCounterRef.current = 0;
           setLogoBoxes([]);
           setTrackedPeople([]);
           setInPerimeterCount(0);
@@ -328,9 +337,27 @@ export function LiveVideoMonitor({
             // Continue scanning even if reset call fails transiently
           }
         } else {
+          if (lastVideoTimeRef.current !== null) {
+            const vidDelta = curTime - lastVideoTimeRef.current;
+            if (vidDelta > 0.02 && vidDelta <= 2.5) {
+              dtSec = vidDelta;
+            }
+          }
           lastVideoTimeRef.current = curTime;
+          lastScanWallRef.current = nowMs;
         }
+      } else {
+        if (lastScanWallRef.current !== null) {
+          const wallDelta = (nowMs - lastScanWallRef.current) / 1000;
+          if (wallDelta > 0.05 && wallDelta <= 2.5) {
+            dtSec = wallDelta;
+          }
+        }
+        lastScanWallRef.current = nowMs;
       }
+
+      const runLogosOcr = scanCounterRef.current % 5 === 0;
+      scanCounterRef.current += 1;
 
       const scale = rawW > 640 ? 640 / rawW : 1;
       const capW = Math.max(1, Math.round(rawW * scale));
@@ -358,7 +385,8 @@ export function LiveVideoMonitor({
       form.append("file", blob, "frame.jpg");
       form.append("source_id", source.id);
       form.append("source_name", source.name);
-      form.append("frame_interval_sec", mode === "archive" ? "0.55" : "1.0");
+      form.append("frame_interval_sec", dtSec.toFixed(3));
+      form.append("run_logos_ocr", runLogosOcr ? "true" : "false");
       if (brandId) {
         form.append("brand_id", brandId);
       }
@@ -380,7 +408,9 @@ export function LiveVideoMonitor({
           ? rawBoxes.filter((b) => b.kind !== "person" && b.kind !== "stand_people")
           : rawBoxes;
 
-      setLogoBoxes(filteredLogos);
+      if (runLogosOcr) {
+        setLogoBoxes(filteredLogos);
+      }
       setTrackedPeople(people);
       setErrorMsg(null);
 
@@ -421,7 +451,7 @@ export function LiveVideoMonitor({
   const isScanningActive =
     cvScanEnabled && (mode === "webcam" ? live : archivePlaying && Boolean(source.url));
 
-  const scanIntervalMs = mode === "archive" ? 550 : 1000;
+  const scanIntervalMs = mode === "archive" ? 220 : 250;
 
   useEffect(() => {
     if (!isScanningActive) return;
@@ -1257,8 +1287,8 @@ export function LiveVideoMonitor({
             <span className="text-zinc-500">
               {isScanningActive
                 ? mode === "archive"
-                  ? "Scanning 550ms frames"
-                  : "Scanning 1.0s frames"
+                  ? "Scanning ~4.5 FPS (220ms)"
+                  : "Scanning ~4.0 FPS (250ms)"
                 : "Standby"}
             </span>
           )}

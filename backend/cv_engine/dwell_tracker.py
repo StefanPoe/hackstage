@@ -36,7 +36,7 @@ _MAX_LOST_SEC: float = 4.0
 _EXIT_GRACE_SEC: float = 4.0
 _MIN_IOU: float = 0.14
 _MAX_CENTROID_DIST: float = 0.18
-_MIN_DT_SEC: float = 0.1
+_MIN_DT_SEC: float = 0.05
 _MAX_DT_SEC: float = 5.0
 _DWELL_EPS: float = 1e-9
 
