@@ -895,7 +895,6 @@ async def _run_external_detector(
     brands: list[dict[str, Any]],
     source_id: str,
     stand_brand_id: Optional[str] = None,
-    run_logos_ocr: bool = True,
 ) -> Optional[dict[str, Any]]:
     """Invoke cv_engine.detector automatically once merged by another worker."""
     mod = _load_detector_module()
@@ -940,12 +939,6 @@ async def _run_external_detector(
             kwargs["band_uncertain"] = True
         if "evidence_only_on_hits" in param_names:
             kwargs["evidence_only_on_hits"] = True
-        if "run_logos" in param_names:
-            kwargs["run_logos"] = run_logos_ocr
-        if "run_ocr" in param_names:
-            kwargs["run_ocr"] = run_logos_ocr
-        if "save_evidence" in param_names and not run_logos_ocr:
-            kwargs["save_evidence"] = False
         if stand_brand_id and "stand_brand_id" in param_names:
             kwargs["stand_brand_id"] = stand_brand_id
 
@@ -1529,7 +1522,7 @@ async def analyze_frame(
     brand_id: Optional[str] = Form(default=None),
     caption: Optional[str] = Form(default=None),
     frame_interval_sec: float = Form(default=1.5),
-    run_logos_ocr: bool = Form(default=True),
+    perimeter_enabled: bool = Form(default=True),
 ) -> dict[str, Any]:
     frame_bytes = await file.read()
     if not frame_bytes:
@@ -1545,7 +1538,7 @@ async def analyze_frame(
             source_type="cctv",
             url="webcam://local-browser",
             state="live",
-            fps=round(1.0 / max(0.05, frame_interval_sec), 2),
+            fps=round(1.0 / max(0.25, frame_interval_sec), 2),
         )
         brands = _load_brands(conn)
     finally:
@@ -1564,19 +1557,14 @@ async def analyze_frame(
             "people_count": 0,
             "detections": [],
             "evidence_url": None,
+            "perimeter_enabled": bool(perimeter_enabled),
             "message": "No partner brands registered yet. Add brands in /status to enable CV detections.",
         }
 
     brand_by_id = {b["id"]: b for b in brands}
 
     # 1) Prefer cv_engine.detector once merged
-    ext_result = await _run_external_detector(
-        frame_bytes,
-        brands,
-        source.id,
-        stand_brand_id=brand_id,
-        run_logos_ocr=run_logos_ocr,
-    )
+    ext_result = await _run_external_detector(frame_bytes, brands, source.id, stand_brand_id=brand_id)
     if ext_result is not None:
         frame_size = (ext_result.get("engine_info") or {}).get("frame_size") or {}
         fw = max(1.0, float(frame_size.get("width") or 0))
@@ -1796,14 +1784,15 @@ async def analyze_frame(
             person_boxes=person_boxes_norm,
             perimeter=source.perimeter,
             min_dwell_sec=source.min_dwell_sec,
-            dt_sec=max(0.05, float(frame_interval_sec)),
+            dt_sec=max(0.25, float(frame_interval_sec)),
+            perimeter_enabled=bool(perimeter_enabled),
         )
         tracked_people = dwell_res.get("tracked_people", [])
         in_perimeter_count = int(dwell_res.get("in_perimeter_count", 0))
         counted_attendees_total = int(dwell_res.get("counted_attendees_total", 0))
         newly_counted = int(dwell_res.get("newly_counted", 0))
 
-        if newly_counted > 0:
+        if perimeter_enabled and newly_counted > 0:
             # Resolve target stand brand: explicit brand_id -> brand_sources assignment -> logo hit -> single brand
             target_brand = brand_by_id.get(brand_id) if brand_id else None
             if target_brand is None:
@@ -1858,6 +1847,7 @@ async def analyze_frame(
         "in_perimeter_count": in_perimeter_count,
         "counted_attendees_total": counted_attendees_total,
         "perimeter": source.perimeter,
+        "perimeter_enabled": bool(perimeter_enabled),
         "min_dwell_sec": source.min_dwell_sec,
         "detections": [e.model_dump(mode="json") for e in created_events],
         "evidence_url": evidence_url,

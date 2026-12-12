@@ -36,7 +36,7 @@ _MAX_LOST_SEC: float = 4.0
 _EXIT_GRACE_SEC: float = 4.0
 _MIN_IOU: float = 0.14
 _MAX_CENTROID_DIST: float = 0.18
-_MIN_DT_SEC: float = 0.05
+_MIN_DT_SEC: float = 0.1
 _MAX_DT_SEC: float = 5.0
 _DWELL_EPS: float = 1e-9
 
@@ -384,6 +384,7 @@ class DwellTracker:
         min_dwell_sec: int = 5,
         dt_sec: float = 1.0,
         now_ts: Optional[float] = None,
+        perimeter_enabled: bool = True,
     ) -> dict[str, Any]:
         """Update tracks for a single frame/tick and return dwell metrics."""
         polygon = normalize_perimeter(perimeter)
@@ -484,35 +485,42 @@ class DwellTracker:
                 nx, ny, nw, nh = det.bbox
                 fx = nx + nw * 0.5
                 fy = min(1.0, ny + nh)
-                in_perim = point_in_polygon(fx, fy, polygon)
+                in_perim = point_in_polygon(fx, fy, polygon) if perimeter_enabled else False
                 tr["in_perimeter"] = in_perim
 
-                if in_perim:
-                    tr["dwell_sec"] += dt
-                    tr["last_in_zone_ts"] = now
-                    in_perimeter_count += 1
-                elif (
-                    tr["last_in_zone_ts"] is not None
-                    and (now - tr["last_in_zone_ts"]) > self._exit_grace_sec
-                ):
-                    tr["dwell_sec"] = 0.0
-
                 just_counted = False
-                if (
-                    in_perim
-                    and (tr["dwell_sec"] + _DWELL_EPS) >= effective_min_dwell
-                    and not tr["counted"]
-                ):
-                    tr["counted"] = True
-                    just_counted = True
-                    state["counted_attendees_total"] += 1
-                    newly_counted += 1
+                if perimeter_enabled:
+                    if in_perim:
+                        tr["dwell_sec"] += dt
+                        tr["last_in_zone_ts"] = now
+                        in_perimeter_count += 1
+                    elif (
+                        tr["last_in_zone_ts"] is not None
+                        and (now - tr["last_in_zone_ts"]) > self._exit_grace_sec
+                    ):
+                        tr["dwell_sec"] = 0.0
 
-                person_state = (
-                    "qualified"
-                    if tr["counted"]
-                    else ("counting" if in_perim else "outside")
-                )
+                    if (
+                        in_perim
+                        and (tr["dwell_sec"] + _DWELL_EPS) >= effective_min_dwell
+                        and not tr["counted"]
+                    ):
+                        tr["counted"] = True
+                        just_counted = True
+                        state["counted_attendees_total"] += 1
+                        newly_counted += 1
+
+                    person_state = (
+                        "qualified"
+                        if tr["counted"]
+                        else ("counting" if in_perim else "outside")
+                    )
+                    emitted_dwell = round(tr["dwell_sec"], 1)
+                    emitted_counted = tr["counted"]
+                else:
+                    person_state = "outside"
+                    emitted_dwell = 0.0
+                    emitted_counted = False
 
                 tracked_people.append(
                     {
@@ -523,9 +531,9 @@ class DwellTracker:
                         "confidence": det.confidence,
                         "in_perimeter": in_perim,
                         "state": person_state,
-                        "dwell_sec": round(tr["dwell_sec"], 1),
+                        "dwell_sec": emitted_dwell,
                         "min_dwell_sec": effective_min_dwell,
-                        "counted": tr["counted"],
+                        "counted": emitted_counted,
                         "just_counted": just_counted,
                     }
                 )

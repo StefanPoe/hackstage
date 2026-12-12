@@ -163,13 +163,15 @@ export function LiveVideoMonitor({
   const streamRef = useRef<MediaStream | null>(null);
   const inFlightRef = useRef(false);
   const lastVideoTimeRef = useRef<number | null>(null);
-  const lastScanWallRef = useRef<number | null>(null);
-  const scanCounterRef = useRef(0);
   const draggingCornerRef = useRef<number | null>(null);
 
   const [live, setLive] = useState(false);
   const [archivePlaying, setArchivePlaying] = useState(mode === "archive");
   const [cvScanEnabled, setCvScanEnabled] = useState(true);
+  const [perimeterEnabled, setPerimeterEnabled] = useState(mode === "archive");
+  const isPerimeterActive = mode === "archive" || perimeterEnabled;
+  const isPerimeterActiveRef = useRef(isPerimeterActive);
+  isPerimeterActiveRef.current = isPerimeterActive;
 
   const [perimeter, setPerimeter] = useState<PerimeterPoint[]>(() =>
     clonePerimeter(source.perimeter),
@@ -194,6 +196,13 @@ export function LiveVideoMonitor({
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [videoDims, setVideoDims] = useState({ width: 0, height: 0 });
 
+  // Ensure archive mode always keeps perimeter active
+  useEffect(() => {
+    if (mode === "archive") {
+      setPerimeterEnabled(true);
+    }
+  }, [mode]);
+
   // Sync perimeter & dwell from parent source updates when not editing
   useEffect(() => {
     if (!editingPerimeter) {
@@ -214,8 +223,6 @@ export function LiveVideoMonitor({
     setLastHit(null);
     setErrorMsg(null);
     lastVideoTimeRef.current = null;
-    lastScanWallRef.current = null;
-    scanCounterRef.current = 0;
   }, [source.id]);
 
   // Keep canvas synchronized with video container via ResizeObserver
@@ -315,16 +322,11 @@ export function LiveVideoMonitor({
 
     inFlightRef.current = true;
     try {
-      const nowMs = performance.now();
-      let dtSec = mode === "archive" ? 0.22 : 0.25;
-
-      // Detect archive video loop and compute true elapsed dt_sec
+      // Detect archive video loop and reset backend person tracks
       if (mode === "archive") {
         const curTime = video.currentTime;
         if (lastVideoTimeRef.current !== null && curTime < lastVideoTimeRef.current - 1.0) {
           lastVideoTimeRef.current = curTime;
-          lastScanWallRef.current = nowMs;
-          scanCounterRef.current = 0;
           setLogoBoxes([]);
           setTrackedPeople([]);
           setInPerimeterCount(0);
@@ -337,27 +339,9 @@ export function LiveVideoMonitor({
             // Continue scanning even if reset call fails transiently
           }
         } else {
-          if (lastVideoTimeRef.current !== null) {
-            const vidDelta = curTime - lastVideoTimeRef.current;
-            if (vidDelta > 0.02 && vidDelta <= 2.5) {
-              dtSec = vidDelta;
-            }
-          }
           lastVideoTimeRef.current = curTime;
-          lastScanWallRef.current = nowMs;
         }
-      } else {
-        if (lastScanWallRef.current !== null) {
-          const wallDelta = (nowMs - lastScanWallRef.current) / 1000;
-          if (wallDelta > 0.05 && wallDelta <= 2.5) {
-            dtSec = wallDelta;
-          }
-        }
-        lastScanWallRef.current = nowMs;
       }
-
-      const runLogosOcr = scanCounterRef.current % 5 === 0;
-      scanCounterRef.current += 1;
 
       const scale = rawW > 640 ? 640 / rawW : 1;
       const capW = Math.max(1, Math.round(rawW * scale));
@@ -385,8 +369,8 @@ export function LiveVideoMonitor({
       form.append("file", blob, "frame.jpg");
       form.append("source_id", source.id);
       form.append("source_name", source.name);
-      form.append("frame_interval_sec", dtSec.toFixed(3));
-      form.append("run_logos_ocr", runLogosOcr ? "true" : "false");
+      form.append("frame_interval_sec", mode === "archive" ? "0.55" : "1.0");
+      form.append("perimeter_enabled", isPerimeterActiveRef.current ? "true" : "false");
       if (brandId) {
         form.append("brand_id", brandId);
       }
@@ -408,9 +392,7 @@ export function LiveVideoMonitor({
           ? rawBoxes.filter((b) => b.kind !== "person" && b.kind !== "stand_people")
           : rawBoxes;
 
-      if (runLogosOcr) {
-        setLogoBoxes(filteredLogos);
-      }
+      setLogoBoxes(filteredLogos);
       setTrackedPeople(people);
       setErrorMsg(null);
 
@@ -451,7 +433,7 @@ export function LiveVideoMonitor({
   const isScanningActive =
     cvScanEnabled && (mode === "webcam" ? live : archivePlaying && Boolean(source.url));
 
-  const scanIntervalMs = mode === "archive" ? 220 : 250;
+  const scanIntervalMs = mode === "archive" ? 550 : 1000;
 
   useEffect(() => {
     if (!isScanningActive) return;
@@ -485,7 +467,11 @@ export function LiveVideoMonitor({
     if (rect.w <= 0 || rect.h <= 0) return;
 
     // (a) Stand Perimeter polygon
-    if (perimeter.length >= 3 && !(editingPerimeter && drawingNewPolygon && draftPoints.length > 0)) {
+    if (
+      isPerimeterActive &&
+      perimeter.length >= 3 &&
+      !(editingPerimeter && drawingNewPolygon && draftPoints.length > 0)
+    ) {
       const pts = perimeter.map(([nx, ny]) => ({
         x: rect.x + nx * rect.w,
         y: rect.y + ny * rect.h,
@@ -539,7 +525,7 @@ export function LiveVideoMonitor({
     }
 
     // (a2) Live draft polygon polyline + vertex dots when drawing new polygon
-    if (editingPerimeter && drawingNewPolygon && draftPoints.length > 0) {
+    if (isPerimeterActive && editingPerimeter && drawingNewPolygon && draftPoints.length > 0) {
       const dPts = draftPoints.map(([nx, ny]) => ({
         x: rect.x + nx * rect.w,
         y: rect.y + ny * rect.h,
@@ -641,8 +627,9 @@ export function LiveVideoMonitor({
               ? "counting"
               : "outside";
 
-      const color =
-        personState === "qualified"
+      const color = !isPerimeterActive
+        ? "#94a3b8"
+        : personState === "qualified"
           ? "#22c55e"
           : personState === "counting"
             ? "#f59e0b"
@@ -650,8 +637,9 @@ export function LiveVideoMonitor({
 
       const dwellRounded = Math.round(person.dwell_sec);
       const targetDwell = Math.round(person.min_dwell_sec || minDwell);
-      const badgeText =
-        personState === "qualified"
+      const badgeText = !isPerimeterActive
+        ? `#${person.track_id}`
+        : personState === "qualified"
           ? `#${person.track_id} ${dwellRounded}s ✓`
           : personState === "counting"
             ? `#${person.track_id} ${dwellRounded}s / ${targetDwell}s`
@@ -679,6 +667,7 @@ export function LiveVideoMonitor({
   }, [
     stageSize,
     videoDims,
+    isPerimeterActive,
     perimeter,
     minDwell,
     editingPerimeter,
@@ -887,6 +876,27 @@ export function LiveVideoMonitor({
     },
     [onSourceUpdated, perimeter, source],
   );
+
+  const handleTogglePerimeter = useCallback(() => {
+    if (mode !== "webcam") return;
+    const next = !perimeterEnabled;
+    setPerimeterEnabled(next);
+    if (!next) {
+      setEditingPerimeter(false);
+      setDrawingNewPolygon(false);
+      setDraftPoints([]);
+      setHoveredCorner(null);
+      draggingCornerRef.current = null;
+      setInPerimeterCount(0);
+      setCountedAttendees(0);
+    } else {
+      void fetch(`/api/cv/sources/${encodeURIComponent(source.id)}/reset-tracks`, {
+        method: "POST",
+      }).catch(() => {
+        // Ignore transient reset errors
+      });
+    }
+  }, [mode, perimeterEnabled, source.id]);
 
   const handleToggleDrawPolygon = useCallback(() => {
     draggingCornerRef.current = null;
@@ -1146,130 +1156,167 @@ export function LiveVideoMonitor({
         />
       </div>
 
-      {/* Control Bar: Min Dwell + Edit Perimeter */}
+      {/* Control Bar: Perimeter Toggle + Min Dwell + Edit Perimeter */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2F2D2A] bg-[#1E1D1B] px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] text-zinc-400">
-            Min time for count
-          </span>
-          <div className="inline-flex border border-[#2F2D2A] bg-[#151412]">
-            {DWELL_OPTIONS.map((val) => {
-              const active = minDwell === val;
-              return (
-                <button
-                  key={val}
-                  type="button"
-                  disabled={savingDwell}
-                  onClick={() => void handleSelectMinDwell(val)}
-                  className={`rounded-none border-r border-[#2F2D2A] px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors last:border-r-0 ${
-                    active
-                      ? "bg-[#726E97] font-medium text-white"
-                      : "bg-[#151412] text-zinc-400 hover:bg-[#242320] hover:text-zinc-100"
-                  }`}
-                >
-                  {val}s
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {mode === "webcam" && (
+            <button
+              type="button"
+              onClick={handleTogglePerimeter}
+              className={`inline-flex items-center gap-1.5 rounded-none border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                isPerimeterActive
+                  ? "border-[#B4B0D6] bg-[#726E97] text-white hover:bg-[#807CA6]"
+                  : "border-[#3F3D38] bg-[#2A2926] text-zinc-300 hover:bg-[#363430]"
+              }`}
+            >
+              <Crop className="h-3 w-3" strokeWidth={1.5} />
+              {isPerimeterActive ? "Perimeter: ON" : "Perimeter: OFF"}
+            </button>
+          )}
+
+          {isPerimeterActive ? (
+            <>
+              <span className="font-mono text-[11px] text-zinc-400">
+                Min time for count
+              </span>
+              <div className="inline-flex border border-[#2F2D2A] bg-[#151412]">
+                {DWELL_OPTIONS.map((val) => {
+                  const active = minDwell === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      disabled={savingDwell}
+                      onClick={() => void handleSelectMinDwell(val)}
+                      className={`rounded-none border-r border-[#2F2D2A] px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors last:border-r-0 ${
+                        active
+                          ? "bg-[#726E97] font-medium text-white"
+                          : "bg-[#151412] text-zinc-400 hover:bg-[#242320] hover:text-zinc-100"
+                      }`}
+                    >
+                      {val}s
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <span className="font-mono text-[11px] text-zinc-500">
+              Stand perimeter disabled
+            </span>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {editingPerimeter ? (
-            <>
-              <button
-                type="button"
-                disabled={savingPerimeter}
-                onClick={handleToggleDrawPolygon}
-                className={`inline-flex items-center gap-1 rounded-none border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors disabled:opacity-50 ${
-                  drawingNewPolygon
-                    ? "border-[#B4B0D6] bg-[#726E97] text-white hover:bg-[#807CA6]"
-                    : "border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
-                }`}
-              >
-                <Pencil className="h-3 w-3" strokeWidth={1.5} />
-                {drawingNewPolygon ? `Drawing (${draftPoints.length}/4)` : "Draw new polygon"}
-              </button>
-              {drawingNewPolygon && draftPoints.length >= 3 && (
+        {isPerimeterActive && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {editingPerimeter ? (
+              <>
                 <button
                   type="button"
                   disabled={savingPerimeter}
-                  onClick={() => void handleFinishDraftPolygon()}
-                  className="inline-flex items-center gap-1 rounded-none bg-emerald-600 px-2.5 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+                  onClick={handleToggleDrawPolygon}
+                  className={`inline-flex items-center gap-1 rounded-none border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                    drawingNewPolygon
+                      ? "border-[#B4B0D6] bg-[#726E97] text-white hover:bg-[#807CA6]"
+                      : "border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
+                  }`}
+                >
+                  <Pencil className="h-3 w-3" strokeWidth={1.5} />
+                  {drawingNewPolygon ? `Drawing (${draftPoints.length}/4)` : "Draw new polygon"}
+                </button>
+                {drawingNewPolygon && draftPoints.length >= 3 && (
+                  <button
+                    type="button"
+                    disabled={savingPerimeter}
+                    onClick={() => void handleFinishDraftPolygon()}
+                    className="inline-flex items-center gap-1 rounded-none bg-emerald-600 px-2.5 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    <Check className="h-3 w-3" strokeWidth={1.5} />
+                    Finish
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={savingPerimeter || logoBoxes.length === 0}
+                  onClick={handleAutoDetectStand}
+                  title={
+                    logoBoxes.length === 0
+                      ? "Wait for a brand logo detection in the current frame"
+                      : "Project stand trapezoid beneath detected brand banner"
+                  }
+                  className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
+                >
+                  <Sparkles className="h-3 w-3 text-[#B4B0D6]" strokeWidth={1.5} /> Auto-detect stand
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPerimeter}
+                  onClick={() => void handleSavePerimeter()}
+                  className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-2.5 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
                 >
                   <Check className="h-3 w-3" strokeWidth={1.5} />
-                  Finish
+                  {savingPerimeter ? "Saving..." : "Save perimeter"}
                 </button>
-              )}
+                <button
+                  type="button"
+                  disabled={savingPerimeter}
+                  onClick={handleResetPerimeter}
+                  className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+                >
+                  <RotateCcw className="h-3 w-3" strokeWidth={1.5} /> Reset
+                </button>
+                <button
+                  type="button"
+                  disabled={savingPerimeter}
+                  onClick={handleCancelEditPerimeter}
+                  className="inline-flex items-center gap-1 rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:text-zinc-100"
+                >
+                  <X className="h-3 w-3" strokeWidth={1.5} /> Cancel
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
-                disabled={savingPerimeter || logoBoxes.length === 0}
-                onClick={handleAutoDetectStand}
-                title={
-                  logoBoxes.length === 0
-                    ? "Wait for a brand logo detection in the current frame"
-                    : "Project stand trapezoid beneath detected brand banner"
-                }
-                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
+                onClick={() => setEditingPerimeter(true)}
+                className="inline-flex items-center gap-1.5 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
               >
-                <Sparkles className="h-3 w-3 text-[#B4B0D6]" strokeWidth={1.5} /> Auto-detect stand
+                <Crop className="h-3 w-3 text-zinc-400" strokeWidth={1.5} /> Edit perimeter
               </button>
-              <button
-                type="button"
-                disabled={savingPerimeter}
-                onClick={() => void handleSavePerimeter()}
-                className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-2.5 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
-              >
-                <Check className="h-3 w-3" strokeWidth={1.5} />
-                {savingPerimeter ? "Saving..." : "Save perimeter"}
-              </button>
-              <button
-                type="button"
-                disabled={savingPerimeter}
-                onClick={handleResetPerimeter}
-                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
-              >
-                <RotateCcw className="h-3 w-3" strokeWidth={1.5} /> Reset
-              </button>
-              <button
-                type="button"
-                disabled={savingPerimeter}
-                onClick={handleCancelEditPerimeter}
-                className="inline-flex items-center gap-1 rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 transition-colors hover:text-zinc-100"
-              >
-                <X className="h-3 w-3" strokeWidth={1.5} /> Cancel
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setEditingPerimeter(true)}
-              className="inline-flex items-center gap-1.5 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
-            >
-              <Crop className="h-3 w-3 text-zinc-400" strokeWidth={1.5} /> Edit perimeter
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Telemetry Footer */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2F2D2A] bg-[#151412] px-3 py-2 font-mono text-[11px]">
         <div className="flex flex-wrap items-center gap-3 tabular-nums">
-          <span className="text-zinc-400">
-            In perimeter:{" "}
-            <span className="font-medium text-zinc-100">{inPerimeterCount}</span>
-          </span>
-          <span className="text-zinc-400">
-            Counted attendees:{" "}
-            <span
-              className={`font-medium ${
-                countedAttendees > 0 ? "text-emerald-400" : "text-zinc-100"
-              }`}
-            >
-              {countedAttendees}
-            </span>{" "}
-            <span className="text-zinc-500">(min {minDwell}s)</span>
-          </span>
+          {isPerimeterActive ? (
+            <>
+              <span className="text-zinc-400">
+                In perimeter:{" "}
+                <span className="font-medium text-zinc-100">{inPerimeterCount}</span>
+              </span>
+              <span className="text-zinc-400">
+                Counted attendees:{" "}
+                <span
+                  className={`font-medium ${
+                    countedAttendees > 0 ? "text-emerald-400" : "text-zinc-100"
+                  }`}
+                >
+                  {countedAttendees}
+                </span>{" "}
+                <span className="text-zinc-500">(min {minDwell}s)</span>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-zinc-400">
+                People in frame:{" "}
+                <span className="font-medium text-zinc-100">{trackedPeople.length}</span>
+              </span>
+              <span className="text-zinc-500">Perimeter: Off</span>
+            </>
+          )}
         </div>
 
         <div className="min-w-0 truncate tabular-nums">
@@ -1287,8 +1334,8 @@ export function LiveVideoMonitor({
             <span className="text-zinc-500">
               {isScanningActive
                 ? mode === "archive"
-                  ? "Scanning ~4.5 FPS (220ms)"
-                  : "Scanning ~4.0 FPS (250ms)"
+                  ? "Scanning 550ms frames"
+                  : "Scanning 1.0s frames"
                 : "Standby"}
             </span>
           )}
