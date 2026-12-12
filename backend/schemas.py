@@ -218,5 +218,75 @@ class DashboardSummary(BaseModel):
     monitored_channels: int = 0
     avg_contract_completion_pct: Optional[float] = None
     open_alerts: int = 0
+    pending_reviews_count: int = 0
     brands: list[BrandSummaryTile] = Field(default_factory=list)
     recent_alerts: list[AlertNotification] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: Human-in-the-Loop Self-Improvement (Active Learning)
+# ---------------------------------------------------------------------------
+
+ReviewStatus = Literal["pending", "accepted", "denied"]
+LearningRuleType = Literal[
+    "positive_template",
+    "positive_keyword",
+    "negative_keyword",
+    "negative_hash",
+]
+
+
+class PendingReview(BaseModel):
+    id: str
+    source_id: str
+    source_name: str = ""
+    brand_id: str
+    brand_name: str
+    kind: DetectionKind = "logo_screentime"
+    value: float = 1.5
+    confidence: float = Field(ge=0.0, le=1.0)
+    method: str = "orb"
+    matched_text: Optional[str] = None
+    bbox: list[float] = Field(default_factory=list)
+    crop_url: Optional[str] = None
+    evidence_url: Optional[str] = None
+    status: ReviewStatus = "pending"
+    resolved_brand_id: Optional[str] = None
+    created_at: str
+    resolved_at: Optional[str] = None
+
+
+class ReviewAcceptRequest(BaseModel):
+    brand_id: Optional[str] = None
+
+
+class BrandLearningRule(BaseModel):
+    id: str
+    brand_id: str
+    brand_name: Optional[str] = None
+    rule_type: LearningRuleType
+    value: str
+    source_review_id: Optional[str] = None
+    created_at: str
+
+
+class BrandLearningStats(BaseModel):
+    brand_id: str
+    brand_name: str
+    pending: int = 0
+    accepted: int = 0
+    denied: int = 0
+    templates_count: int = 0
+    positive_keywords_count: int = 0
+    negative_rules_count: int = 0
+
+
+class LearningSummary(BaseModel):
+    pending_count: int = 0
+    accepted_count: int = 0
+    denied_count: int = 0
+    accuracy_pct: Optional[float] = None
+    templates_learned: int = 0
+    positive_keywords_learned: int = 0
+    negative_rules_learned: int = 0
+    per_brand: list[BrandLearningStats] = Field(default_factory=list)

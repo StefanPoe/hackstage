@@ -154,6 +154,37 @@ def init_db() -> None:
                 FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE,
                 FOREIGN KEY (source_id) REFERENCES media_sources(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS pending_reviews (
+                id TEXT PRIMARY KEY,
+                source_id TEXT NOT NULL,
+                source_name TEXT NOT NULL DEFAULT '',
+                brand_id TEXT NOT NULL,
+                brand_name TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'logo_screentime',
+                value REAL NOT NULL DEFAULT 1.5,
+                confidence REAL NOT NULL DEFAULT 0.55,
+                method TEXT NOT NULL DEFAULT 'orb',
+                matched_text TEXT,
+                bbox_json TEXT NOT NULL DEFAULT '[]',
+                crop_url TEXT,
+                evidence_url TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                resolved_brand_id TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                resolved_at TEXT,
+                FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS brand_learning_rules (
+                id TEXT PRIMARY KEY,
+                brand_id TEXT NOT NULL,
+                rule_type TEXT NOT NULL,
+                value TEXT NOT NULL,
+                source_review_id TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE
+            );
             """
         )
         _ensure_column(conn, "brands", "logo_url", "TEXT")

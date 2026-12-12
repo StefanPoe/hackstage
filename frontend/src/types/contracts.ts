@@ -191,6 +191,66 @@ export interface DashboardSummary {
   monitored_channels: number;
   avg_contract_completion_pct: number | null;
   open_alerts: number;
+  pending_reviews_count?: number;
   brands: BrandSummaryTile[];
   recent_alerts: AlertNotification[];
+}
+
+export type ReviewStatus = "pending" | "accepted" | "denied";
+export type LearningRuleType =
+  | "positive_template"
+  | "positive_keyword"
+  | "negative_keyword"
+  | "negative_hash";
+
+export interface PendingReview {
+  id: string;
+  source_id: string;
+  source_name: string;
+  brand_id: string;
+  brand_name: string;
+  kind: DetectionKind;
+  value: number;
+  confidence: number;
+  method: string;
+  matched_text?: string | null;
+  bbox: number[];
+  crop_url?: string | null;
+  evidence_url?: string | null;
+  status: ReviewStatus;
+  resolved_brand_id?: string | null;
+  created_at: string;
+  resolved_at?: string | null;
+}
+
+export interface BrandLearningRule {
+  id: string;
+  brand_id: string;
+  brand_name?: string | null;
+  rule_type: LearningRuleType;
+  value: string;
+  source_review_id?: string | null;
+  created_at: string;
+}
+
+export interface BrandLearningStats {
+  brand_id: string;
+  brand_name: string;
+  pending: number;
+  accepted: number;
+  denied: number;
+  templates_count: number;
+  positive_keywords_count: number;
+  negative_rules_count: number;
+}
+
+export interface LearningSummary {
+  pending_count: number;
+  accepted_count: number;
+  denied_count: number;
+  accuracy_pct: number | null;
+  templates_learned: number;
+  positive_keywords_learned: number;
+  negative_rules_learned: number;
+  per_brand: BrandLearningStats[];
 }
