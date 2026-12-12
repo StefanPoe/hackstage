@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { ChannelScraperPanel } from "../components/ChannelScraperPanel";
 import {
   Activity,
   AlertTriangle,
@@ -1647,6 +1648,9 @@ export function ComputerVisionPage() {
           </div>
         )}
       </section>
+
+      {/* Organizer Handles, Hashtag & Location Scraper */}
+      <ChannelScraperPanel />
 
       {/* Active Sources Panel */}
       <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">

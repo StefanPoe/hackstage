@@ -263,11 +263,14 @@ def _scan_youtube(
     offline: bool,
 ) -> dict[str, Any]:
     source_id = str(channel.get("id") or "ch_youtube")
-    handle = str(channel.get("handle") or "").strip()
-    base_url = str(channel.get("url") or "").strip()
+    ident = str(channel.get("identifier") or "").strip()
+    handle = str(channel.get("handle") or ("" if ident.startswith(("http://", "https://")) else ident)).strip()
+    base_url = str(channel.get("url") or (ident if ident.startswith(("http://", "https://")) else "")).strip()
     if not base_url and handle:
         base_url = f"https://www.youtube.com/@{handle.lstrip('@')}"
-    stream_title = str(channel.get("name") or channel.get("title") or "Festival Livestream").strip()
+    stream_title = str(
+        channel.get("name") or channel.get("title") or channel.get("display_name") or "Festival Livestream"
+    ).strip()
 
     fetched_text = ""
     thumb_bytes: Optional[bytes] = None
@@ -379,7 +382,15 @@ def _scan_social_or_tag(
 ) -> dict[str, Any]:
     source_id = str(channel.get("id") or f"ch_{platform}")
     is_tag_mode = platform in ("hashtag", "location")
-    raw_handle = str(channel.get("handle") or channel.get("username") or channel.get("name") or "organizer").strip()
+    ident = str(channel.get("identifier") or "").strip()
+    raw_handle = str(
+        channel.get("handle")
+        or channel.get("username")
+        or ("" if ident.startswith(("http://", "https://")) else ident)
+        or channel.get("display_name")
+        or channel.get("name")
+        or "organizer"
+    ).strip()
     author_handle = raw_handle if raw_handle.startswith("@") else f"@{raw_handle}"
 
     tag_or_loc: Optional[str] = None
@@ -388,7 +399,9 @@ def _scan_social_or_tag(
             channel.get("hashtag")
             or channel.get("location")
             or channel.get("query")
+            or ident
             or channel.get("handle")
+            or channel.get("display_name")
             or channel.get("name")
             or ("#festival" if platform == "hashtag" else "Main Stage")
         ).strip()
@@ -397,7 +410,7 @@ def _scan_social_or_tag(
         tag_or_loc = raw_tag
         author_handle = str(channel.get("author_handle") or "@festival_fan").strip()
 
-    base_url = str(channel.get("url") or "").strip()
+    base_url = str(channel.get("url") or (ident if ident.startswith(("http://", "https://")) else "")).strip()
     fetched_text = ""
     img_bytes: Optional[bytes] = None
     items_scanned = 0

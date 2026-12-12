@@ -68,7 +68,7 @@ async def health() -> HealthResponse:
 @app.get("/api/dashboard/summary", response_model=DashboardSummary)
 async def dashboard_summary() -> DashboardSummary:
     brands = status_engine.list_brands()
-    alerts = status_engine.list_alerts(include_acknowledged=False)
+    alerts = status_engine.list_alerts(acknowledged=False)
 
     conn = get_connection()
     try:
