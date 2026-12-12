@@ -31,6 +31,7 @@ export interface FestivalMap3DProps {
   editMode?: boolean;
   heightClassName?: string; // default e.g. "h-[420px]"
   onSelectCamera?: (cameraId: string) => void;
+  onDoubleClickCamera?: (cameraId: string) => void;
   onMoveCamera?: (cameraId: string, position: { x: number; y: number; z: number }) => void;
   onPlaceCameraAt?: (position: { x: number; y: number; z: number }) => void;
 }
@@ -602,6 +603,7 @@ export function FestivalMap3D({
   editMode = false,
   heightClassName = "h-[420px]",
   onSelectCamera,
+  onDoubleClickCamera,
   onMoveCamera,
   onPlaceCameraAt,
 }: FestivalMap3DProps) {
@@ -617,9 +619,25 @@ export function FestivalMap3D({
   const [webglError, setWebglError] = useState(false);
 
   // Latest props for long-lived listeners and the render loop.
-  const latestRef = useRef({ cams, editMode, selectedCameraId, onSelectCamera, onMoveCamera, onPlaceCameraAt });
+  const latestRef = useRef({
+    cams,
+    editMode,
+    selectedCameraId,
+    onSelectCamera,
+    onDoubleClickCamera,
+    onMoveCamera,
+    onPlaceCameraAt,
+  });
   useLayoutEffect(() => {
-    latestRef.current = { cams, editMode, selectedCameraId, onSelectCamera, onMoveCamera, onPlaceCameraAt };
+    latestRef.current = {
+      cams,
+      editMode,
+      selectedCameraId,
+      onSelectCamera,
+      onDoubleClickCamera,
+      onMoveCamera,
+      onPlaceCameraAt,
+    };
   });
 
   // Rebuild markers only when camera data actually changes, not on every parent render.
@@ -728,7 +746,7 @@ export function FestivalMap3D({
     const normalMatrix = new THREE.Matrix3();
     const worldNormal = new THREE.Vector3();
 
-    const aim = (e: PointerEvent): void => {
+    const aim = (e: MouseEvent): void => {
       const rect = canvas.getBoundingClientRect();
       ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(ndc, camera);
@@ -812,11 +830,20 @@ export function FestivalMap3D({
       canvas.style.cursor = baseCursorRef.current;
     };
 
+    const onDoubleClick = (e: MouseEvent): void => {
+      aim(e);
+      const hitId = pickCameraId();
+      if (hitId) {
+        latestRef.current.onDoubleClickCamera?.(hitId);
+      }
+    };
+
     canvas.style.cursor = baseCursorRef.current;
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerleave", onPointerLeave);
+    canvas.addEventListener("dblclick", onDoubleClick);
 
     // Render loop.
     const projected = new THREE.Vector3();
@@ -882,6 +909,7 @@ export function FestivalMap3D({
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerleave", onPointerLeave);
+      canvas.removeEventListener("dblclick", onDoubleClick);
       controls.dispose();
       sceneRef.current = null;
       resetRef.current = null;
@@ -1073,6 +1101,11 @@ export function FestivalMap3D({
               <button
                 type="button"
                 onClick={() => onSelectCamera?.(cam.id)}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  onDoubleClickCamera?.(cam.id);
+                }}
+                title="Double-click to open brand mini-dash"
                 aria-pressed={selected}
                 aria-label={`${cam.name}, ${live ? "live" : cam.status}, monitoring ${stands}`}
                 className={

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Plus, Save, Settings2, Trash2, Video } from "lucide-react";
 import {
   FESTIVAL_ZONES,
@@ -10,6 +11,12 @@ import type { MediaSource } from "../types/contracts";
 
 interface VenueCamera extends FestivalCamera {
   source_id?: string | null;
+  brand_id?: string | null;
+}
+
+interface PartnerBrand {
+  id: string;
+  name: string;
 }
 
 function findNearestZone(pos: { x: number; y: number; z: number }) {
@@ -44,13 +51,16 @@ function resolveLookAtForStands(stands: string[]): { x: number; y: number; z: nu
 }
 
 export function VenueMapSection() {
+  const navigate = useNavigate();
   const [cameras, setCameras] = useState<VenueCamera[]>([]);
   const [cvSources, setCvSources] = useState<MediaSource[]>([]);
+  const [brands, setBrands] = useState<PartnerBrand[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unlinkedNotice, setUnlinkedNotice] = useState<string | null>(null);
 
   // Selected camera draft fields
   const [nameDraft, setNameDraft] = useState("");
@@ -98,6 +108,26 @@ export function VenueMapSection() {
   }, [loadData]);
 
   useEffect(() => {
+    let active = true;
+    const loadBrands = async () => {
+      try {
+        const res = await fetch("/api/status/brands");
+        if (!res.ok) return;
+        const data = (await res.json()) as Array<{ id: string; name: string }>;
+        if (active && Array.isArray(data)) {
+          setBrands(data.map((b) => ({ id: b.id, name: b.name })));
+        }
+      } catch {
+        // Non-blocking: brand dropdown remains available with Unassigned option
+      }
+    };
+    void loadBrands();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (editMode) return;
     const timer = window.setInterval(() => {
       void loadData();
@@ -111,6 +141,7 @@ export function VenueMapSection() {
       patch: Partial<{
         name: string;
         source_id: string | null;
+        brand_id: string | null;
         status: FestivalCameraStatus;
         position: { x: number; y: number; z: number };
         lookAt: { x: number; y: number; z: number };
@@ -135,6 +166,41 @@ export function VenueMapSection() {
       }
     },
     [],
+  );
+
+  const handleDoubleClickCamera = useCallback(
+    (cameraId: string) => {
+      const cam = cameras.find((c) => c.id === cameraId);
+      if (!cam) return;
+
+      let resolvedBrandId = cam.brand_id || null;
+      if (!resolvedBrandId) {
+        const camNameLower = cam.name.toLowerCase();
+        const standsLower = cam.monitoredStands.map((s) => s.toLowerCase());
+        const matchedBrand = brands.find((b) => {
+          const brandNameLower = b.name.trim().toLowerCase();
+          if (!brandNameLower) return false;
+          if (camNameLower.includes(brandNameLower)) return true;
+          return standsLower.some((stand) => stand.includes(brandNameLower));
+        });
+        if (matchedBrand) {
+          resolvedBrandId = matchedBrand.id;
+        }
+      }
+
+      if (resolvedBrandId) {
+        setUnlinkedNotice(null);
+        navigate(`/brands/${resolvedBrandId}`);
+        return;
+      }
+
+      setSelectedId(cam.id);
+      setEditMode(true);
+      setUnlinkedNotice(
+        "No brand linked to this camera yet — pick one under Assigned brand.",
+      );
+    },
+    [brands, cameras, navigate],
   );
 
   const handleMoveCamera = useCallback(
@@ -255,6 +321,7 @@ export function VenueMapSection() {
       name: trimmedName,
       monitoredStands: selectedCamera.monitoredStands,
       source_id: selectedCamera.source_id ?? null,
+      brand_id: selectedCamera.brand_id ?? null,
     });
   };
 
@@ -312,7 +379,10 @@ export function VenueMapSection() {
 
           <button
             type="button"
-            onClick={() => setEditMode((prev) => !prev)}
+            onClick={() => {
+              setEditMode((prev) => !prev);
+              setUnlinkedNotice(null);
+            }}
             className={`inline-flex items-center gap-1.5 rounded-none border px-3 py-1.5 font-mono text-[11px] font-medium transition-colors ${
               editMode
                 ? "border-[#726E97] bg-[#726E97] text-white hover:bg-[#807CA6]"
@@ -339,6 +409,7 @@ export function VenueMapSection() {
           editMode={editMode}
           heightClassName="h-[420px]"
           onSelectCamera={setSelectedId}
+          onDoubleClickCamera={handleDoubleClickCamera}
           onMoveCamera={handleMoveCamera}
           onPlaceCameraAt={handlePlaceCameraAt}
         />
@@ -347,6 +418,10 @@ export function VenueMapSection() {
             Loading venue cameras...
           </div>
         )}
+      </div>
+
+      <div className="border-t border-[#2F2D2A] bg-[#1E1D1B] px-4 py-1.5 text-[11px] text-zinc-500">
+        Double-click a camera to open its brand mini-dash.
       </div>
 
       {/* 2-column settings panel */}
@@ -372,7 +447,10 @@ export function VenueMapSection() {
                     <button
                       key={cam.id}
                       type="button"
-                      onClick={() => setSelectedId(cam.id)}
+                      onClick={() => {
+                        setSelectedId(cam.id);
+                        setUnlinkedNotice(null);
+                      }}
                       className={`w-full border px-3 py-2.5 text-left transition-colors ${
                         isSelected
                           ? "border-[#726E97] bg-[#242320]"
@@ -448,7 +526,13 @@ export function VenueMapSection() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {unlinkedNotice && (
+                  <div className="border border-[#726E97]/50 bg-[#726E97]/10 px-3 py-2 text-[11px] text-zinc-200">
+                    {unlinkedNotice}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   {/* Name */}
                   <div>
                     <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
@@ -486,6 +570,29 @@ export function VenueMapSection() {
                       {cvSources.map((src) => (
                         <option key={src.id} value={src.id}>
                           {src.name} ({src.state})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Assigned brand */}
+                  <div>
+                    <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+                      Assigned brand
+                    </label>
+                    <select
+                      value={selectedCamera.brand_id || ""}
+                      onChange={(e) => {
+                        const val = e.target.value || null;
+                        setUnlinkedNotice(null);
+                        void updateCamera(selectedCamera.id, { brand_id: val });
+                      }}
+                      className="w-full rounded-none border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
+                    >
+                      <option value="">Unassigned</option>
+                      {brands.map((brand) => (
+                        <option key={brand.id} value={brand.id}>
+                          {brand.name}
                         </option>
                       ))}
                     </select>
