@@ -547,6 +547,7 @@ def scan_channel(
             "message": "No registered brands provided; skipping channel scan.",
         }
 
+    sample_text = str(sample_text or "")
     is_offline = bool(offline or os.environ.get("SPONSURF_OFFLINE") == "1")
     platform = str((channel or {}).get("platform") or "").strip().lower()
 
