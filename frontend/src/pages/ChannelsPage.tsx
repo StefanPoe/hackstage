@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowLeft, Camera, Radar, ShieldCheck } from "lucide-react";
 import { ChannelScraperPanel } from "../components/ChannelScraperPanel";
-import { ManualSocialIngestPanel } from "../components/ManualSocialIngestPanel";
 
 export function ChannelsPage() {
   return (
@@ -23,8 +22,8 @@ export function ChannelsPage() {
               </h1>
             </div>
             <p className="text-xs text-zinc-400">
-              Track official Instagram, YouTube, and TikTok accounts, festival #hashtags and
-              locations, plus direct livestream &amp; social post ingest.
+              Track official Instagram, YouTube, and TikTok accounts plus festival #hashtags and
+              locations with proof screenshots and livestream timestamps.
             </p>
           </div>
         </div>
@@ -49,9 +48,6 @@ export function ChannelsPage() {
 
       {/* Organizer Channels, Hashtag & Location Scraper */}
       <ChannelScraperPanel />
-
-      {/* Direct YouTube Livestream & Social / TikTok / Tagged Ingest */}
-      <ManualSocialIngestPanel />
     </div>
   );
 }
