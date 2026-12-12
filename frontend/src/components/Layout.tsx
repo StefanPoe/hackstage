@@ -260,7 +260,7 @@ export function Layout({ system }: LayoutProps) {
           onClick={() => setIsOpen((prev) => !prev)}
           aria-expanded={isOpen}
           aria-label="Toggle alerts and live feed"
-          className="flex items-center gap-2.5 rounded-md border border-[#3F3D38] bg-[#1E1D1B] px-4 py-2.5 text-zinc-100 transition-colors hover:bg-[#2A2926]"
+          className="flex items-center gap-2.5 rounded-md border border-[#7F557D]/60 bg-[#1E1D1B] px-4 py-2.5 text-zinc-100 shadow-[0_6px_22px_-2px_rgba(127,85,125,0.65)] transition-[background-color,box-shadow,border-color] hover:border-[#7F557D] hover:bg-[#2A2926] hover:shadow-[0_6px_28px_-1px_rgba(127,85,125,0.85)]"
         >
           <AlertTriangle className="h-4 w-4 text-zinc-300" strokeWidth={1.5} />
           <span className="font-mono text-xs font-semibold tracking-wider">
