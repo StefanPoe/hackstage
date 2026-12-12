@@ -4,10 +4,13 @@ import { Camera, Check, ExternalLink, Plus, Settings2, Square, Video } from "luc
 import type { DetectionEvent, MediaSource } from "../types/contracts";
 
 interface BoxOverlay {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+  bbox?: [number, number, number, number];
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  frame_width?: number;
+  frame_height?: number;
   label?: string;
   kind?: string;
   confidence?: number;
@@ -67,18 +70,44 @@ function WebcamCameraCard({
     if (!ctx) return;
     ctx.clearRect(0, 0, frameW, frameH);
     for (const b of boxes) {
-      const color = b.kind === "person" ? "#B4B0D6" : "#C9A0C7";
+      let x: number;
+      let y: number;
+      let w: number;
+      let h: number;
+
+      if (Array.isArray(b.bbox) && b.bbox.length === 4) {
+        x = b.bbox[0] * frameW;
+        y = b.bbox[1] * frameH;
+        w = b.bbox[2] * frameW;
+        h = b.bbox[3] * frameH;
+      } else if (
+        typeof b.x === "number" &&
+        typeof b.y === "number" &&
+        typeof b.w === "number" &&
+        typeof b.h === "number"
+      ) {
+        const sx = b.frame_width ? frameW / b.frame_width : 1;
+        const sy = b.frame_height ? frameH / b.frame_height : 1;
+        x = b.x * sx;
+        y = b.y * sy;
+        w = b.w * sx;
+        h = b.h * sy;
+      } else {
+        continue;
+      }
+
+      const color = b.kind === "person" || b.kind === "stand_people" ? "#C9A0C7" : "#B4B0D6";
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.5;
-      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.strokeRect(x, y, w, h);
       const text = `${b.label ?? b.kind ?? "hit"}${b.confidence ? ` ${Math.round(b.confidence * 100)}%` : ""}`;
       ctx.font = "600 12px ui-monospace, SFMono-Regular, monospace";
       const tw = ctx.measureText(text).width + 10;
-      const ty = Math.max(18, b.y);
+      const ty = Math.max(18, y);
       ctx.fillStyle = "rgba(18, 17, 16, 0.85)";
-      ctx.fillRect(b.x, ty - 18, tw, 18);
+      ctx.fillRect(x, ty - 18, tw, 18);
       ctx.fillStyle = "#F4F4F5";
-      ctx.fillText(text, b.x + 5, ty - 5);
+      ctx.fillText(text, x + 5, ty - 5);
     }
   }, []);
 

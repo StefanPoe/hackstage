@@ -1456,9 +1456,26 @@ async def analyze_frame(
     # 1) Prefer cv_engine.detector once merged
     ext_result = await _run_external_detector(frame_bytes, brands, source.id)
     if ext_result is not None:
+        frame_size = (ext_result.get("engine_info") or {}).get("frame_size") or {}
+        fw = max(1.0, float(frame_size.get("width") or 0))
+        fh = max(1.0, float(frame_size.get("height") or 0))
         ext_boxes = ext_result.get("boxes")
         if isinstance(ext_boxes, list):
-            boxes.extend(ext_boxes)
+            for raw_box in ext_boxes:
+                if not isinstance(raw_box, dict):
+                    continue
+                b = dict(raw_box)
+                if not (isinstance(b.get("bbox"), (list, tuple)) and len(b["bbox"]) == 4):
+                    if all(k in b for k in ("x", "y", "w", "h")) and fw > 1.0 and fh > 1.0:
+                        nx = max(0.0, min(1.0, float(b["x"]) / fw))
+                        ny = max(0.0, min(1.0, float(b["y"]) / fh))
+                        nw = max(0.0, min(1.0 - nx, float(b["w"]) / fw))
+                        nh = max(0.0, min(1.0 - ny, float(b["h"]) / fh))
+                        b["bbox"] = [round(nx, 4), round(ny, 4), round(nw, 4), round(nh, 4)]
+                if fw > 1.0 and fh > 1.0:
+                    b.setdefault("frame_width", int(fw))
+                    b.setdefault("frame_height", int(fh))
+                boxes.append(b)
         people_count = int(ext_result.get("people_count", 0) or 0)
         ext_detections = ext_result.get("detections") or []
         if not boxes and isinstance(ext_detections, list):

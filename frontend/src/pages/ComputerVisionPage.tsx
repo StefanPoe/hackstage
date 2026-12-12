@@ -57,7 +57,13 @@ interface OverlayBox {
   brand_id?: string | null;
   brand_name?: string | null;
   confidence: number;
-  bbox: [number, number, number, number];
+  bbox?: [number, number, number, number];
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  frame_width?: number;
+  frame_height?: number;
 }
 
 interface AnalyzeFrameResponse {
@@ -401,12 +407,37 @@ export function ComputerVisionPage() {
     }
 
     for (const box of boxes) {
-      const [nx, ny, nw, nh] = box.bbox;
-      const x = Math.max(2, nx * width);
-      const y = Math.max(2, ny * height);
-      const w = Math.max(18, nw * width);
-      const h = Math.max(18, nh * height);
-      const isLogo = box.kind === "logo_screentime";
+      let x: number;
+      let y: number;
+      let w: number;
+      let h: number;
+
+      if (Array.isArray(box.bbox) && box.bbox.length === 4) {
+        const [nx, ny, nw, nh] = box.bbox;
+        x = Math.max(2, nx * width);
+        y = Math.max(2, ny * height);
+        w = Math.max(18, nw * width);
+        h = Math.max(18, nh * height);
+      } else if (
+        typeof box.x === "number" &&
+        typeof box.y === "number" &&
+        typeof box.w === "number" &&
+        typeof box.h === "number"
+      ) {
+        const sx = box.frame_width ? width / box.frame_width : 1;
+        const sy = box.frame_height ? height / box.frame_height : 1;
+        x = Math.max(2, box.x * sx);
+        y = Math.max(2, box.y * sy);
+        w = Math.max(18, box.w * sx);
+        h = Math.max(18, box.h * sy);
+      } else {
+        continue;
+      }
+
+      const isLogo =
+        box.kind === "logo_screentime" ||
+        box.kind === "logo" ||
+        box.kind === "text";
 
       const strokeColor = isLogo ? "#B4B0D6" : "#C9A0C7";
       const fillColor = isLogo
@@ -595,7 +626,7 @@ export function ComputerVisionPage() {
     if (!cameraActive) return;
     const video = videoRef.current;
     const stream = streamRef.current;
-    if (video && stream) {
+    if (video && stream && video.srcObject !== stream) {
       video.srcObject = stream;
       void video.play().catch(() => {
         // Autoplay promise handled silently
