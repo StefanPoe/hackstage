@@ -161,13 +161,10 @@ def _seed_defaults_if_empty(conn) -> None:
 def _row_to_camera(
     row,
     source_states: dict[str, str],
-    source_brands: dict[str, str],
 ) -> VenueCamera:
     sid = row["source_id"]
     keys = row.keys()
     bid = row["brand_id"] if "brand_id" in keys else None
-    if not bid and sid and sid in source_brands:
-        bid = source_brands[sid]
     raw_status = row["status"] or "offline"
     if sid and sid in source_states:
         src_state = source_states[sid]
@@ -202,14 +199,9 @@ def _row_to_camera(
     )
 
 
-def _load_source_maps(conn) -> tuple[dict[str, str], dict[str, str]]:
+def _load_source_states(conn) -> dict[str, str]:
     src_rows = conn.execute("SELECT id, state FROM media_sources").fetchall()
-    source_states = {r["id"]: str(r["state"]) for r in src_rows}
-    bs_rows = conn.execute("SELECT source_id, brand_id FROM brand_sources ORDER BY created_at ASC").fetchall()
-    source_brands: dict[str, str] = {}
-    for r in bs_rows:
-        source_brands.setdefault(r["source_id"], r["brand_id"])
-    return source_states, source_brands
+    return {r["id"]: str(r["state"]) for r in src_rows}
 
 
 @router.get("/cameras", response_model=list[VenueCamera])
@@ -218,9 +210,9 @@ async def list_venue_cameras() -> list[VenueCamera]:
     conn = get_connection()
     try:
         _seed_defaults_if_empty(conn)
-        source_states, source_brands = _load_source_maps(conn)
+        source_states = _load_source_states(conn)
         rows = conn.execute("SELECT * FROM venue_cameras ORDER BY rowid ASC").fetchall()
-        return [_row_to_camera(r, source_states, source_brands) for r in rows]
+        return [_row_to_camera(r, source_states) for r in rows]
     finally:
         conn.close()
 
@@ -261,9 +253,9 @@ async def create_venue_camera(payload: VenueCameraUpsert) -> VenueCamera:
             ),
         )
         conn.commit()
-        source_states, source_brands = _load_source_maps(conn)
+        source_states = _load_source_states(conn)
         row = conn.execute("SELECT * FROM venue_cameras WHERE id = ?", (cam_id,)).fetchone()
-        return _row_to_camera(row, source_states, source_brands)
+        return _row_to_camera(row, source_states)
     finally:
         conn.close()
 
@@ -315,9 +307,9 @@ async def update_venue_camera(camera_id: str, payload: VenueCameraUpsert) -> Ven
             conn.execute("UPDATE media_sources SET state = ? WHERE id = ?", (mapped_state, source_id))
 
         conn.commit()
-        source_states, source_brands = _load_source_maps(conn)
+        source_states = _load_source_states(conn)
         row = conn.execute("SELECT * FROM venue_cameras WHERE id = ?", (camera_id,)).fetchone()
-        return _row_to_camera(row, source_states, source_brands)
+        return _row_to_camera(row, source_states)
     finally:
         conn.close()
 
