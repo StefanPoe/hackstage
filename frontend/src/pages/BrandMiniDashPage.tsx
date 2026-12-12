@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, RefreshCw, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Radar, RefreshCw, X } from "lucide-react";
 import type { BrandHealth, BrandMiniDash } from "../types/contracts";
 
 const HEALTH_STYLE: Record<BrandHealth, string> = {
@@ -39,6 +39,7 @@ export function BrandMiniDashPage() {
   const { brandId } = useParams<{ brandId: string }>();
   const [data, setData] = useState<BrandMiniDash | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -72,11 +73,28 @@ export function BrandMiniDashPage() {
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Main Dash
         </Link>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={scanning}
+            onClick={async () => {
+              setScanning(true);
+              try {
+                await fetch("/api/channels/scan-all", { method: "POST" });
+                await load();
+              } finally {
+                setScanning(false);
+              }
+            }}
+            className="btn-chrome-indigo inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-[#E0DEF2] disabled:opacity-50"
+          >
+            <Radar className={`h-3.5 w-3.5 ${scanning ? "animate-spin" : ""}`} />
+            {scanning ? "Scanning..." : "Scan Channels"}
+          </button>
           <button
             type="button"
             onClick={() => void load()}
-            className="btn-chrome-indigo inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-[#E0DEF2]"
+            className="btn-chrome inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-zinc-100"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </button>

@@ -419,8 +419,20 @@ async def create_channel(payload: EventChannelCreate) -> EventChannel:
             """,
             (channel_id, payload.platform, identifier, display_name, json.dumps(content_types), created_at),
         )
-        row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
         conn.commit()
+    finally:
+        conn.close()
+
+    # Automatically run an initial scan if partner brands exist so data appears immediately
+    if _load_brands():
+        try:
+            await _scan_single_channel(channel_id)
+        except Exception:
+            pass
+
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
         return _row_to_channel(row)
     finally:
         conn.close()
