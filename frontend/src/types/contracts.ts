@@ -15,6 +15,7 @@ export type DetectionKind =
 
 export type BrandHealth = "on_track" | "at_risk" | "behind" | "completed";
 export type AlertSeverity = "info" | "warning" | "critical";
+export type ChannelPlatform = "instagram" | "youtube" | "tiktok" | "hashtag" | "location";
 
 export interface HealthResponse {
   status: "ok";
@@ -111,13 +112,83 @@ export interface AlertNotification {
   created_at: string;
 }
 
+export interface EventChannel {
+  id: string;
+  platform: ChannelPlatform;
+  identifier: string;
+  display_name: string;
+  content_types: string[];
+  status: string;
+  last_scanned_at?: string | null;
+  items_found: number;
+  created_at: string;
+}
+
+export interface LivestreamTimestamp {
+  id: string;
+  brand_id: string;
+  brand_name?: string | null;
+  channel_id?: string | null;
+  source_id?: string | null;
+  livestream_title: string;
+  livestream_url: string;
+  deep_link_url?: string | null;
+  timestamp_sec: number;
+  timestamp_label: string;
+  method: string;
+  confidence: number;
+  created_at: string;
+}
+
+export interface SocialCapture {
+  id: string;
+  brand_id: string;
+  brand_name?: string | null;
+  channel_id?: string | null;
+  platform: string;
+  content_type: string;
+  author_handle: string;
+  post_url?: string | null;
+  caption: string;
+  hashtag_or_location?: string | null;
+  screenshot_url?: string | null;
+  confidence: number;
+  captured_at: string;
+}
+
+export interface BrandMiniDash {
+  brand: BrandProgress;
+  cctv_sources: MediaSource[];
+  cctv_detections: DetectionEvent[];
+  livestream_timestamps: LivestreamTimestamp[];
+  social_captures: SocialCapture[];
+  recent_alerts: AlertNotification[];
+}
+
+export interface BrandSummaryTile {
+  id: string;
+  name: string;
+  tier: string;
+  logo_url?: string | null;
+  exposure_score: number;
+  contract_completion_pct: number;
+  health: BrandHealth;
+  cctv_hits: number;
+  livestream_timestamps_count: number;
+  social_captures_count: number;
+  open_alerts: number;
+}
+
 export interface DashboardSummary {
   phase: string;
   cv_connected: boolean;
   status_connected: boolean;
-  active_feeds: number | null;
-  monitored_brands: number | null;
+  active_feeds: number;
+  total_sources: number;
+  monitored_brands: number;
+  monitored_channels: number;
   avg_contract_completion_pct: number | null;
-  open_alerts: number | null;
+  open_alerts: number;
+  brands: BrandSummaryTile[];
   recent_alerts: AlertNotification[];
 }

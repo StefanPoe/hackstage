@@ -4,10 +4,11 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from database import EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, init_db
+from database import EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, get_connection, init_db
+from routers.channels import router as channels_router
 from routers.cv import router as cv_router
 from routers.status import router as status_router
-from schemas import DashboardSummary, HealthResponse
+from schemas import BrandSummaryTile, DashboardSummary, HealthResponse
 from services import status_engine
 from ws_manager import broadcaster
 
@@ -21,8 +22,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="SPONSURF API",
-    version="0.2.0",
-    description="SPONSURF sponsor intelligence backend bridging Computer Vision feeds and Brand Status/Alerts.",
+    version="0.3.0",
+    description="SPONSURF sponsor intelligence backend bridging Computer Vision feeds, Organizer Channel Scrapers, and Brand Status/Alerts.",
     lifespan=lifespan,
 )
 
@@ -39,7 +40,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Ensure static media directories exist before mounting
 for _d in (LOGOS_DIR, EVIDENCE_DIR, UPLOADS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
@@ -49,6 +49,7 @@ app.mount("/media/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploa
 
 app.include_router(cv_router)
 app.include_router(status_router)
+app.include_router(channels_router)
 
 
 @app.get("/api/health", response_model=HealthResponse)
@@ -56,24 +57,94 @@ async def health() -> HealthResponse:
     return HealthResponse(
         timestamp=datetime.now(timezone.utc),
         modules={
-            "main_dash": "bridge_ready",
-            "cv": "phase_2_active",
-            "status": "phase_2_active",
+            "main_dash": "live",
+            "cv": "live",
+            "status": "live",
+            "channels": "live",
         },
     )
 
 
 @app.get("/api/dashboard/summary", response_model=DashboardSummary)
 async def dashboard_summary() -> DashboardSummary:
+    brands = status_engine.list_brands()
+    alerts = status_engine.list_alerts(include_acknowledged=False)
+
+    conn = get_connection()
+    try:
+        active_feeds = int(
+            conn.execute("SELECT COUNT(*) FROM media_sources WHERE state = 'live'").fetchone()[0]
+        )
+        total_sources = int(conn.execute("SELECT COUNT(*) FROM media_sources").fetchone()[0])
+        monitored_channels = int(conn.execute("SELECT COUNT(*) FROM event_channels").fetchone()[0])
+
+        cctv_counts = {
+            r["brand_id"]: int(r["c"])
+            for r in conn.execute(
+                """
+                SELECT d.brand_id, COUNT(*) AS c
+                FROM detection_events d
+                LEFT JOIN media_sources s ON s.id = d.source_id
+                WHERE COALESCE(s.source_type, 'cctv') = 'cctv'
+                GROUP BY d.brand_id
+                """
+            ).fetchall()
+        }
+        ls_counts = {
+            r["brand_id"]: int(r["c"])
+            for r in conn.execute(
+                "SELECT brand_id, COUNT(*) AS c FROM livestream_timestamps GROUP BY brand_id"
+            ).fetchall()
+        }
+        social_counts = {
+            r["brand_id"]: int(r["c"])
+            for r in conn.execute(
+                "SELECT brand_id, COUNT(*) AS c FROM social_captures GROUP BY brand_id"
+            ).fetchall()
+        }
+        alert_counts: dict[str, int] = {}
+        for a in alerts:
+            bid = a.get("brand_id")
+            if bid:
+                alert_counts[bid] = alert_counts.get(bid, 0) + 1
+    finally:
+        conn.close()
+
+    avg_pct = (
+        round(sum(float(b["contract_completion_pct"]) for b in brands) / len(brands), 1)
+        if brands
+        else None
+    )
+
+    tiles = [
+        BrandSummaryTile(
+            id=b["id"],
+            name=b["name"],
+            tier=b["tier"],
+            logo_url=b.get("logo_url"),
+            exposure_score=float(b["exposure_score"]),
+            contract_completion_pct=float(b["contract_completion_pct"]),
+            health=b["health"],
+            cctv_hits=cctv_counts.get(b["id"], 0),
+            livestream_timestamps_count=ls_counts.get(b["id"], 0),
+            social_captures_count=social_counts.get(b["id"], 0),
+            open_alerts=alert_counts.get(b["id"], 0),
+        )
+        for b in brands
+    ]
+
     return DashboardSummary(
-        phase="phase-2",
-        cv_connected=False,
-        status_connected=False,
-        active_feeds=None,
-        monitored_brands=None,
-        avg_contract_completion_pct=None,
-        open_alerts=None,
-        recent_alerts=[],
+        phase="phase-3",
+        cv_connected=True,
+        status_connected=True,
+        active_feeds=active_feeds,
+        total_sources=total_sources,
+        monitored_brands=len(brands),
+        monitored_channels=monitored_channels,
+        avg_contract_completion_pct=avg_pct,
+        open_alerts=len(alerts),
+        brands=tiles,
+        recent_alerts=alerts[:15],
     )
 
 

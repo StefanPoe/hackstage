@@ -11,44 +11,38 @@ interface LayoutProps {
 function routeBreadcrumb(pathname: string) {
   if (pathname.startsWith("/cv")) return "computer-vision";
   if (pathname.startsWith("/status")) return "status";
+  if (pathname.startsWith("/brands/")) return "brand-dash";
   return "main-dash";
+}
+
+function formatClock(iso: string) {
+  try {
+    return new Date(iso).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+  } catch {
+    return "--:--:--";
+  }
 }
 
 export function Layout({ system }: LayoutProps) {
   const location = useLocation();
   const crumb = routeBreadcrumb(location.pathname);
-  const [clock, setClock] = useState(() =>
-    new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    }),
-  );
-  const [connectedAt] = useState(() =>
-    new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    }),
-  );
+  const [clock, setClock] = useState(() => formatClock(new Date().toISOString()));
+  const [connectedAt] = useState(() => formatClock(new Date().toISOString()));
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      setClock(
-        new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: false,
-        }),
-      );
+      setClock(formatClock(new Date().toISOString()));
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
 
   const alerts = system.summary?.recent_alerts ?? [];
+  const totalCount = alerts.length + system.liveEvents.length + 1;
 
   return (
     <div className="flex min-h-screen bg-[#171614] text-zinc-100">
@@ -105,45 +99,72 @@ export function Layout({ system }: LayoutProps) {
             </span>
           </div>
           <span className="rounded border border-[#7F557D]/60 bg-[#7F557D]/25 px-1.5 py-0.5 font-mono text-[10px] text-[#DEC0DC] tabular-nums">
-            {alerts.length + 1}
+            {totalCount}
           </span>
         </div>
 
         {/* Live Feed Stream */}
         <div className="flex-1 space-y-2 overflow-y-auto p-3">
-          {alerts.map((alert) => (
+          {/* Open Alerts from Status Engine */}
+          {alerts.map((alert) => {
+            const sevClass =
+              alert.severity === "critical"
+                ? "border-rose-500/50 bg-rose-500/15 text-rose-300"
+                : alert.severity === "warning"
+                  ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+                  : "border-[#7F557D]/60 bg-[#7F557D]/25 text-[#DEC0DC]";
+            return (
+              <div
+                key={alert.id}
+                className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3"
+              >
+                <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                  <span className={`rounded border px-1.5 py-0.5 uppercase ${sevClass}`}>
+                    {alert.severity}
+                  </span>
+                  <span className="text-zinc-400 tabular-nums">
+                    {formatClock(alert.created_at)}
+                  </span>
+                </div>
+                <div className="mt-2 text-xs font-medium text-zinc-100">
+                  {alert.title}
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                  {alert.message}
+                </p>
+                {alert.suggestion && (
+                  <div className="mt-2 rounded border border-[#726E97]/50 bg-[#726E97]/20 px-2 py-1.5 text-[11px] text-[#CFCCE8]">
+                    {alert.suggestion}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {/* Real-time WebSocket Detections & Scan Events */}
+          {system.liveEvents.map((ev) => (
             <div
-              key={alert.id}
+              key={ev.id}
               className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3"
             >
               <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                <span className="rounded border border-[#7F557D]/60 bg-[#7F557D]/25 px-1.5 py-0.5 uppercase text-[#DEC0DC]">
-                  {alert.source_module}
+                <span className="rounded border border-[#726E97]/60 bg-[#726E97]/25 px-1.5 py-0.5 text-[#CFCCE8]">
+                  {ev.module}
                 </span>
                 <span className="text-zinc-400 tabular-nums">
-                  {new Date(alert.created_at).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    second: "2-digit",
-                    hour12: false,
-                  })}
+                  {formatClock(ev.timestamp)}
                 </span>
               </div>
-              <div className="mt-2 text-xs font-medium text-zinc-100">
-                {alert.title}
+              <div className="mt-1.5 text-xs font-medium text-zinc-100">
+                {ev.title}
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-                {alert.message}
+              <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+                {ev.message}
               </p>
-              {alert.suggestion && (
-                <div className="mt-2 rounded border border-[#726E97]/50 bg-[#726E97]/20 px-2 py-1.5 text-[11px] text-[#CFCCE8]">
-                  {alert.suggestion}
-                </div>
-              )}
             </div>
           ))}
 
-          {/* Real System Event Entry */}
+          {/* System Heartbeat Entry */}
           <div className="rounded-md border border-[#2F2D2A] bg-[#1E1D1B] p-3">
             <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
               <span className="rounded border border-[#726E97]/60 bg-[#726E97]/25 px-1.5 py-0.5 text-[#CFCCE8]">
@@ -156,7 +177,7 @@ export function Layout({ system }: LayoutProps) {
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
               {system.wsOnline
-                ? "Linked to /ws/events. Live CV hits, brand status updates, and AI suggestions will stream here."
+                ? "Linked to /ws/events. Live CV hits, channel scrapes, and brand alerts stream here."
                 : "Connecting to FastAPI backend on 127.0.0.1:8000..."}
             </p>
           </div>

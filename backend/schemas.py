@@ -8,12 +8,14 @@ SourceState = Literal["idle", "live", "paused", "error"]
 DetectionKind = Literal["logo_screentime", "audio_shoutout", "stand_people", "social_mention"]
 BrandHealth = Literal["on_track", "at_risk", "behind", "completed"]
 AlertSeverity = Literal["info", "warning", "critical"]
+ChannelPlatform = Literal["instagram", "youtube", "tiktok", "hashtag", "location"]
+SocialContentType = Literal["post", "story", "reel", "tiktok", "hashtag", "location"]
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     service: str = "sponsurf-api"
-    phase: str = "phase-2"
+    phase: str = "phase-3"
     timestamp: datetime
     modules: dict[str, str]
 
@@ -126,12 +128,89 @@ class AlertNotification(BaseModel):
     created_at: datetime
 
 
+class EventChannelCreate(BaseModel):
+    platform: ChannelPlatform
+    identifier: str = Field(min_length=1, max_length=200, description="@username, #hashtag, or festival location")
+    display_name: Optional[str] = None
+    content_types: list[str] = Field(default_factory=list)
+
+
+class EventChannel(BaseModel):
+    id: str
+    platform: ChannelPlatform
+    identifier: str
+    display_name: str
+    content_types: list[str] = Field(default_factory=list)
+    status: str = "idle"
+    last_scanned_at: Optional[datetime] = None
+    items_found: int = 0
+    created_at: datetime
+
+
+class LivestreamTimestamp(BaseModel):
+    id: str
+    brand_id: str
+    brand_name: Optional[str] = None
+    channel_id: Optional[str] = None
+    source_id: Optional[str] = None
+    livestream_title: str
+    livestream_url: str
+    deep_link_url: Optional[str] = None
+    timestamp_sec: int = 0
+    timestamp_label: str
+    method: str = "ocr"
+    confidence: float = Field(ge=0.0, le=1.0, default=0.0)
+    created_at: datetime
+
+
+class SocialCapture(BaseModel):
+    id: str
+    brand_id: str
+    brand_name: Optional[str] = None
+    channel_id: Optional[str] = None
+    platform: str
+    content_type: str = "post"
+    author_handle: str
+    post_url: Optional[str] = None
+    caption: str = ""
+    hashtag_or_location: Optional[str] = None
+    screenshot_url: Optional[str] = None
+    confidence: float = Field(ge=0.0, le=1.0, default=0.0)
+    captured_at: datetime
+
+
+class BrandMiniDash(BaseModel):
+    brand: BrandProgress
+    cctv_sources: list[MediaSource] = Field(default_factory=list)
+    cctv_detections: list[DetectionEvent] = Field(default_factory=list)
+    livestream_timestamps: list[LivestreamTimestamp] = Field(default_factory=list)
+    social_captures: list[SocialCapture] = Field(default_factory=list)
+    recent_alerts: list[AlertNotification] = Field(default_factory=list)
+
+
+class BrandSummaryTile(BaseModel):
+    id: str
+    name: str
+    tier: str
+    logo_url: Optional[str] = None
+    exposure_score: float = 0.0
+    contract_completion_pct: float = 0.0
+    health: BrandHealth = "on_track"
+    cctv_hits: int = 0
+    livestream_timestamps_count: int = 0
+    social_captures_count: int = 0
+    open_alerts: int = 0
+
+
 class DashboardSummary(BaseModel):
-    phase: str = "phase-2"
-    cv_connected: bool = False
-    status_connected: bool = False
-    active_feeds: Optional[int] = None
-    monitored_brands: Optional[int] = None
+    phase: str = "phase-3"
+    cv_connected: bool = True
+    status_connected: bool = True
+    active_feeds: int = 0
+    total_sources: int = 0
+    monitored_brands: int = 0
+    monitored_channels: int = 0
     avg_contract_completion_pct: Optional[float] = None
-    open_alerts: Optional[int] = None
+    open_alerts: int = 0
+    brands: list[BrandSummaryTile] = Field(default_factory=list)
     recent_alerts: list[AlertNotification] = Field(default_factory=list)

@@ -100,6 +100,51 @@ def init_db() -> None:
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE SET NULL
             );
+
+            CREATE TABLE IF NOT EXISTS event_channels (
+                id TEXT PRIMARY KEY,
+                platform TEXT NOT NULL,
+                identifier TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                content_types_json TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'idle',
+                last_scanned_at TEXT,
+                items_found INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS livestream_timestamps (
+                id TEXT PRIMARY KEY,
+                brand_id TEXT NOT NULL,
+                channel_id TEXT,
+                source_id TEXT,
+                livestream_title TEXT NOT NULL,
+                livestream_url TEXT NOT NULL,
+                timestamp_sec INTEGER NOT NULL DEFAULT 0,
+                timestamp_label TEXT NOT NULL,
+                method TEXT NOT NULL DEFAULT 'ocr',
+                confidence REAL NOT NULL DEFAULT 0.0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE,
+                FOREIGN KEY (channel_id) REFERENCES event_channels(id) ON DELETE SET NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS social_captures (
+                id TEXT PRIMARY KEY,
+                brand_id TEXT NOT NULL,
+                channel_id TEXT,
+                platform TEXT NOT NULL,
+                content_type TEXT NOT NULL DEFAULT 'post',
+                author_handle TEXT NOT NULL,
+                post_url TEXT,
+                caption TEXT NOT NULL DEFAULT '',
+                hashtag_or_location TEXT,
+                screenshot_url TEXT,
+                confidence REAL NOT NULL DEFAULT 0.0,
+                captured_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (brand_id) REFERENCES brands(id) ON DELETE CASCADE,
+                FOREIGN KEY (channel_id) REFERENCES event_channels(id) ON DELETE SET NULL
+            );
             """
         )
         _ensure_column(conn, "brands", "logo_url", "TEXT")
