@@ -13,24 +13,24 @@ const NAV_ITEMS = [
     label: "Main Dash",
     code: "00",
     icon: LayoutGrid,
-    activeBar: "bg-zinc-200",
-    iconActive: "text-zinc-100",
+    activeBar: "bg-indigo-300",
+    iconActive: "text-indigo-200",
   },
   {
     to: "/cv",
     label: "Computer Vision",
     code: "01",
     icon: Camera,
-    activeBar: "bg-sky-400",
-    iconActive: "text-sky-400",
+    activeBar: "bg-blue-400",
+    iconActive: "text-blue-400",
   },
   {
     to: "/status",
     label: "Status",
     code: "02",
     icon: ShieldCheck,
-    activeBar: "bg-emerald-400",
-    iconActive: "text-emerald-400",
+    activeBar: "bg-violet-400",
+    iconActive: "text-violet-400",
   },
 ];
 
@@ -150,7 +150,7 @@ export function Layout({ system }: LayoutProps) {
                 <span className="flex items-center gap-1.5 text-zinc-200">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      system.apiOnline ? "bg-emerald-400" : "bg-amber-400"
+                      system.apiOnline ? "bg-sky-400" : "bg-zinc-600"
                     }`}
                   />
                   {system.apiOnline ? "UP" : "DOWN"}
@@ -161,7 +161,7 @@ export function Layout({ system }: LayoutProps) {
                 <span className="flex items-center gap-1.5 text-zinc-200">
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      system.wsOnline ? "bg-sky-400" : "bg-zinc-600"
+                      system.wsOnline ? "bg-indigo-400" : "bg-zinc-600"
                     }`}
                   />
                   {system.wsOnline ? "LIVE" : "WAIT"}
@@ -187,8 +187,8 @@ export function Layout({ system }: LayoutProps) {
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   system.apiOnline && system.wsOnline
-                    ? "bg-emerald-400"
-                    : "bg-amber-400"
+                    ? "bg-sky-400"
+                    : "bg-zinc-600"
                 }`}
               />
               <span>

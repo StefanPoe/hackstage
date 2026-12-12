@@ -33,7 +33,7 @@ export function ComputerVisionPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded border border-sky-500/30 bg-sky-500/10 text-sky-400">
+          <div className="flex h-8 w-8 items-center justify-center rounded border border-blue-500/30 bg-blue-500/10 text-blue-400">
             <Camera className="h-4 w-4" />
           </div>
           <div>
@@ -55,7 +55,7 @@ export function ComputerVisionPage() {
         </Link>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-zinc-800/90 border-t-2 border-t-sky-500/80 bg-[#111114]">
+      <div className="overflow-hidden rounded-lg border border-zinc-800/90 border-t-2 border-t-blue-500/80 bg-[#111114]">
         <div className="border-b border-zinc-800/90 bg-[#141418] px-4 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
           Planned Pipeline Modules
         </div>
@@ -67,7 +67,7 @@ export function ComputerVisionPage() {
             >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-[11px] text-sky-400/90">{m.id}</span>
+                  <span className="font-mono text-[11px] text-blue-400/90">{m.id}</span>
                   <span className="text-sm font-medium text-zinc-100">{m.title}</span>
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-400">{m.detail}</p>

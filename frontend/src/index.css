@@ -19,20 +19,20 @@
 
 /* Machined chrome / brushed-metal tactile buttons */
 .btn-chrome {
-  background: linear-gradient(180deg, #27272d 0%, #18181c 52%, #131317 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, #2b2c34 0%, #191a20 52%, #131419 100%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
     0 1px 2px rgba(0, 0, 0, 0.55);
   transition: all 140ms ease;
 }
 
 .btn-chrome:hover {
-  background: linear-gradient(180deg, #32323b 0%, #1f1f25 52%, #18181d 100%);
-  border-color: rgba(255, 255, 255, 0.26);
+  background: linear-gradient(180deg, #363844 0%, #21222a 52%, #181920 100%);
+  border-color: rgba(255, 255, 255, 0.28);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
     inset 0 -1px 0 rgba(0, 0, 0, 0.5),
     0 2px 8px rgba(0, 0, 0, 0.6);
 }
@@ -42,45 +42,48 @@
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
-.btn-chrome-sky {
-  background: linear-gradient(180deg, #1b3448 0%, #112231 55%, #0d1a26 100%);
-  border: 1px solid rgba(56, 189, 248, 0.34);
+/* Cobalt chrome button (Computer Vision) */
+.btn-chrome-cobalt {
+  background: linear-gradient(180deg, #1e2f52 0%, #141f38 55%, #0f172b 100%);
+  border: 1px solid rgba(96, 165, 250, 0.38);
   box-shadow:
-    inset 0 1px 0 rgba(186, 230, 253, 0.26),
+    inset 0 1px 0 rgba(191, 219, 254, 0.28),
     inset 0 -1px 0 rgba(0, 0, 0, 0.55),
     0 1px 2px rgba(0, 0, 0, 0.5);
   transition: all 140ms ease;
 }
 
-.btn-chrome-sky:hover {
-  background: linear-gradient(180deg, #22435c 0%, #152b3e 55%, #102130 100%);
-  border-color: rgba(56, 189, 248, 0.58);
+.btn-chrome-cobalt:hover {
+  background: linear-gradient(180deg, #273e6b 0%, #19294a 55%, #121e38 100%);
+  border-color: rgba(96, 165, 250, 0.62);
   box-shadow:
-    inset 0 1px 0 rgba(224, 242, 254, 0.36),
-    0 2px 10px rgba(14, 165, 233, 0.18);
+    inset 0 1px 0 rgba(219, 234, 254, 0.38),
+    0 2px 10px rgba(59, 130, 246, 0.2);
 }
 
-.btn-chrome-emerald {
-  background: linear-gradient(180deg, #14362b 0%, #0e241d 55%, #0b1c17 100%);
-  border: 1px solid rgba(52, 211, 153, 0.34);
+/* Violet chrome button (Sponsor Status) */
+.btn-chrome-violet {
+  background: linear-gradient(180deg, #312152 0%, #201538 55%, #170f29 100%);
+  border: 1px solid rgba(167, 139, 250, 0.38);
   box-shadow:
-    inset 0 1px 0 rgba(167, 243, 208, 0.25),
+    inset 0 1px 0 rgba(221, 214, 254, 0.28),
     inset 0 -1px 0 rgba(0, 0, 0, 0.55),
     0 1px 2px rgba(0, 0, 0, 0.5);
   transition: all 140ms ease;
 }
 
-.btn-chrome-emerald:hover {
-  background: linear-gradient(180deg, #194537 0%, #122e25 55%, #0e241d 100%);
-  border-color: rgba(52, 211, 153, 0.58);
+.btn-chrome-violet:hover {
+  background: linear-gradient(180deg, #402b6b 0%, #2a1c4a 55%, #1e1436 100%);
+  border-color: rgba(167, 139, 250, 0.62);
   box-shadow:
-    inset 0 1px 0 rgba(209, 250, 229, 0.35),
-    0 2px 10px rgba(16, 185, 129, 0.18);
+    inset 0 1px 0 rgba(237, 233, 254, 0.38),
+    0 2px 10px rgba(139, 92, 246, 0.2);
 }
 
+/* Brushed chrome metallic brand mark */
 .chrome-mark {
-  background: linear-gradient(135deg, #f4f4f5 0%, #a1a1aa 45%, #3f3f46 100%);
+  background: linear-gradient(135deg, #f8fafc 0%, #c7d2fe 38%, #94a3b8 70%, #475569 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 1px 3px rgba(0, 0, 0, 0.6);
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 1px 3px rgba(0, 0, 0, 0.65);
 }
