@@ -40,6 +40,9 @@ class MediaSource(BaseModel):
     last_checked_at: Optional[datetime] = None
     perimeter: list[list[float]] = Field(default_factory=lambda: [list(pt) for pt in DEFAULT_PERIMETER])
     min_dwell_sec: int = 5
+    description: Optional[str] = None
+    brand_id: Optional[str] = None
+    brand_name: Optional[str] = None
 
 
 class SourcePerimeterUpdate(BaseModel):
@@ -54,6 +57,17 @@ class MediaSourceCreate(BaseModel):
     fps: Optional[float] = 1.0
     perimeter: Optional[list[list[float]]] = None
     min_dwell_sec: AllowedMinDwellSec = 5
+    description: Optional[str] = None
+    brand_id: Optional[str] = None
+    state: Optional[SourceState] = None
+
+
+class MediaSourceUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    url: Optional[str] = None
+    brand_id: Optional[str] = None
+    state: Optional[SourceState] = None
 
 
 class DetectionEvent(BaseModel):

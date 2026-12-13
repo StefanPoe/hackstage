@@ -6,15 +6,14 @@ import {
   AlertTriangle,
   ArrowLeft,
   Camera,
-  CheckCircle2,
+  Check,
   ExternalLink,
   Eye,
-  Pause,
-  Play,
-  Radio,
+  Monitor,
+  Pencil,
+  Plus,
   RefreshCw,
   ShieldCheck,
-  Square,
   Trash2,
   Upload,
   Video,
@@ -30,7 +29,7 @@ import type {
 } from "../types/contracts";
 import { LiveVideoMonitor } from "../components/LiveVideoMonitor";
 
-type InputTab = "cctv" | "simulator";
+type InputTab = "live" | "archive" | "sources";
 
 interface CvStatusResponse {
   module: string;
@@ -39,8 +38,6 @@ interface CvStatusResponse {
   active_count: number;
   detection_count: number;
   brands_count: number;
-  simulator_running: boolean;
-  simulator_ticks?: number;
   engine_mode?: string;
   supported_sources: SourceType[];
 }
@@ -49,14 +46,6 @@ interface ActionNotice {
   tone: "info" | "success" | "error";
   text: string;
 }
-
-const SOURCE_LABELS: Record<SourceType, string> = {
-  cctv: "CCTV",
-  youtube_live: "YouTube Live",
-  social_post: "Social post",
-  tiktok: "TikTok",
-  tagged_post: "Tagged post",
-};
 
 const KIND_LABELS: Record<DetectionKind, string> = {
   logo_screentime: "Logo screentime",
@@ -90,28 +79,15 @@ function formatDetectionValue(kind: DetectionKind, value: number): string {
   }
 }
 
-function sourceStatePill(state: SourceState): { dot: string; badge: string } {
+function cameraStatusDot(state: SourceState): string {
   switch (state) {
     case "live":
-      return {
-        dot: "bg-emerald-400",
-        badge: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-      };
-    case "paused":
-      return {
-        dot: "bg-zinc-400",
-        badge: "border-[#2F2D2A] bg-[#151412] text-zinc-400",
-      };
+      return "bg-emerald-400";
     case "error":
-      return {
-        dot: "bg-rose-400",
-        badge: "border-rose-500/40 bg-rose-500/15 text-rose-300",
-      };
+      return "bg-rose-400";
+    case "paused":
     case "idle":
-      return {
-        dot: "bg-zinc-500",
-        badge: "border-[#2F2D2A] bg-[#151412] text-zinc-500",
-      };
+      return "bg-zinc-500";
   }
 }
 
@@ -134,6 +110,17 @@ function isPlayableArchiveVideo(s: MediaSource): boolean {
   return /\.(mp4|mov|webm|m4v)(\?.*)?$/.test(url);
 }
 
+function resolveBrandName(
+  cam: MediaSource,
+  brands: BrandProgress[],
+): string | null {
+  if (cam.brand_name && cam.brand_name.trim()) {
+    return cam.brand_name.trim();
+  }
+  if (!cam.brand_id) return null;
+  return brands.find((b) => b.id === cam.brand_id)?.name ?? null;
+}
+
 export function ComputerVisionPage() {
   // Core CV + Brand state
   const [status, setStatus] = useState<CvStatusResponse | null>(null);
@@ -144,8 +131,7 @@ export function ComputerVisionPage() {
   const [wsLive, setWsLive] = useState(false);
 
   // Navigation & filter state
-  const [activeTab, setActiveTab] = useState<InputTab>("cctv");
-  const [sourceFilter, setSourceFilter] = useState<SourceType | "all">("all");
+  const [activeTab, setActiveTab] = useState<InputTab>("live");
   const [kindFilter, setKindFilter] = useState<DetectionKind | "all">("all");
   const [detectionSourceFilter, setDetectionSourceFilter] = useState<string>("all");
   const [lightboxEvent, setLightboxEvent] = useState<DetectionEvent | null>(null);
@@ -163,12 +149,24 @@ export function ComputerVisionPage() {
   const [cctvUploading, setCctvUploading] = useState(false);
   const [cctvNotice, setCctvNotice] = useState<ActionNotice | null>(null);
 
-  // Simulator controls
-  const [simBusy, setSimBusy] = useState(false);
-  const [simNotice, setSimNotice] = useState<ActionNotice | null>(null);
+  // Add New Camera modal state
+  const [addCameraOpen, setAddCameraOpen] = useState(false);
+  const [newCamName, setNewCamName] = useState("");
+  const [newCamDescription, setNewCamDescription] = useState("");
+  const [newCamUrl, setNewCamUrl] = useState("webcam://local-browser");
+  const [newCamBrandId, setNewCamBrandId] = useState("");
+  const [newCamActive, setNewCamActive] = useState(true);
+  const [newCamSubmitting, setNewCamSubmitting] = useState(false);
+  const [newCamError, setNewCamError] = useState<string | null>(null);
 
-  // Source mutations
+  // Active Sources inline edit & mutation state
   const [busySourceId, setBusySourceId] = useState<string | null>(null);
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editBrandId, setEditBrandId] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   // Fetch all CV & brand data
   const fetchAll = useCallback(async () => {
@@ -267,11 +265,6 @@ export function ComputerVisionPage() {
                 prev.filter((d) => d.source_id !== deletedId),
               );
             }
-          } else if (msg.type === "cv.simulator") {
-            const running = Boolean(msg.payload["running"]);
-            setStatus((prev) =>
-              prev ? { ...prev, simulator_running: running } : prev,
-            );
           }
         } catch {
           // Ignore malformed payloads
@@ -298,21 +291,27 @@ export function ComputerVisionPage() {
     };
   }, []);
 
-  // Close lightbox on Escape key
+  // Close modals on Escape key
   useEffect(() => {
-    if (!lightboxEvent) return;
+    if (!lightboxEvent && !addCameraOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightboxEvent(null);
+      if (e.key === "Escape") {
+        setLightboxEvent(null);
+        setAddCameraOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightboxEvent]);
+  }, [lightboxEvent, addCameraOpen]);
 
-  // Tab 1: Upload CCTV video/image
+  // Archive upload handler
   const handleCctvUpload = async (e: FormEvent) => {
     e.preventDefault();
     if (!cctvFile) {
-      setCctvNotice({ tone: "error", text: "Select an MP4/MOV video or JPG/PNG frame first." });
+      setCctvNotice({
+        tone: "error",
+        text: "Select an MP4/MOV video or JPG/PNG frame first.",
+      });
       return;
     }
     setCctvUploading(true);
@@ -331,7 +330,6 @@ export function ComputerVisionPage() {
       const data = (await res.json()) as {
         message?: string;
         detail?: string;
-        detections?: DetectionEvent[];
       };
       if (!res.ok) {
         setCctvNotice({ tone: "error", text: data.detail || "Upload failed" });
@@ -352,45 +350,73 @@ export function ComputerVisionPage() {
     }
   };
 
-  // Tab 2: Simulator Start / Stop
-  const handleToggleSimulator = async () => {
-    const running = Boolean(status?.simulator_running);
-    setSimBusy(true);
-    setSimNotice(null);
+  // Add New CCTV Camera modal handlers
+  const openAddCameraModal = () => {
+    setNewCamName("");
+    setNewCamDescription("");
+    setNewCamUrl("webcam://local-browser");
+    setNewCamBrandId("");
+    setNewCamActive(true);
+    setNewCamError(null);
+    setAddCameraOpen(true);
+  };
+
+  const handleCreateCamera = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmedName = newCamName.trim();
+    if (!trimmedName) {
+      setNewCamError("Camera name is required.");
+      return;
+    }
+    setNewCamSubmitting(true);
+    setNewCamError(null);
     try {
-      const endpoint = running ? "/api/cv/simulate/stop" : "/api/cv/simulate/start";
-      const res = await fetch(endpoint, { method: "POST" });
-      const data = (await res.json()) as {
-        simulator_running?: boolean;
-        message?: string;
-        detail?: string;
-      };
+      const res = await fetch("/api/cv/sources", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          description: newCamDescription.trim() || null,
+          source_type: "cctv",
+          url: newCamUrl.trim() || "webcam://local-browser",
+          brand_id: newCamBrandId || null,
+          state: newCamActive ? "live" : "idle",
+        }),
+      });
+      const data = (await res.json()) as MediaSource & { detail?: string };
       if (!res.ok) {
-        setSimNotice({ tone: "error", text: data.detail || "Simulator command failed" });
-      } else {
-        setSimNotice({
-          tone: data.simulator_running ? "success" : "info",
-          text: data.message || (running ? "Simulator stopped." : "Simulator started."),
-        });
-        await fetchAll();
+        setNewCamError(data.detail || "Failed to create camera source.");
+        return;
       }
+      setSources((prev) => {
+        if (prev.some((s) => s.id === data.id)) {
+          return prev.map((s) => (s.id === data.id ? data : s));
+        }
+        return [data, ...prev];
+      });
+      setAddCameraOpen(false);
+      await fetchAll();
     } catch {
-      setSimNotice({ tone: "error", text: "Network error toggling simulator." });
+      setNewCamError("Network error creating camera source.");
     } finally {
-      setSimBusy(false);
+      setNewCamSubmitting(false);
     }
   };
 
-  // Source actions (toggle state / delete)
-  const handleToggleSourceState = async (src: MediaSource) => {
-    const nextState: SourceState = src.state === "live" ? "paused" : "live";
-    setBusySourceId(src.id);
+  // Source mutations (toggle ON/OFF switch, inline edit, delete)
+  const handleToggleCameraSwitch = async (cam: MediaSource) => {
+    const isLive = cam.state === "live";
+    const nextState: SourceState = isLive ? "idle" : "live";
+    setBusySourceId(cam.id);
     try {
-      const res = await fetch(`/api/cv/sources/${encodeURIComponent(src.id)}/state`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ state: nextState }),
-      });
+      const res = await fetch(
+        `/api/cv/sources/${encodeURIComponent(cam.id)}/state`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state: nextState }),
+        },
+      );
       if (res.ok) {
         const updated = (await res.json()) as MediaSource;
         setSources((prev) =>
@@ -403,17 +429,72 @@ export function ComputerVisionPage() {
     }
   };
 
+  const startEditingSource = (cam: MediaSource) => {
+    setEditingSourceId(cam.id);
+    setEditName(cam.name);
+    setEditDescription(cam.description ?? "");
+    setEditBrandId(cam.brand_id ?? "");
+    setEditError(null);
+  };
+
+  const cancelEditingSource = () => {
+    setEditingSourceId(null);
+    setEditError(null);
+  };
+
+  const handleSaveSourceEdit = async (e: FormEvent, camId: string) => {
+    e.preventDefault();
+    const trimmedName = editName.trim();
+    if (!trimmedName) {
+      setEditError("Camera name is required.");
+      return;
+    }
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      const res = await fetch(`/api/cv/sources/${encodeURIComponent(camId)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          description: editDescription.trim() || null,
+          brand_id: editBrandId || null,
+        }),
+      });
+      const data = (await res.json()) as MediaSource & { detail?: string };
+      if (!res.ok) {
+        setEditError(data.detail || "Failed to update camera.");
+        return;
+      }
+      setSources((prev) =>
+        prev.map((item) => (item.id === data.id ? data : item)),
+      );
+      setEditingSourceId(null);
+      await fetchAll();
+    } catch {
+      setEditError("Network error saving camera changes.");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   const handleDeleteSource = async (sourceId: string) => {
     setBusySourceId(sourceId);
     try {
-      const res = await fetch(`/api/cv/sources/${encodeURIComponent(sourceId)}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(
+        `/api/cv/sources/${encodeURIComponent(sourceId)}`,
+        {
+          method: "DELETE",
+        },
+      );
       if (res.ok) {
         setSources((prev) => prev.filter((s) => s.id !== sourceId));
         setDetections((prev) => prev.filter((d) => d.source_id !== sourceId));
         if (detectionSourceFilter === sourceId) {
           setDetectionSourceFilter("all");
+        }
+        if (editingSourceId === sourceId) {
+          setEditingSourceId(null);
         }
         await fetchAll();
       }
@@ -434,16 +515,21 @@ export function ComputerVisionPage() {
     [sources],
   );
 
+  const cctvSources = useMemo(
+    () => sources.filter((s) => s.source_type === "cctv"),
+    [sources],
+  );
+
+  const liveCctvCount = useMemo(
+    () => cctvSources.filter((s) => s.state === "live").length,
+    [cctvSources],
+  );
+
   const sourceMap = useMemo(() => {
     const map = new Map<string, MediaSource>();
     for (const s of sources) map.set(s.id, s);
     return map;
   }, [sources]);
-
-  const filteredSources = useMemo(() => {
-    if (sourceFilter === "all") return sources;
-    return sources.filter((s) => s.source_type === sourceFilter);
-  }, [sources, sourceFilter]);
 
   const archiveVideos = useMemo(
     () => sources.filter(isPlayableArchiveVideo),
@@ -456,6 +542,11 @@ export function ComputerVisionPage() {
       archiveVideos[0] ??
       null,
     [archiveVideos, selectedArchiveId],
+  );
+
+  const selectedWebcamBrandName = useMemo(
+    () => brands.find((b) => b.id === cameraStandBrandId)?.name,
+    [brands, cameraStandBrandId],
   );
 
   const webcamSourceObj = useMemo<MediaSource>(() => {
@@ -478,7 +569,10 @@ export function ComputerVisionPage() {
   const filteredDetections = useMemo(() => {
     return detections.filter((d) => {
       if (kindFilter !== "all" && d.kind !== kindFilter) return false;
-      if (detectionSourceFilter !== "all" && d.source_id !== detectionSourceFilter) {
+      if (
+        detectionSourceFilter !== "all" &&
+        d.source_id !== detectionSourceFilter
+      ) {
         return false;
       }
       return true;
@@ -519,8 +613,8 @@ export function ComputerVisionPage() {
               </span>
             </div>
             <p className="mt-1 text-xs text-zinc-400">
-              Multi-source sponsor ingestion across CCTV/webcam, YouTube livestreams,
-              social feeds, and offline-safe simulation.
+              Multi-source sponsor ingestion across live CCTV &amp; webcam feeds,
+              recorded archive footage, and fleet camera controls.
             </p>
           </div>
         </div>
@@ -548,15 +642,17 @@ export function ComputerVisionPage() {
       {showZeroBrandsBanner && (
         <div className="flex flex-col justify-between gap-3 rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#7F557D] bg-[#1E1D1B] px-4 py-4 sm:flex-row sm:items-center">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-1 h-4 w-4 shrink-0 text-amber-300" strokeWidth={1.5} />
+            <AlertTriangle
+              className="mt-1 h-4 w-4 shrink-0 text-[#7F557D]"
+              strokeWidth={1.5}
+            />
             <div>
               <div className="text-xs font-semibold text-zinc-100">
                 No partner brands registered yet
               </div>
               <p className="mt-1 text-xs text-zinc-400">
-                CV detectors and the Live Event Simulator only emit detections for
-                brands stored in SQLite. Add at least one sponsor brand (with
-                keywords or logo) first.
+                CV detectors only emit detections for brands stored in SQLite.
+                Add at least one sponsor brand (with keywords or logo) first.
               </p>
             </div>
           </div>
@@ -621,37 +717,38 @@ export function ComputerVisionPage() {
             <span className="flex items-center gap-2">
               <span
                 className={`h-2 w-2 rounded-full ${
-                  status?.simulator_running ? "bg-emerald-400" : "bg-zinc-500"
+                  liveCctvCount > 0 ? "bg-emerald-400" : "bg-zinc-500"
                 }`}
               />
-              Simulator
+              CCTV fleet
             </span>
-            <span className="text-zinc-500 tabular-nums">4s tick</span>
+            <span className="text-zinc-500 tabular-nums">
+              {registeredBrandsCount} brand{registeredBrandsCount === 1 ? "" : "s"}
+            </span>
           </div>
-          <div className="mt-2 flex items-center gap-2 font-mono text-lg font-semibold tabular-nums">
-            <span
-              className={
-                status?.simulator_running ? "text-emerald-300" : "text-zinc-400"
-              }
-            >
-              {status?.simulator_running ? "Running" : "Standby"}
-            </span>
-            <span className="text-[11px] font-normal text-zinc-500 tabular-nums">
-              · {registeredBrandsCount} brand{registeredBrandsCount === 1 ? "" : "s"}
+          <div className="mt-2 flex items-baseline gap-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+            <span>{cctvSources.length}</span>
+            <span className="text-[11px] font-normal text-zinc-400">
+              · {liveCctvCount} live
             </span>
           </div>
         </div>
       </section>
 
-      {/* 2-Tab Input Console */}
+      {/* 3-Tab CV Console */}
       <section className="overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
         {/* Tab Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: "cctv", label: "CCTV & Live Webcam", icon: Camera },
-                { id: "simulator", label: "Live Event Simulator", icon: Radio },
+                { id: "live", label: "Live CCTV & Webcam", icon: Camera },
+                {
+                  id: "archive",
+                  label: "Archive Footage & Upload",
+                  icon: Upload,
+                },
+                { id: "sources", label: "Active Sources", icon: Monitor },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -669,8 +766,10 @@ export function ComputerVisionPage() {
                 >
                   <Icon className="h-4 w-4" strokeWidth={1.5} />
                   {tab.label}
-                  {tab.id === "simulator" && status?.simulator_running && (
-                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  {tab.id === "sources" && (
+                    <span className="rounded border border-[#2F2D2A] bg-[#151412] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 tabular-nums">
+                      {cctvSources.length}
+                    </span>
                   )}
                 </button>
               );
@@ -684,70 +783,83 @@ export function ComputerVisionPage() {
           )}
         </div>
 
-        {/* TAB 1: CCTV & Live Webcam */}
-        {activeTab === "cctv" && (
-          <div>
-            <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-              {/* Left: Live Webcam Monitor */}
-              <div className="space-y-3 p-4 lg:col-span-7">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                    <span className="text-xs font-medium text-zinc-100">
-                      Live webcam feed
-                    </span>
-                    <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
-                      1.5s auto-scan
-                    </span>
-                  </div>
-                </div>
-
-                {/* Camera Config Inputs */}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                      Camera label
-                    </label>
-                    <input
-                      type="text"
-                      value={cameraLabel}
-                      onChange={(e) => setCameraLabel(e.target.value)}
-                      placeholder="Main Stage Webcam"
-                      className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                      Stand crowd attribution (optional)
-                    </label>
-                    <select
-                      value={cameraStandBrandId}
-                      onChange={(e) => setCameraStandBrandId(e.target.value)}
-                      className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
-                    >
-                      <option value="">Auto-detect logos only</option>
-                      {brands.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          Count stand crowd for: {b.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <LiveVideoMonitor
-                  mode="webcam"
-                  source={webcamSourceObj}
-                  brandId={cameraStandBrandId || undefined}
-                  onDetection={() => void fetchAll()}
-                  onSourceUpdated={(upd) =>
-                    setSources((prev) => prev.map((s) => (s.id === upd.id ? upd : s)))
-                  }
-                />
+        {/* TAB 1: Live CCTV & Webcam */}
+        {activeTab === "live" && (
+          <div className="space-y-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                <span className="text-xs font-medium text-zinc-100">
+                  Live webcam &amp; CCTV monitor
+                </span>
+                <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+                  1.5s auto-scan
+                </span>
               </div>
 
-            {/* Right: Upload CCTV Video (MP4/MOV) or Snapshot */}
-            <div className="space-y-3 p-4 lg:col-span-5">
+              <button
+                type="button"
+                onClick={openAddCameraModal}
+                className="inline-flex items-center gap-1.5 rounded-none bg-[#726E97] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
+              >
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
+                Add New Camera
+              </button>
+            </div>
+
+            {/* Camera Config Inputs */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  Camera label
+                </label>
+                <input
+                  type="text"
+                  value={cameraLabel}
+                  onChange={(e) => setCameraLabel(e.target.value)}
+                  placeholder="Main Stage Webcam"
+                  className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  Stand crowd attribution (optional)
+                </label>
+                <select
+                  value={cameraStandBrandId}
+                  onChange={(e) => setCameraStandBrandId(e.target.value)}
+                  className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                >
+                  <option value="">Auto-detect logos only</option>
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      Count stand crowd for: {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <LiveVideoMonitor
+              mode="webcam"
+              source={webcamSourceObj}
+              brandId={cameraStandBrandId || undefined}
+              brandName={selectedWebcamBrandName}
+              onDetection={() => void fetchAll()}
+              onSourceUpdated={(upd) =>
+                setSources((prev) =>
+                  prev.map((s) => (s.id === upd.id ? upd : s)),
+                )
+              }
+            />
+          </div>
+        )}
+
+        {/* TAB 2: Archive Footage & Upload */}
+        {activeTab === "archive" && (
+          <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+            {/* Left: Upload CCTV Video (MP4/MOV) or Snapshot */}
+            <div className="space-y-3 p-4 lg:col-span-4">
               <div className="flex items-center gap-2">
                 <Upload className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
                 <span className="text-xs font-medium text-zinc-100">
@@ -755,20 +867,28 @@ export function ComputerVisionPage() {
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
-                Upload recorded venue footage (MP4, MOV, WEBM) or a still frame (JPG,
-                PNG). Frames are sampled, saved to uploads, and annotated evidence is
-                stored for inspection.
+                Upload recorded venue footage (MP4, MOV, WEBM) or a still frame
+                (JPG, PNG). Frames are sampled, saved to uploads, and annotated
+                evidence is stored for inspection.
               </p>
 
-              <form onSubmit={(e) => void handleCctvUpload(e)} className="space-y-3">
+              <form
+                onSubmit={(e) => void handleCctvUpload(e)}
+                className="space-y-3"
+              >
                 <div>
                   <label className="mb-1 block font-mono text-[11px] text-zinc-400">
                     Video or image file
                   </label>
                   <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#2F2D2A] bg-[#151412] px-3 py-4 text-center transition-colors hover:border-[#726E97]">
-                    <Upload className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                    <Upload
+                      className="h-4 w-4 text-zinc-400"
+                      strokeWidth={1.5}
+                    />
                     <span className="mt-2 text-xs text-zinc-100">
-                      {cctvFile ? cctvFile.name : "Choose MP4, MOV, JPG, or PNG"}
+                      {cctvFile
+                        ? cctvFile.name
+                        : "Choose MP4, MOV, JPG, or PNG"}
                     </span>
                     <span className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
                       {cctvFile
@@ -816,7 +936,9 @@ export function ComputerVisionPage() {
                   className="inline-flex w-full items-center justify-center gap-2 rounded-none bg-[#726E97] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
                 >
                   <Upload className="h-4 w-4" strokeWidth={1.5} />
-                  {cctvUploading ? "Uploading & Scanning..." : "Upload & Analyze CCTV Media"}
+                  {cctvUploading
+                    ? "Uploading & Scanning..."
+                    : "Upload & Analyze CCTV Media"}
                 </button>
               </form>
 
@@ -832,10 +954,9 @@ export function ComputerVisionPage() {
                 </div>
               )}
             </div>
-            </div>
 
-            {/* Archive Video Live Detection */}
-            <div className="space-y-3 border-t border-[#2F2D2A] p-4">
+            {/* Right: Archive Video Live Detection Player */}
+            <div className="space-y-3 p-4 lg:col-span-8">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
@@ -843,7 +964,8 @@ export function ComputerVisionPage() {
                     Archive Video Live Detection
                   </span>
                   <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
-                    {archiveVideos.length} clip{archiveVideos.length === 1 ? "" : "s"}
+                    {archiveVideos.length} clip
+                    {archiveVideos.length === 1 ? "" : "s"}
                   </span>
                 </div>
 
@@ -875,237 +997,402 @@ export function ComputerVisionPage() {
                   key={selectedArchive.id}
                   mode="archive"
                   source={selectedArchive}
-                  brandId={cameraStandBrandId || undefined}
+                  brandId={
+                    selectedArchive.brand_id || cameraStandBrandId || undefined
+                  }
+                  brandName={
+                    resolveBrandName(selectedArchive, brands) ||
+                    selectedWebcamBrandName
+                  }
                   onDetection={() => void fetchAll()}
                   onSourceUpdated={(upd) =>
-                    setSources((prev) => prev.map((s) => (s.id === upd.id ? upd : s)))
+                    setSources((prev) =>
+                      prev.map((s) => (s.id === upd.id ? upd : s)),
+                    )
                   }
                 />
               ) : (
-                <div className="rounded border border-dashed border-[#2F2D2A] bg-[#151412] px-4 py-8 text-center text-xs text-zinc-500">
-                  No uploaded archive videos (.mp4, .mov, .webm, .m4v) yet. Upload a
-                  recorded CCTV clip above to run live bounding-box detection, 4-corner
-                  stand perimeter, and dwell-time counting.
+                <div className="rounded border border-dashed border-[#2F2D2A] bg-[#151412] px-4 py-12 text-center text-xs text-zinc-500">
+                  No uploaded archive videos (.mp4, .mov, .webm, .m4v) yet.
+                  Upload a recorded CCTV clip on the left to run live
+                  bounding-box detection, 4-corner stand perimeter, and
+                  5s/15s/30s dwell-time counting.
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {/* TAB 2: Live Event Simulator */}
-        {activeTab === "simulator" && (
-          <div className="space-y-4 p-4">
-            <div className="flex flex-col justify-between gap-4 rounded-md border border-[#2F2D2A] bg-[#151412] p-4 sm:flex-row sm:items-center">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Radio
-                    className={`h-4 w-4 ${
-                      status?.simulator_running ? "text-emerald-300" : "text-zinc-500"
-                    }`}
-                    strokeWidth={1.5}
-                  />
-                  <span className="text-sm font-semibold text-zinc-100">
-                    Offline-Safe Multi-Channel Event Simulator
-                  </span>
-                  <span
-                    className={`rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${
-                      status?.simulator_running
-                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                        : "border-[#2F2D2A] bg-[#1E1D1B] text-zinc-400"
-                    }`}
-                  >
-                    {status?.simulator_running ? "Active · 4s interval" : "Stopped"}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-400">
-                  Streams realistic detections across CCTV, YouTube Live, Social Posts,
-                  and TikTok every 4 seconds with generated dark-chrome evidence
-                  snapshots — strictly scoped to the{" "}
-                  <span className="font-mono text-zinc-100 tabular-nums">
-                    {registeredBrandsCount}
-                  </span>{" "}
-                  brand(s) currently in SQLite.
-                </p>
+        {/* TAB 3: Active Sources — CCTV Fleet Control Room */}
+        {activeTab === "sources" && (
+          <div>
+            {/* Fleet Control Room Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F2D2A] bg-[#151412] px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Monitor className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                <span className="text-xs font-medium text-zinc-100">
+                  CCTV Fleet Control Room
+                </span>
+                <span className="rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
+                  {liveCctvCount} live / {cctvSources.length} total
+                </span>
               </div>
 
               <button
                 type="button"
-                disabled={simBusy || (!status?.simulator_running && registeredBrandsCount === 0)}
-                onClick={() => void handleToggleSimulator()}
-                className={
-                  status?.simulator_running
-                    ? "inline-flex shrink-0 items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-4 py-2 text-xs font-medium text-rose-300 transition-colors hover:bg-[#363430] disabled:opacity-50"
-                    : "inline-flex shrink-0 items-center gap-2 rounded-none bg-[#726E97] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
-                }
+                onClick={openAddCameraModal}
+                className="inline-flex items-center gap-1.5 rounded-none bg-[#726E97] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
               >
-                {status?.simulator_running ? (
-                  <>
-                    <Square className="h-4 w-4" strokeWidth={1.5} />
-                    {simBusy ? "Stopping..." : "Stop Simulator"}
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4 w-4" strokeWidth={1.5} />
-                    {simBusy ? "Starting..." : "Start Simulator"}
-                  </>
-                )}
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
+                Add New Camera
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                { label: "CCTV Venue Cam", metric: "logo_screentime / stand_people" },
-                { label: "YouTube Live", metric: "audio_shoutout / lower-third" },
-                { label: "Event Social Feed", metric: "social_mention + tags" },
-                { label: "TikTok Tracker", metric: "social_mention + clips" },
-              ].map((ch) => (
-                <div
-                  key={ch.label}
-                  className="rounded border border-[#2F2D2A] bg-[#151412] p-3"
+            {cctvSources.length === 0 ? (
+              <div className="px-4 py-12 text-center">
+                <Camera
+                  className="mx-auto h-6 w-6 text-zinc-500"
+                  strokeWidth={1.5}
+                />
+                <div className="mt-2 text-xs font-medium text-zinc-300">
+                  No CCTV cameras registered yet
+                </div>
+                <p className="mt-1 text-xs text-zinc-500">
+                  Add a camera source or upload recorded footage to manage your
+                  CCTV fleet here.
+                </p>
+                <button
+                  type="button"
+                  onClick={openAddCameraModal}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
                 >
-                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-100">
-                    <CheckCircle2
-                      className={`h-4 w-4 ${
-                        status?.simulator_running ? "text-emerald-300" : "text-zinc-500"
-                      }`}
-                      strokeWidth={1.5}
-                    />
-                    {ch.label}
-                  </div>
-                  <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                    {ch.metric}
+                  <Plus className="h-4 w-4" strokeWidth={1.5} />
+                  Add New Camera
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+                {/* LEFT SIDE (lg:col-span-4): All CCTV Cameras List + Inline Edit */}
+                <div className="divide-y divide-[#2F2D2A] bg-[#171614] lg:col-span-4">
+                  {cctvSources.map((cam) => {
+                    const isLive = cam.state === "live";
+                    const isBusy = busySourceId === cam.id;
+                    const isEditing = editingSourceId === cam.id;
+                    const assignedBrand = resolveBrandName(cam, brands);
+
+                    return (
+                      <div key={cam.id} className="p-4">
+                        {isEditing ? (
+                          <form
+                            onSubmit={(e) =>
+                              void handleSaveSourceEdit(e, cam.id)
+                            }
+                            className="space-y-3 rounded border border-[#726E97] bg-[#1E1D1B] p-3"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-mono text-[11px] font-medium text-zinc-200">
+                                Edit camera
+                              </span>
+                              <button
+                                type="button"
+                                onClick={cancelEditingSource}
+                                className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1 text-zinc-400 hover:bg-[#363430] hover:text-zinc-100"
+                                aria-label="Cancel edit"
+                              >
+                                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                              </button>
+                            </div>
+
+                            <div>
+                              <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                                Camera Name / Label
+                              </label>
+                              <input
+                                type="text"
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                                required
+                              />
+                            </div>
+
+                            <div>
+                              <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                                Description
+                              </label>
+                              <input
+                                type="text"
+                                value={editDescription}
+                                onChange={(e) =>
+                                  setEditDescription(e.target.value)
+                                }
+                                placeholder="Optional location or angle notes"
+                                className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                                Assigned Stand / Brand
+                              </label>
+                              <select
+                                value={editBrandId}
+                                onChange={(e) => setEditBrandId(e.target.value)}
+                                className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                              >
+                                <option value="">Unassigned</option>
+                                {brands.map((b) => (
+                                  <option key={b.id} value={b.id}>
+                                    {b.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {editError && (
+                              <div className="rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
+                                {editError}
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={cancelEditingSource}
+                                className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-xs text-zinc-300 hover:bg-[#363430]"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={editSaving}
+                                className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-3 py-1 text-xs font-medium text-white hover:bg-[#807CA6] disabled:opacity-50"
+                              >
+                                <Check
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.5}
+                                />
+                                {editSaving ? "Saving..." : "Save"}
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`h-2 w-2 shrink-0 rounded-full ${cameraStatusDot(
+                                      cam.state,
+                                    )}`}
+                                  />
+                                  <span className="truncate text-xs font-semibold text-zinc-100">
+                                    {cam.name}
+                                  </span>
+                                </div>
+                                {cam.description && (
+                                  <p className="mt-1 line-clamp-2 text-xs text-zinc-400">
+                                    {cam.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              <span
+                                className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[10px] ${
+                                  isLive
+                                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                                    : "border-[#2F2D2A] bg-[#151412] text-zinc-500"
+                                }`}
+                              >
+                                {isLive ? "ON" : "OFF"}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <span
+                                className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] ${
+                                  assignedBrand
+                                    ? "border-[#726E97]/50 bg-[#726E97]/15 text-zinc-200"
+                                    : "border-[#2F2D2A] bg-[#151412] text-zinc-500"
+                                }`}
+                              >
+                                {assignedBrand ?? "Unassigned"}
+                              </span>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => startEditingSource(cam)}
+                                  className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2 py-1 text-xs text-zinc-200 transition-colors hover:bg-[#363430] disabled:opacity-50"
+                                >
+                                  <Pencil
+                                    className="h-3 w-3 text-zinc-400"
+                                    strokeWidth={1.5}
+                                  />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    void handleDeleteSource(cam.id)
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300 disabled:opacity-50"
+                                >
+                                  <Trash2
+                                    className="h-3 w-3"
+                                    strokeWidth={1.5}
+                                  />
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* MIDDLE & RIGHT SIDE (lg:col-span-8): 2-Column Monitor Cards Grid */}
+                <div className="p-4 lg:col-span-8">
+                  <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                    {cctvSources.map((cam) => {
+                      const isLive = cam.state === "live";
+                      const isBusy = busySourceId === cam.id;
+                      const assignedBrand = resolveBrandName(cam, brands);
+
+                      return (
+                        <div
+                          key={cam.id}
+                          className="flex flex-col overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#151412]"
+                        >
+                          {/* Camera Card Header */}
+                          <div className="flex items-start justify-between gap-3 border-b border-[#2F2D2A] bg-[#242320] px-3 py-2.5">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`h-2 w-2 shrink-0 rounded-full ${cameraStatusDot(
+                                    cam.state,
+                                  )}`}
+                                />
+                                <span className="truncate text-xs font-semibold text-zinc-100">
+                                  {cam.name}
+                                </span>
+                                <span
+                                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                                    assignedBrand
+                                      ? "border-[#726E97]/50 bg-[#726E97]/15 text-zinc-200"
+                                      : "border-[#2F2D2A] bg-[#151412] text-zinc-500"
+                                  }`}
+                                >
+                                  {assignedBrand ?? "Unassigned"}
+                                </span>
+                              </div>
+                              {cam.description && (
+                                <p className="mt-1 truncate text-[11px] text-zinc-400">
+                                  {cam.description}
+                                </p>
+                              )}
+                            </div>
+
+                            {/* Crisp On/Off Toggle Switch */}
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="font-mono text-[10px] text-zinc-400">
+                                {isLive ? "ON" : "OFF"}
+                              </span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={isLive}
+                                aria-label={`Toggle ${cam.name} ${isLive ? "off" : "on"}`}
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handleToggleCameraSwitch(cam)
+                                }
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-none border transition-colors focus:outline-none disabled:opacity-50 ${
+                                  isLive
+                                    ? "border-emerald-500/60 bg-emerald-600/80"
+                                    : "border-[#3F3D38] bg-[#151412]"
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-3.5 w-3.5 transform bg-zinc-100 transition-transform ${
+                                    isLive
+                                      ? "translate-x-4"
+                                      : "translate-x-0.5"
+                                  }`}
+                                />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Camera Card Body: LiveVideoMonitor when ON, STANDBY frame when OFF */}
+                          {isLive ? (
+                            <div className="p-2">
+                              <LiveVideoMonitor
+                                mode={
+                                  isPlayableArchiveVideo(cam)
+                                    ? "archive"
+                                    : "webcam"
+                                }
+                                source={cam}
+                                brandId={cam.brand_id || undefined}
+                                brandName={assignedBrand || undefined}
+                                onDetection={() => void fetchAll()}
+                                onSourceUpdated={(upd) =>
+                                  setSources((prev) =>
+                                    prev.map((s) =>
+                                      s.id === upd.id ? upd : s,
+                                    ),
+                                  )
+                                }
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center gap-3 bg-[#151412] p-6 text-center">
+                              <div className="flex h-10 w-10 items-center justify-center rounded-none border border-[#2F2D2A] bg-[#1E1D1B]">
+                                <Camera
+                                  className="h-4 w-4 text-zinc-500"
+                                  strokeWidth={1.5}
+                                />
+                              </div>
+                              <div className="space-y-1">
+                                <div className="font-mono text-[11px] font-semibold tracking-wider text-zinc-400">
+                                  STANDBY / CAMERA OFF
+                                </div>
+                                <div className="text-xs font-medium text-zinc-200">
+                                  {cam.name}
+                                </div>
+                                {cam.description && (
+                                  <div className="text-[11px] text-zinc-400">
+                                    {cam.description}
+                                  </div>
+                                )}
+                                <div className="font-mono text-[11px] text-zinc-500">
+                                  Stand: {assignedBrand ?? "Unassigned"}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  void handleToggleCameraSwitch(cam)
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-none bg-[#726E97] px-3 py-1.5 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
+                              >
+                                Turn Camera ON
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-              ))}
-            </div>
-
-            {simNotice && (
-              <div
-                className={`rounded-md border px-3 py-2 text-xs ${
-                  simNotice.tone === "error"
-                    ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
-                    : "border-[#2F2D2A] bg-[#151412] text-zinc-100"
-                }`}
-              >
-                {simNotice.text}
               </div>
             )}
-          </div>
-        )}
-      </section>
-
-      {/* Active Sources Panel */}
-      <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-zinc-100">
-              Active sources
-            </span>
-            <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
-              {filteredSources.length}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1">
-            {(
-              [
-                "all",
-                "cctv",
-                "youtube_live",
-                "social_post",
-                "tiktok",
-                "tagged_post",
-              ] as const
-            ).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setSourceFilter(f)}
-                className={`rounded-none px-2 py-1 font-mono text-[11px] transition-colors ${
-                  sourceFilter === f
-                    ? "bg-[#726E97] text-white"
-                    : "border border-[#3F3D38] bg-[#2A2926] text-zinc-400 hover:bg-[#363430] hover:text-zinc-100"
-                }`}
-              >
-                {f === "all" ? "All" : SOURCE_LABELS[f]}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {filteredSources.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-zinc-500">
-            No media sources configured yet. Start the webcam, ingest a URL, upload media,
-            or launch the Live Event Simulator above.
-          </div>
-        ) : (
-          <div className="divide-y divide-[#2F2D2A]">
-            {filteredSources.map((src) => {
-              const pill = sourceStatePill(src.state);
-              const isBusy = busySourceId === src.id;
-              return (
-                <div
-                  key={src.id}
-                  className="flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
-                        {SOURCE_LABELS[src.source_type]}
-                      </span>
-                      <span className="truncate text-xs font-medium text-zinc-100">
-                        {src.name}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-2 rounded border px-2 py-1 font-mono text-[11px] ${pill.badge}`}
-                      >
-                        <span className={`h-2 w-2 rounded-full ${pill.dot}`} />
-                        {src.state}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[11px] text-zinc-400">
-                      <span className="max-w-md truncate">
-                        {src.url || src.id}
-                      </span>
-                      <span className="text-zinc-500 tabular-nums">
-                        Last check: {formatTime(src.last_checked_at)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleToggleSourceState(src)}
-                      className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2 py-1 text-xs text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
-                      title={src.state === "live" ? "Pause feed" : "Activate feed"}
-                    >
-                      {src.state === "live" ? (
-                        <>
-                          <Pause className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                          Pause
-                        </>
-                      ) : (
-                        <>
-                          <Play className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                          Live
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleDeleteSource(src.id)}
-                      className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2 py-1 text-xs text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300 disabled:opacity-50"
-                      title="Delete source"
-                    >
-                      <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
           </div>
         )}
       </section>
@@ -1174,8 +1461,9 @@ export function ComputerVisionPage() {
                     className="px-4 py-8 text-center text-xs text-zinc-500"
                   >
                     Waiting for CV detection events on{" "}
-                    <code className="text-zinc-400">/ws/events</code>. Start the webcam,
-                    ingest a feed, or activate the Live Event Simulator.
+                    <code className="text-zinc-400">/ws/events</code>. Start a
+                    live webcam, upload archive footage, or turn on a CCTV
+                    camera in Active Sources.
                   </td>
                 </tr>
               ) : (
@@ -1215,7 +1503,9 @@ export function ComputerVisionPage() {
                           <div className="h-1.5 w-12 overflow-hidden rounded-full bg-[#171614]">
                             <div
                               className="h-full bg-[#726E97]"
-                              style={{ width: `${Math.min(100, Math.max(0, confPct))}%` }}
+                              style={{
+                                width: `${Math.min(100, Math.max(0, confPct))}%`,
+                              }}
                             />
                           </div>
                           <span className="text-zinc-400">{confPct}%</span>
@@ -1238,7 +1528,10 @@ export function ComputerVisionPage() {
                             onClick={() => setLightboxEvent(det)}
                             className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2 py-1 text-xs text-zinc-100 transition-colors hover:bg-[#363430]"
                           >
-                            <Eye className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                            <Eye
+                              className="h-4 w-4 text-zinc-400"
+                              strokeWidth={1.5}
+                            />
                             Snapshot
                           </button>
                         ) : (
@@ -1256,6 +1549,151 @@ export function ComputerVisionPage() {
         </div>
       </section>
 
+      {/* Add New CCTV Camera Modal */}
+      {addCameraOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setAddCameraOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Camera className="h-4 w-4 text-zinc-300" strokeWidth={1.5} />
+                <span className="text-sm font-semibold text-zinc-100">
+                  Add New CCTV Camera
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddCameraOpen(false)}
+                className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-zinc-100"
+                aria-label="Close add camera modal"
+              >
+                <X className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateCamera(e)}
+              className="space-y-4 p-4"
+            >
+              <div>
+                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  Camera Name / Label
+                </label>
+                <input
+                  type="text"
+                  value={newCamName}
+                  onChange={(e) => setNewCamName(e.target.value)}
+                  placeholder="e.g. Booth A Overhead Cam"
+                  className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  Description
+                </label>
+                <input
+                  type="text"
+                  value={newCamDescription}
+                  onChange={(e) => setNewCamDescription(e.target.value)}
+                  placeholder="Optional zone, angle, or hardware notes"
+                  className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  Stream URL
+                </label>
+                <input
+                  type="text"
+                  value={newCamUrl}
+                  onChange={(e) => setNewCamUrl(e.target.value)}
+                  placeholder="webcam://local-browser"
+                  className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  Assigned Stand / Brand
+                </label>
+                <select
+                  value={newCamBrandId}
+                  onChange={(e) => setNewCamBrandId(e.target.value)}
+                  className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                >
+                  <option value="">Unassigned</option>
+                  {brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2.5">
+                <div>
+                  <div className="text-xs font-medium text-zinc-100">
+                    Active on creation
+                  </div>
+                  <div className="font-mono text-[11px] text-zinc-500">
+                    {newCamActive ? "State: live" : "State: idle (standby)"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={newCamActive}
+                  onClick={() => setNewCamActive((v) => !v)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-none border transition-colors focus:outline-none ${
+                    newCamActive
+                      ? "border-emerald-500/60 bg-emerald-600/80"
+                      : "border-[#3F3D38] bg-[#1E1D1B]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform bg-zinc-100 transition-transform ${
+                      newCamActive ? "translate-x-4" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {newCamError && (
+                <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                  {newCamError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 border-t border-[#2F2D2A] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setAddCameraOpen(false)}
+                  className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={newCamSubmitting}
+                  className="inline-flex items-center gap-1.5 rounded-none bg-[#726E97] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" strokeWidth={1.5} />
+                  {newCamSubmitting ? "Creating..." : "Create Camera"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Evidence Snapshot Lightbox Modal */}
       {lightboxEvent && (
         <div
@@ -1270,7 +1708,8 @@ export function ComputerVisionPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Eye className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
                 <span className="text-sm font-semibold text-zinc-100">
-                  Evidence Snapshot — {lightboxEvent.brand_name || lightboxEvent.brand_id}
+                  Evidence Snapshot —{" "}
+                  {lightboxEvent.brand_name || lightboxEvent.brand_id}
                 </span>
                 <span
                   className={`rounded border px-2 py-1 font-mono text-[11px] ${kindBadgeClass(

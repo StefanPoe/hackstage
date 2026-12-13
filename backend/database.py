@@ -220,6 +220,7 @@ def init_db() -> None:
             "TEXT NOT NULL DEFAULT '[[0.15,0.35],[0.85,0.35],[0.85,0.92],[0.15,0.92]]'",
         )
         _ensure_column(conn, "media_sources", "min_dwell_sec", "INTEGER NOT NULL DEFAULT 5")
+        _ensure_column(conn, "media_sources", "description", "TEXT NOT NULL DEFAULT ''")
         conn.commit()
     finally:
         conn.close()

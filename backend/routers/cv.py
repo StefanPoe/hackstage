@@ -20,6 +20,7 @@ from schemas import (
     DetectionKind,
     MediaSource,
     MediaSourceCreate,
+    MediaSourceUpdate,
     SourcePerimeterUpdate,
     SourceState,
     SourceType,
@@ -223,6 +224,29 @@ def _parse_min_dwell(raw: Any) -> int:
     return 5
 
 
+_SOURCE_SELECT_SQL = """
+SELECT
+    ms.*,
+    (
+        SELECT bs.brand_id
+        FROM brand_sources bs
+        JOIN brands b ON b.id = bs.brand_id
+        WHERE bs.source_id = ms.id
+        ORDER BY bs.created_at ASC
+        LIMIT 1
+    ) AS brand_id,
+    (
+        SELECT b.name
+        FROM brand_sources bs
+        JOIN brands b ON b.id = bs.brand_id
+        WHERE bs.source_id = ms.id
+        ORDER BY bs.created_at ASC
+        LIMIT 1
+    ) AS brand_name
+FROM media_sources ms
+"""
+
+
 def _row_to_source(row: Any) -> MediaSource:
     keys = row.keys() if hasattr(row, "keys") else ()
     return MediaSource(
@@ -235,7 +259,17 @@ def _row_to_source(row: Any) -> MediaSource:
         last_checked_at=_parse_optional_datetime(row["last_checked_at"]),
         perimeter=_parse_perimeter(row["perimeter_json"]) if "perimeter_json" in keys else [list(pt) for pt in DEFAULT_PERIMETER],
         min_dwell_sec=_parse_min_dwell(row["min_dwell_sec"]) if "min_dwell_sec" in keys else 5,
+        description=row["description"] if "description" in keys else None,
+        brand_id=row["brand_id"] if "brand_id" in keys else None,
+        brand_name=row["brand_name"] if "brand_name" in keys else None,
     )
+
+
+def _fetch_source(conn: Any, source_id: str) -> Optional[MediaSource]:
+    row = conn.execute(
+        f"{_SOURCE_SELECT_SQL} WHERE ms.id = ?", (source_id,)
+    ).fetchone()
+    return _row_to_source(row) if row is not None else None
 
 
 def _row_to_detection(row: Any) -> DetectionEvent:
@@ -291,6 +325,7 @@ def _ensure_source(
     url: Optional[str] = None,
     state: SourceState = "live",
     fps: Optional[float] = 1.0,
+    description: str = "",
 ) -> MediaSource:
     now_iso = _utc_now_iso()
     if source_id:
@@ -303,24 +338,22 @@ def _ensure_source(
                 (state, now_iso, source_id),
             )
             conn.commit()
-            updated = conn.execute(
-                "SELECT * FROM media_sources WHERE id = ?", (source_id,)
-            ).fetchone()
-            return _row_to_source(updated)
+            src = _fetch_source(conn, source_id)
+            assert src is not None
+            return src
 
     new_id = source_id or f"src_{uuid.uuid4().hex[:12]}"
     conn.execute(
         """
-        INSERT INTO media_sources (id, name, source_type, url, state, fps, last_checked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO media_sources (id, name, source_type, url, state, fps, last_checked_at, description)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (new_id, name, source_type, url, state, fps, now_iso),
+        (new_id, name, source_type, url, state, fps, now_iso, description),
     )
     conn.commit()
-    created = conn.execute(
-        "SELECT * FROM media_sources WHERE id = ?", (new_id,)
-    ).fetchone()
-    return _row_to_source(created)
+    src = _fetch_source(conn, new_id)
+    assert src is not None
+    return src
 
 
 def _find_or_create_url_source(
@@ -341,10 +374,9 @@ def _find_or_create_url_source(
             (resolved_name, now_iso, existing["id"]),
         )
         conn.commit()
-        updated = conn.execute(
-            "SELECT * FROM media_sources WHERE id = ?", (existing["id"],)
-        ).fetchone()
-        return _row_to_source(updated)
+        src = _fetch_source(conn, existing["id"])
+        assert src is not None
+        return src
 
     default_name = _derive_source_name_from_url(url, source_type)
     resolved_name = name.strip() if name and name.strip() else default_name
@@ -1354,27 +1386,39 @@ async def list_sources(
     try:
         if chosen_type:
             rows = conn.execute(
-                """
-                SELECT * FROM media_sources
-                WHERE source_type = ?
+                f"""
+                {_SOURCE_SELECT_SQL}
+                WHERE ms.source_type = ?
                 ORDER BY
-                    CASE state WHEN 'live' THEN 0 WHEN 'idle' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
-                    last_checked_at DESC,
-                    name ASC
+                    CASE ms.state WHEN 'live' THEN 0 WHEN 'idle' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
+                    ms.last_checked_at DESC,
+                    ms.name ASC
                 """,
                 (chosen_type,),
             ).fetchall()
         else:
             rows = conn.execute(
-                """
-                SELECT * FROM media_sources
+                f"""
+                {_SOURCE_SELECT_SQL}
                 ORDER BY
-                    CASE state WHEN 'live' THEN 0 WHEN 'idle' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
-                    last_checked_at DESC,
-                    name ASC
+                    CASE ms.state WHEN 'live' THEN 0 WHEN 'idle' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END,
+                    ms.last_checked_at DESC,
+                    ms.name ASC
                 """
             ).fetchall()
         return [_row_to_source(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@router.get("/sources/{source_id}", response_model=MediaSource)
+async def get_source(source_id: str) -> MediaSource:
+    conn = database.get_connection()
+    try:
+        source = _fetch_source(conn, source_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="Media source not found")
+        return source
     finally:
         conn.close()
 
@@ -1383,20 +1427,130 @@ async def list_sources(
 async def create_source(payload: MediaSourceCreate) -> MediaSource:
     conn = database.get_connection()
     try:
+        clean_desc = (payload.description or "").strip()
+        initial_state: SourceState = payload.state or "idle"
         source = _ensure_source(
             conn=conn,
             source_id=None,
             name=payload.name.strip() or f"{payload.source_type} source",
             source_type=payload.source_type,
             url=payload.url.strip() if payload.url else None,
-            state="idle",
+            state=initial_state,
             fps=payload.fps,
+            description=clean_desc,
         )
+        clean_brand_id = payload.brand_id.strip() if payload.brand_id else ""
+        if clean_brand_id:
+            brand_row = conn.execute(
+                "SELECT id FROM brands WHERE id = ?", (clean_brand_id,)
+            ).fetchone()
+            if brand_row is not None:
+                conn.execute(
+                    "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
+                    (clean_brand_id, source.id),
+                )
+                conn.commit()
+                refreshed = _fetch_source(conn, source.id)
+                if refreshed is not None:
+                    source = refreshed
     finally:
         conn.close()
 
     await broadcaster.broadcast("cv.source_created", source.model_dump(mode="json"))
     return source
+
+
+async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> MediaSource:
+    conn = database.get_connection()
+    try:
+        existing = conn.execute(
+            "SELECT * FROM media_sources WHERE id = ?", (source_id,)
+        ).fetchone()
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Media source not found")
+
+        fields_set = payload.model_fields_set
+        updates: list[str] = []
+        params: list[Any] = []
+        now_iso = _utc_now_iso()
+
+        if "name" in fields_set and payload.name is not None:
+            clean_name = payload.name.strip()
+            if clean_name:
+                updates.append("name = ?")
+                params.append(clean_name)
+
+        if "description" in fields_set:
+            clean_desc = (payload.description or "").strip()
+            updates.append("description = ?")
+            params.append(clean_desc)
+
+        if "url" in fields_set:
+            clean_url = payload.url.strip() if payload.url else None
+            updates.append("url = ?")
+            params.append(clean_url)
+
+        if "state" in fields_set and payload.state is not None:
+            updates.append("state = ?")
+            params.append(payload.state)
+            updates.append("last_checked_at = ?")
+            params.append(now_iso)
+
+        if updates:
+            params.append(source_id)
+            conn.execute(
+                f"UPDATE media_sources SET {', '.join(updates)} WHERE id = ?",
+                tuple(params),
+            )
+
+        if "brand_id" in fields_set:
+            clean_brand_id = payload.brand_id.strip() if payload.brand_id else None
+            conn.execute("DELETE FROM brand_sources WHERE source_id = ?", (source_id,))
+            if clean_brand_id:
+                brand_row = conn.execute(
+                    "SELECT id FROM brands WHERE id = ?", (clean_brand_id,)
+                ).fetchone()
+                if brand_row is None:
+                    raise HTTPException(status_code=404, detail="Brand not found")
+                conn.execute(
+                    "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
+                    (clean_brand_id, source_id),
+                )
+            try:
+                conn.execute(
+                    "UPDATE venue_cameras SET brand_id = ?, updated_at = ? WHERE source_id = ?",
+                    (clean_brand_id, now_iso, source_id),
+                )
+            except Exception:
+                pass
+
+        if "name" in fields_set and payload.name is not None and payload.name.strip():
+            try:
+                conn.execute(
+                    "UPDATE venue_cameras SET name = ?, updated_at = ? WHERE source_id = ?",
+                    (payload.name.strip(), now_iso, source_id),
+                )
+            except Exception:
+                pass
+
+        conn.commit()
+        source = _fetch_source(conn, source_id)
+        assert source is not None
+    finally:
+        conn.close()
+
+    await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
+    return source
+
+
+@router.put("/sources/{source_id}", response_model=MediaSource)
+async def put_source(source_id: str, payload: MediaSourceUpdate) -> MediaSource:
+    return await _update_source_impl(source_id, payload)
+
+
+@router.patch("/sources/{source_id}", response_model=MediaSource)
+async def patch_source(source_id: str, payload: MediaSourceUpdate) -> MediaSource:
+    return await _update_source_impl(source_id, payload)
 
 
 @router.delete("/sources/{source_id}")
@@ -1408,6 +1562,7 @@ async def delete_source(source_id: str) -> dict[str, Any]:
         ).fetchone()
         if existing is None:
             raise HTTPException(status_code=404, detail="Media source not found")
+        conn.execute("DELETE FROM brand_sources WHERE source_id = ?", (source_id,))
         conn.execute("DELETE FROM media_sources WHERE id = ?", (source_id,))
         conn.commit()
     finally:
@@ -1442,10 +1597,8 @@ async def update_source_state(
                 (payload.state, now_iso, source_id),
             )
         conn.commit()
-        updated = conn.execute(
-            "SELECT * FROM media_sources WHERE id = ?", (source_id,)
-        ).fetchone()
-        source = _row_to_source(updated)
+        source = _fetch_source(conn, source_id)
+        assert source is not None
     finally:
         conn.close()
 
@@ -1491,10 +1644,8 @@ async def update_source_perimeter(
             (json.dumps(new_perimeter), new_min_dwell, source_id),
         )
         conn.commit()
-        updated = conn.execute(
-            "SELECT * FROM media_sources WHERE id = ?", (source_id,)
-        ).fetchone()
-        source = _row_to_source(updated)
+        source = _fetch_source(conn, source_id)
+        assert source is not None
     finally:
         conn.close()
 
@@ -2505,11 +2656,9 @@ async def stop_simulator() -> dict[str, Any]:
                     )
             conn.commit()
             for ch in SIMULATOR_CHANNELS:
-                row = conn.execute(
-                    "SELECT * FROM media_sources WHERE id = ?", (ch["id"],)
-                ).fetchone()
-                if row is not None:
-                    updated_sources.append(_row_to_source(row))
+                src = _fetch_source(conn, ch["id"])
+                if src is not None:
+                    updated_sources.append(src)
         finally:
             conn.close()
 

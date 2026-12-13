@@ -38,8 +38,11 @@ export const DEFAULT_STAND_PERIMETER: PerimeterPoint[] = [
 export interface MediaSource {
   id: string;
   name: string;
+  description?: string | null;
   source_type: SourceType;
   url?: string | null;
+  brand_id?: string | null;
+  brand_name?: string | null;
   state: SourceState;
   fps?: number | null;
   last_checked_at?: string | null;
