@@ -735,297 +735,6 @@ export function ComputerVisionPage() {
         </div>
       </section>
 
-      {/* 2-Tab CV Console */}
-      <section className="overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
-        {/* Tab Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { id: "live", label: "Live CCTV & Webcam", icon: Camera },
-                {
-                  id: "archive",
-                  label: "Archive Footage & Upload",
-                  icon: Upload,
-                },
-              ] as const
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const isSelected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-2 rounded-none px-3 py-2 text-xs font-medium transition-colors ${
-                    isSelected
-                      ? "bg-[#726E97] text-white hover:bg-[#807CA6]"
-                      : "border border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" strokeWidth={1.5} />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {status?.engine_mode && (
-            <span className="hidden rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 md:inline-block">
-              Engine: {status.engine_mode}
-            </span>
-          )}
-        </div>
-
-        {/* TAB 1: Live CCTV & Webcam */}
-        {activeTab === "live" && (
-          <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            {/* Left Sidebar: Camera Config & Attribution */}
-            <div className="space-y-4 p-4 lg:col-span-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                  <span className="text-xs font-medium text-zinc-100">
-                    Live webcam &amp; CCTV monitor
-                  </span>
-                </div>
-                <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
-                  1.5s auto-scan
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                    Camera label
-                  </label>
-                  <input
-                    type="text"
-                    value={cameraLabel}
-                    onChange={(e) => setCameraLabel(e.target.value)}
-                    placeholder="Main Stage Webcam"
-                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                    Stand crowd attribution (optional)
-                  </label>
-                  <select
-                    value={cameraStandBrandId}
-                    onChange={(e) => setCameraStandBrandId(e.target.value)}
-                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
-                  >
-                    <option value="">Auto-detect logos only</option>
-                    {brands.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        Count stand crowd for: {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={openAddCameraModal}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
-              >
-                <Plus className="h-4 w-4" strokeWidth={1.5} />
-                Add New Camera
-              </button>
-            </div>
-
-            {/* Right: Compact LiveVideoMonitor Preview */}
-            <div className="p-4 lg:col-span-8">
-              <div className="mx-auto max-w-2xl">
-                <LiveVideoMonitor
-                  mode="webcam"
-                  source={webcamSourceObj}
-                  brandId={cameraStandBrandId || undefined}
-                  brandName={selectedWebcamBrandName}
-                  onDetection={() => void fetchAll()}
-                  onSourceUpdated={(upd) =>
-                    setSources((prev) =>
-                      prev.map((s) => (s.id === upd.id ? upd : s)),
-                    )
-                  }
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: Archive Footage & Upload */}
-        {activeTab === "archive" && (
-          <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-            {/* Left: Upload CCTV Video (MP4/MOV) or Snapshot */}
-            <div className="space-y-3 p-4 lg:col-span-4">
-              <div className="flex items-center gap-2">
-                <Upload className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                <span className="text-xs font-medium text-zinc-100">
-                  Upload CCTV video / frame
-                </span>
-              </div>
-              <p className="text-xs text-zinc-400">
-                Upload recorded venue footage (MP4, MOV, WEBM) or a still frame
-                (JPG, PNG). Frames are sampled, saved to uploads, and annotated
-                evidence is stored for inspection.
-              </p>
-
-              <form
-                onSubmit={(e) => void handleCctvUpload(e)}
-                className="space-y-3"
-              >
-                <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                    Video or image file
-                  </label>
-                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#2F2D2A] bg-[#151412] px-3 py-4 text-center transition-colors hover:border-[#726E97]">
-                    <Upload
-                      className="h-4 w-4 text-zinc-400"
-                      strokeWidth={1.5}
-                    />
-                    <span className="mt-2 text-xs text-zinc-100">
-                      {cctvFile
-                        ? cctvFile.name
-                        : "Choose MP4, MOV, JPG, or PNG"}
-                    </span>
-                    <span className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
-                      {cctvFile
-                        ? `${(cctvFile.size / (1024 * 1024)).toFixed(2)} MB`
-                        : "POST /api/cv/upload-media (cctv)"}
-                    </span>
-                    <input
-                      type="file"
-                      accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,.mp4,.mov,.webm,.jpg,.jpeg,.png"
-                      onChange={handleCctvFileChange}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                    Source name (optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={cctvName}
-                    onChange={(e) => setCctvName(e.target.value)}
-                    placeholder="e.g. Hall B Entrance Cam"
-                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                    Scene notes / brand tags (optional)
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={cctvCaption}
-                    onChange={(e) => setCctvCaption(e.target.value)}
-                    placeholder="Optional brand keywords visible in clip..."
-                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={cctvUploading}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-none bg-[#726E97] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
-                >
-                  <Upload className="h-4 w-4" strokeWidth={1.5} />
-                  {cctvUploading
-                    ? "Uploading & Scanning..."
-                    : "Upload & Analyze CCTV Media"}
-                </button>
-              </form>
-
-              {cctvNotice && (
-                <div
-                  className={`rounded-md border px-3 py-2 text-xs ${
-                    cctvNotice.tone === "error"
-                      ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
-                      : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                  }`}
-                >
-                  {cctvNotice.text}
-                </div>
-              )}
-            </div>
-
-            {/* Right: Archive Video Live Detection Player */}
-            <div className="space-y-3 p-4 lg:col-span-8">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                  <span className="text-xs font-medium text-zinc-100">
-                    Archive Video Live Detection
-                  </span>
-                  <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
-                    {archiveVideos.length} clip
-                    {archiveVideos.length === 1 ? "" : "s"}
-                  </span>
-                </div>
-
-                {archiveVideos.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1">
-                    {archiveVideos.map((clip) => {
-                      const isSelected = selectedArchive?.id === clip.id;
-                      return (
-                        <button
-                          key={clip.id}
-                          type="button"
-                          onClick={() => setSelectedArchiveId(clip.id)}
-                          className={`rounded-none px-3 py-1.5 font-mono text-[11px] transition-colors ${
-                            isSelected
-                              ? "bg-[#726E97] text-white"
-                              : "border border-[#3F3D38] bg-[#2A2926] text-zinc-400 hover:bg-[#363430] hover:text-zinc-100"
-                          }`}
-                        >
-                          {clip.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {selectedArchive ? (
-                <LiveVideoMonitor
-                  key={selectedArchive.id}
-                  mode="archive"
-                  source={selectedArchive}
-                  brandId={
-                    selectedArchive.brand_id || cameraStandBrandId || undefined
-                  }
-                  brandName={
-                    resolveBrandName(selectedArchive, brands) ||
-                    selectedWebcamBrandName
-                  }
-                  onDetection={() => void fetchAll()}
-                  onSourceUpdated={(upd) =>
-                    setSources((prev) =>
-                      prev.map((s) => (s.id === upd.id ? upd : s)),
-                    )
-                  }
-                />
-              ) : (
-                <div className="rounded border border-dashed border-[#2F2D2A] bg-[#151412] px-4 py-12 text-center text-xs text-zinc-500">
-                  No uploaded archive videos (.mp4, .mov, .webm, .m4v) yet.
-                  Upload a recorded CCTV clip on the left to run live
-                  bounding-box detection, 4-corner stand perimeter, and
-                  5s/15s/30s dwell-time counting.
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-      </section>
-
       {/* Active Sources — CCTV Fleet Control Room (Always Visible) */}
       <section className="overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
         {/* Fleet Control Room Header */}
@@ -1395,6 +1104,297 @@ export function ComputerVisionPage() {
                 </div>
               </div>
             )}
+      </section>
+
+      {/* 2-Tab CV Console */}
+      <section className="overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
+        {/* Tab Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "live", label: "Live CCTV & Webcam", icon: Camera },
+                {
+                  id: "archive",
+                  label: "Archive Footage & Upload",
+                  icon: Upload,
+                },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-2 rounded-none px-3 py-2 text-xs font-medium transition-colors ${
+                    isSelected
+                      ? "bg-[#726E97] text-white hover:bg-[#807CA6]"
+                      : "border border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" strokeWidth={1.5} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {status?.engine_mode && (
+            <span className="hidden rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 md:inline-block">
+              Engine: {status.engine_mode}
+            </span>
+          )}
+        </div>
+
+        {/* TAB 1: Live CCTV & Webcam */}
+        {activeTab === "live" && (
+          <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+            {/* Left Sidebar: Camera Config & Attribution */}
+            <div className="space-y-4 p-4 lg:col-span-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                  <span className="text-xs font-medium text-zinc-100">
+                    Live webcam &amp; CCTV monitor
+                  </span>
+                </div>
+                <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+                  1.5s auto-scan
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                    Camera label
+                  </label>
+                  <input
+                    type="text"
+                    value={cameraLabel}
+                    onChange={(e) => setCameraLabel(e.target.value)}
+                    placeholder="Main Stage Webcam"
+                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                    Stand crowd attribution (optional)
+                  </label>
+                  <select
+                    value={cameraStandBrandId}
+                    onChange={(e) => setCameraStandBrandId(e.target.value)}
+                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                  >
+                    <option value="">Auto-detect logos only</option>
+                    {brands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        Count stand crowd for: {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={openAddCameraModal}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
+              >
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
+                Add New Camera
+              </button>
+            </div>
+
+            {/* Right: Compact LiveVideoMonitor Preview */}
+            <div className="p-4 lg:col-span-8">
+              <div className="mx-auto max-w-2xl">
+                <LiveVideoMonitor
+                  mode="webcam"
+                  source={webcamSourceObj}
+                  brandId={cameraStandBrandId || undefined}
+                  brandName={selectedWebcamBrandName}
+                  onDetection={() => void fetchAll()}
+                  onSourceUpdated={(upd) =>
+                    setSources((prev) =>
+                      prev.map((s) => (s.id === upd.id ? upd : s)),
+                    )
+                  }
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: Archive Footage & Upload */}
+        {activeTab === "archive" && (
+          <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+            {/* Left: Upload CCTV Video (MP4/MOV) or Snapshot */}
+            <div className="space-y-3 p-4 lg:col-span-4">
+              <div className="flex items-center gap-2">
+                <Upload className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                <span className="text-xs font-medium text-zinc-100">
+                  Upload CCTV video / frame
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400">
+                Upload recorded venue footage (MP4, MOV, WEBM) or a still frame
+                (JPG, PNG). Frames are sampled, saved to uploads, and annotated
+                evidence is stored for inspection.
+              </p>
+
+              <form
+                onSubmit={(e) => void handleCctvUpload(e)}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                    Video or image file
+                  </label>
+                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-[#2F2D2A] bg-[#151412] px-3 py-4 text-center transition-colors hover:border-[#726E97]">
+                    <Upload
+                      className="h-4 w-4 text-zinc-400"
+                      strokeWidth={1.5}
+                    />
+                    <span className="mt-2 text-xs text-zinc-100">
+                      {cctvFile
+                        ? cctvFile.name
+                        : "Choose MP4, MOV, JPG, or PNG"}
+                    </span>
+                    <span className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
+                      {cctvFile
+                        ? `${(cctvFile.size / (1024 * 1024)).toFixed(2)} MB`
+                        : "POST /api/cv/upload-media (cctv)"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,.mp4,.mov,.webm,.jpg,.jpeg,.png"
+                      onChange={handleCctvFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                    Source name (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={cctvName}
+                    onChange={(e) => setCctvName(e.target.value)}
+                    placeholder="e.g. Hall B Entrance Cam"
+                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                    Scene notes / brand tags (optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={cctvCaption}
+                    onChange={(e) => setCctvCaption(e.target.value)}
+                    placeholder="Optional brand keywords visible in clip..."
+                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={cctvUploading}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-none bg-[#726E97] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
+                >
+                  <Upload className="h-4 w-4" strokeWidth={1.5} />
+                  {cctvUploading
+                    ? "Uploading & Scanning..."
+                    : "Upload & Analyze CCTV Media"}
+                </button>
+              </form>
+
+              {cctvNotice && (
+                <div
+                  className={`rounded-md border px-3 py-2 text-xs ${
+                    cctvNotice.tone === "error"
+                      ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                      : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                  }`}
+                >
+                  {cctvNotice.text}
+                </div>
+              )}
+            </div>
+
+            {/* Right: Archive Video Live Detection Player */}
+            <div className="space-y-3 p-4 lg:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                  <span className="text-xs font-medium text-zinc-100">
+                    Archive Video Live Detection
+                  </span>
+                  <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+                    {archiveVideos.length} clip
+                    {archiveVideos.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+
+                {archiveVideos.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {archiveVideos.map((clip) => {
+                      const isSelected = selectedArchive?.id === clip.id;
+                      return (
+                        <button
+                          key={clip.id}
+                          type="button"
+                          onClick={() => setSelectedArchiveId(clip.id)}
+                          className={`rounded-none px-3 py-1.5 font-mono text-[11px] transition-colors ${
+                            isSelected
+                              ? "bg-[#726E97] text-white"
+                              : "border border-[#3F3D38] bg-[#2A2926] text-zinc-400 hover:bg-[#363430] hover:text-zinc-100"
+                          }`}
+                        >
+                          {clip.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {selectedArchive ? (
+                <LiveVideoMonitor
+                  key={selectedArchive.id}
+                  mode="archive"
+                  source={selectedArchive}
+                  brandId={
+                    selectedArchive.brand_id || cameraStandBrandId || undefined
+                  }
+                  brandName={
+                    resolveBrandName(selectedArchive, brands) ||
+                    selectedWebcamBrandName
+                  }
+                  onDetection={() => void fetchAll()}
+                  onSourceUpdated={(upd) =>
+                    setSources((prev) =>
+                      prev.map((s) => (s.id === upd.id ? upd : s)),
+                    )
+                  }
+                />
+              ) : (
+                <div className="rounded border border-dashed border-[#2F2D2A] bg-[#151412] px-4 py-12 text-center text-xs text-zinc-500">
+                  No uploaded archive videos (.mp4, .mov, .webm, .m4v) yet.
+                  Upload a recorded CCTV clip on the left to run live
+                  bounding-box detection, 4-corner stand perimeter, and
+                  5s/15s/30s dwell-time counting.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
       </section>
 
       {/* Live Detection Stream Table */}
