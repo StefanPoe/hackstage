@@ -4,7 +4,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from database import EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, get_connection, init_db
+from database import DEMO_CCTV_DIR, EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, get_connection, init_db
 from routers.channels import router as channels_router
 from routers.cv import router as cv_router
 from routers.learning import router as learning_router
@@ -42,12 +42,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for _d in (LOGOS_DIR, EVIDENCE_DIR, UPLOADS_DIR):
+for _d in (LOGOS_DIR, EVIDENCE_DIR, UPLOADS_DIR, DEMO_CCTV_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 app.mount("/media/logos", StaticFiles(directory=str(LOGOS_DIR)), name="logos")
 app.mount("/media/evidence", StaticFiles(directory=str(EVIDENCE_DIR)), name="evidence")
 app.mount("/media/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
+app.mount("/media/demo_cctv", StaticFiles(directory=str(DEMO_CCTV_DIR)), name="demo_cctv")
 
 app.include_router(cv_router)
 app.include_router(status_router)

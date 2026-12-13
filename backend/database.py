@@ -6,6 +6,52 @@ DB_PATH = DB_DIR / "hackstage.db"
 LOGOS_DIR = DB_DIR / "logos"
 EVIDENCE_DIR = DB_DIR / "evidence"
 UPLOADS_DIR = DB_DIR / "uploads"
+DEMO_CCTV_DIR = DB_DIR / "demo_cctv"
+
+DEFAULT_DEMO_CCTVS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
+    (
+        "cctv_coca_cola",
+        "Coca-Cola Stand CCTV",
+        "coca_cola_stand_cctv.mp4",
+        "Default looping CCTV feed monitoring the Coca-Cola stand",
+        ("coca cola", "coca-cola"),
+    ),
+    (
+        "cctv_banca_transilvania",
+        "Banca Transilvania Stand CCTV",
+        "banca_transilvania_stand_cctv.mp4",
+        "Default looping CCTV feed monitoring the Banca Transilvania stand",
+        ("banca transilvania",),
+    ),
+    (
+        "cctv_ursus",
+        "Ursus Stand CCTV",
+        "ursus_stand_cctv.mp4",
+        "Default looping CCTV feed monitoring the Ursus stand",
+        ("ursus",),
+    ),
+    (
+        "cctv_orange",
+        "Orange Stand CCTV",
+        "orange_stand_cctv.mp4",
+        "Default looping CCTV feed monitoring the Orange stand",
+        ("orange",),
+    ),
+    (
+        "cctv_lidl",
+        "Lidl Stand CCTV",
+        "lidl_stand_cctv.mp4",
+        "Default looping CCTV feed monitoring the Lidl stand",
+        ("lidl",),
+    ),
+    (
+        "cctv_emag",
+        "eMAG Stand CCTV",
+        "emag_stand_cctv.mp4",
+        "Default looping CCTV feed monitoring the eMAG stand",
+        ("emag",),
+    ),
+)
 
 
 def get_connection() -> sqlite3.Connection:
@@ -13,6 +59,7 @@ def get_connection() -> sqlite3.Connection:
     LOGOS_DIR.mkdir(parents=True, exist_ok=True)
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    DEMO_CCTV_DIR.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
@@ -223,6 +270,31 @@ def init_db() -> None:
         )
         _ensure_column(conn, "media_sources", "min_dwell_sec", "INTEGER NOT NULL DEFAULT 5")
         _ensure_column(conn, "media_sources", "description", "TEXT NOT NULL DEFAULT ''")
+        _seed_default_demo_cctvs(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+def _seed_default_demo_cctvs(conn: sqlite3.Connection) -> None:
+    """Seed the 6 bundled stand CCTV feeds as default live looping cameras."""
+    brands_by_name = {
+        str(row["name"]).strip().lower(): str(row["id"])
+        for row in conn.execute("SELECT id, name FROM brands").fetchall()
+    }
+    for source_id, name, filename, description, aliases in DEFAULT_DEMO_CCTVS:
+        if not (DEMO_CCTV_DIR / filename).is_file():
+            continue
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO media_sources (id, name, source_type, url, state, fps, description)
+            VALUES (?, ?, 'cctv', ?, 'live', 2.0, ?)
+            """,
+            (source_id, name, f"/media/demo_cctv/{filename}", description),
+        )
+        matched_brand_id = next((brands_by_name[a] for a in aliases if a in brands_by_name), None)
+        if matched_brand_id:
+            conn.execute(
+                "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
+                (matched_brand_id, source_id),
+            )
