@@ -417,24 +417,6 @@ export function VenueMapSection() {
         <div className="sponsurf-hud-corner bottom-3 left-3 border-b-[1.5px] border-l-[1.5px]" />
         <div className="sponsurf-hud-corner right-3 bottom-3 border-r-[1.5px] border-b-[1.5px]" />
 
-        {/* Subtle HUD Telemetry Overlay */}
-        <div className="pointer-events-none absolute top-4 left-6 z-10 flex items-center gap-2.5 font-mono text-[10.5px] tracking-[0.04em] text-zinc-400">
-          <span>SECTOR 01 · MAIN GROUNDS</span>
-          <span className="text-zinc-600">|</span>
-          <span className="tabular-nums">{cameras.length} NODES</span>
-        </div>
-
-        <div className="pointer-events-none absolute top-4 right-6 z-10 hidden items-center gap-3 font-mono text-[10.5px] text-zinc-400 sm:flex">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#80D39B] shadow-[0_0_6px_rgba(128,211,155,0.8)]" />
-            <span>Online</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E14D62]" />
-            <span>Offline</span>
-          </span>
-        </div>
-
         <FestivalMap3D
           cameras={cameras}
           selectedCameraId={selectedId}
