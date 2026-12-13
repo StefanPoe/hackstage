@@ -118,7 +118,7 @@ export function Layout({ system }: LayoutProps) {
     <div className="flex min-h-screen flex-col bg-[#F2F0EF] text-[#222222]">
       {/* Frosted Light-Canvas Top Navigation Bar */}
       <header className="sticky top-0 z-40 flex h-[52px] shrink-0 items-center justify-between border-b border-[#222222]/10 bg-[#F2F0EF]/92 px-5 backdrop-blur-md sm:px-7">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2">
           <Link to="/" className="flex shrink-0 items-center">
             <SponsurfLogo className="h-7 w-auto object-contain" />
           </Link>
@@ -128,9 +128,9 @@ export function Layout({ system }: LayoutProps) {
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {/* SYNCED pulse pill + live Fira Code clock */}
-          <div className="hidden h-[30px] items-center gap-2.5 rounded-[3px] border border-white/[0.08] bg-[#303033] px-2.5 font-mono text-[11px] text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:inline-flex">
+        <div className="flex items-center gap-4">
+          {/* SYNCED pulse pill + live clock */}
+          <div className="hidden h-[30px] items-center gap-2 rounded-[3px] border border-white/[0.08] bg-[#303033] px-2.5 font-mono text-[11px] text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:inline-flex">
             <span className="inline-flex items-center gap-2 font-medium tracking-[0.04em] text-[#F8F8F8]">
               <span className="relative flex h-2 w-2 items-center justify-center">
                 {isSynced && (
@@ -152,48 +152,50 @@ export function Layout({ system }: LayoutProps) {
             </span>
           </div>
 
-          {/* Compact flat-square Logs button */}
-          <Link
-            to="/logs"
-            title="View live system feedback and alert logs"
-            className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
-              location.pathname.startsWith("/logs")
-                ? "border-[#F5A000]/75 bg-[#3D3D41]"
-                : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
-            }`}
-          >
-            <ScrollText className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
-            <span className="hidden md:inline">Logs</span>
-            {openAlertsCount > 0 && (
-              <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-[2px] bg-[#FF5757] px-1.5 text-[10.5px] font-semibold leading-none text-white tabular-nums">
-                {openAlertsCount}
-              </span>
-            )}
-          </Link>
+          <div className="flex items-center gap-2">
+            {/* Compact flat-square Logs button */}
+            <Link
+              to="/logs"
+              title="View live system feedback and alert logs"
+              className={`inline-flex h-[30px] shrink-0 items-center gap-2 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
+                location.pathname.startsWith("/logs")
+                  ? "border-[#F5A000]/75 bg-[#3D3D41]"
+                  : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
+              }`}
+            >
+              <ScrollText className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
+              <span className="hidden md:inline">Logs</span>
+              {openAlertsCount > 0 && (
+                <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-[2px] bg-[#FF5757] px-1.5 text-[10.5px] font-semibold leading-none text-white tabular-nums">
+                  {openAlertsCount}
+                </span>
+              )}
+            </Link>
 
-          {/* Compact flat-square Self-Improvement button */}
-          <Link
-            to="/learning"
-            title="Review uncertain detections and train SPONSURF"
-            className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
-              location.pathname.startsWith("/learning")
-                ? "border-[#F5A000]/75 bg-[#3D3D41]"
-                : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
-            <span className="hidden md:inline">Self-Improvement</span>
-            {pendingReviewsCount > 0 && (
-              <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-[2px] bg-[#FFE0A3] px-1.5 text-[10.5px] font-semibold leading-none text-[#222222] tabular-nums">
-                {pendingReviewsCount}
-              </span>
-            )}
-          </Link>
+            {/* Compact flat-square Self-Improvement button */}
+            <Link
+              to="/learning"
+              title="Review uncertain detections and train SPONSURF"
+              className={`inline-flex h-[30px] shrink-0 items-center gap-2 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
+                location.pathname.startsWith("/learning")
+                  ? "border-[#F5A000]/75 bg-[#3D3D41]"
+                  : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
+              <span className="hidden md:inline">Self-Improvement</span>
+              {pendingReviewsCount > 0 && (
+                <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-[2px] bg-[#FFE0A3] px-1.5 text-[10.5px] font-semibold leading-none text-[#222222] tabular-nums">
+                  {pendingReviewsCount}
+                </span>
+              )}
+            </Link>
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 px-5 py-5 pb-16 sm:px-7">
+      <main className="flex-1 px-4 py-6 pb-16 sm:px-6">
         <div className="mx-auto max-w-[1384px]">
           <Outlet />
         </div>
@@ -216,9 +218,9 @@ export function Layout({ system }: LayoutProps) {
                 Alerts &amp; Live Feed
               </span>
 
-              <div className="flex items-center gap-3 font-mono text-[11px]">
+              <div className="flex items-center gap-4 font-mono text-[11px]">
                 <span
-                  className="flex items-center gap-1.5 text-[#B8B8BE]"
+                  className="flex items-center gap-2 text-[#B8B8BE]"
                   title={system.apiOnline ? "REST API UP" : "REST API DOWN"}
                 >
                   <span
@@ -229,7 +231,7 @@ export function Layout({ system }: LayoutProps) {
                   <span>REST</span>
                 </span>
                 <span
-                  className="flex items-center gap-1.5 text-[#B8B8BE]"
+                  className="flex items-center gap-2 text-[#B8B8BE]"
                   title={system.wsOnline ? "WebSocket LIVE" : "WebSocket WAIT"}
                 >
                   <span
@@ -349,7 +351,7 @@ export function Layout({ system }: LayoutProps) {
             onClick={() => setIsOpen((prev) => !prev)}
             aria-expanded={isOpen}
             aria-label="Toggle alerts and live feed"
-            className="relative flex h-[38px] items-center gap-2.5 rounded-[4px] border border-[#F5A000]/75 bg-[#303033] px-3.5 text-[#F8F8F8] shadow-[0_0_24px_rgba(245,160,0,0.38),0_0_8px_rgba(245,160,0,0.28),0_8px_22px_rgba(34,34,34,0.18)] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-[#FFC247] hover:shadow-[0_0_30px_rgba(245,160,0,0.52),0_0_12px_rgba(245,160,0,0.38),0_8px_22px_rgba(34,34,34,0.22)]"
+            className="relative flex h-[38px] items-center gap-2 rounded-[4px] border border-[#F5A000]/75 bg-[#303033] px-3.5 text-[#F8F8F8] shadow-[0_0_24px_rgba(245,160,0,0.38),0_0_8px_rgba(245,160,0,0.28),0_8px_22px_rgba(34,34,34,0.18)] backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-[#FFC247] hover:shadow-[0_0_30px_rgba(245,160,0,0.52),0_0_12px_rgba(245,160,0,0.38),0_8px_22px_rgba(34,34,34,0.22)]"
           >
             <AlertTriangle className="h-3.5 w-3.5 text-[#F5A000]" strokeWidth={2} />
             <span className="font-mono text-[11.5px] font-semibold tracking-[0.06em]">

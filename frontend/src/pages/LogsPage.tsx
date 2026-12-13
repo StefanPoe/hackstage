@@ -87,7 +87,7 @@ function LogPanel({
       className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] border-t-2 bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
       style={{ borderTopColor: accent }}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
+      <div className="flex items-center justify-between gap-4 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
         <div className="flex items-center gap-2 text-xs font-medium text-[#F8F8F8]">
           {icon}
           {title}
@@ -294,7 +294,7 @@ export function LogsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222222]/10 pb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <div className="flex h-8 w-8 items-center justify-center rounded-none border border-white/[0.08] bg-[#303033] text-[#F5A000]">
             <ScrollText className="h-4 w-4" strokeWidth={1.5} />
           </div>
@@ -332,7 +332,7 @@ export function LogsPage() {
       </div>
 
       {apiError && (
-        <div className="flex items-start justify-between gap-3 rounded-none border border-[#FF5757]/40 bg-[#303033] px-3 py-2 text-xs text-[#FF5757]">
+        <div className="flex items-start justify-between gap-4 rounded-none border border-[#FF5757]/40 bg-[#303033] px-3 py-2 text-xs text-[#FF5757]">
           <span>{apiError}</span>
           <button type="button" onClick={() => setApiError(null)} aria-label="Dismiss">
             <X className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -382,7 +382,7 @@ export function LogsPage() {
               <button
                 type="submit"
                 disabled={noteBusy || !note.trim()}
-                className="inline-flex items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-2 font-mono text-xs text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D] disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-2 font-mono text-xs text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D] disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Add
@@ -395,7 +395,7 @@ export function LogsPage() {
                 </div>
               ) : (
                 feedback.map((f) => (
-                  <div key={f.id} className="flex gap-3 px-4 py-3 text-xs transition-colors hover:bg-[#3D3D41]/50">
+                  <div key={f.id} className="flex gap-4 px-4 py-3 text-xs transition-colors hover:bg-[#3D3D41]/50">
                     <span className="shrink-0 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                       {fmtTime(f.created_at)}
                     </span>
@@ -436,7 +436,7 @@ export function LogsPage() {
             }
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-2.5">
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-2">
                 {FILTER_OPTIONS.map((opt) => {
                   const active = alertFilter === opt.key;
                   return (
@@ -473,7 +473,7 @@ export function LogsPage() {
                       key={a.id}
                       className={`px-4 py-3 text-xs transition-colors hover:bg-[#3D3D41]/50 ${a.acknowledged ? "opacity-55" : ""}`}
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
@@ -506,7 +506,7 @@ export function LogsPage() {
                             type="button"
                             disabled={ackingId === a.id}
                             onClick={() => void acknowledgeAlert(a.id)}
-                            className="inline-flex items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D] disabled:opacity-50"
+                            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D] disabled:opacity-50"
                           >
                             <Check className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
                             {ackingId === a.id ? "Acknowledging…" : "Acknowledge"}

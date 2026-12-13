@@ -133,7 +133,7 @@ function Panel({
       className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] border-t-2 bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
       style={{ borderTopColor: accent }}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
+      <div className="flex items-center justify-between gap-4 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
         <div className="flex items-center gap-2 text-xs font-medium text-[#F8F8F8]">
           {icon}
           {title}
@@ -181,7 +181,7 @@ export function EventPeriodBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] tabular-nums ${
+      className={`inline-flex items-center gap-2 rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] tabular-nums ${
         hasRange ? "text-[#F8F8F8]" : "text-[#B8B8BE]"
       }`}
       title={hasRange ? "Brand event period" : "Default 24h rolling window"}
@@ -229,7 +229,7 @@ export function KpiBreakdownDrawer({
         ) : (
           <div className="space-y-2">
             {cams.map((cam) => (
-              <div key={cam.source_id} className="space-y-1">
+              <div key={cam.source_id} className="space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="truncate text-[#F8F8F8]">{cam.source_name}</span>
                   <span className="shrink-0 font-mono text-[#B8B8BE] tabular-nums">
@@ -271,7 +271,7 @@ export function KpiBreakdownDrawer({
             {quotes.map((q, idx) => (
               <div
                 key={`${q.source_title}-${q.timestamp_label ?? idx}`}
-                className="space-y-1.5 border border-white/[0.08] bg-[#303033] px-2.5 py-2 transition-colors hover:border-white/[0.16]"
+                className="space-y-2 border border-white/[0.08] bg-[#303033] px-2.5 py-2 transition-colors hover:border-white/[0.16]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
@@ -289,7 +289,7 @@ export function KpiBreakdownDrawer({
                       href={q.deep_link_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#F5A000] px-2 py-0.5 font-mono text-[11px] font-bold text-[#222222] tabular-nums transition-colors hover:bg-[#FFC247]"
+                      className="inline-flex shrink-0 items-center gap-2 rounded-none bg-[#F5A000] px-2 py-0.5 font-mono text-[11px] font-bold text-[#222222] tabular-nums transition-colors hover:bg-[#FFC247]"
                     >
                       {q.timestamp_label ?? "Watch"}
                       <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
@@ -317,7 +317,7 @@ export function KpiBreakdownDrawer({
     const countedPct = total > 0 ? Math.min(100, (s.counted_visitors / total) * 100) : 0;
     const uncountedPct = total > 0 ? Math.max(0, 100 - countedPct) : 0;
     return (
-      <div className="space-y-2.5 rounded-none border border-white/[0.08] bg-[#3D3D41] p-3">
+      <div className="space-y-2 rounded-none border border-white/[0.08] bg-[#3D3D41] p-3">
         <div className="flex items-center justify-between font-mono text-[11px] text-[#B8B8BE]">
           <span>Stand Visitors Statistical Pool</span>
           <span className="text-[#FF874D] tabular-nums">
@@ -344,7 +344,7 @@ export function KpiBreakdownDrawer({
             </div>
           </div>
         </div>
-        <div className="space-y-1">
+        <div className="space-y-2">
           <div className="flex h-2 w-full overflow-hidden bg-[#303033]">
             <div className="h-full bg-[#22C98B]" style={{ width: `${countedPct}%` }} />
             <div className="h-full bg-[#B8B8BE]/40" style={{ width: `${uncountedPct}%` }} />
@@ -393,7 +393,7 @@ export function KpiBreakdownDrawer({
 
   const f = bd.exposure_formula;
   return (
-    <div className="space-y-2.5 rounded-none border border-white/[0.08] bg-[#3D3D41] p-3">
+    <div className="space-y-2 rounded-none border border-white/[0.08] bg-[#3D3D41] p-3">
       <div className="flex items-center justify-between font-mono text-[11px] text-[#B8B8BE]">
         <span>Exposure Score Formula</span>
         <span className="text-[#F8F8F8] tabular-nums">Total {fmtNum(f.total_score)} / 100</span>
@@ -453,7 +453,7 @@ function ExpandableMetric({
           : "border-white/[0.08] bg-[#3D3D41] hover:border-white/[0.16] hover:bg-[#48484D]"
       }`}
     >
-      <div className="flex items-center justify-between gap-1 font-mono text-[11px] text-[#B8B8BE]">
+      <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-[#B8B8BE]">
         <span className="truncate">{label}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-[#B8B8BE] transition-transform ${
@@ -486,8 +486,8 @@ function BrandCard({
 
   return (
     <article className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:border-white/[0.16]">
-      <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
+        <div className="flex min-w-0 items-center gap-4">
           <BrandAvatar brand={brand} />
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-[#F8F8F8]">{brand.name}</div>
@@ -496,7 +496,7 @@ function BrandCard({
                 {brand.tier}
               </span>
               <span
-                className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${health.cls}`}
+                className={`inline-flex items-center gap-2 rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${health.cls}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${health.dot}`} />
                 {health.label}
@@ -519,7 +519,7 @@ function BrandCard({
           }`}
           title="View exposure score formula breakdown"
         >
-          <div className="flex items-center justify-end gap-1 font-mono text-[11px] text-[#B8B8BE]">
+          <div className="flex items-center justify-end gap-2 font-mono text-[11px] text-[#B8B8BE]">
             <span>Exposure</span>
             <ChevronDown
               className={`h-3.5 w-3.5 text-[#B8B8BE] transition-transform ${
@@ -534,7 +534,7 @@ function BrandCard({
         </button>
       </div>
 
-      <div className="space-y-3 p-4">
+      <div className="space-y-4 p-4">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <ExpandableMetric
             label="Logo Screentime"
@@ -603,7 +603,7 @@ function BrandCard({
         )}
 
         {brand.keywords.length > 0 && (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-2">
             {brand.keywords.map((k) => (
               <span
                 key={k}
@@ -637,12 +637,12 @@ function BrandCard({
           </>
         ) : (
           <>
-            <div className="mr-auto flex items-center gap-1.5">
+            <div className="mr-auto flex items-center gap-2">
               <span className="font-mono text-[11px] text-[#B8B8BE]">Report:</span>
               <a
                 href={`/api/status/brands/${brand.id}/report.pdf`}
                 download
-                className="inline-flex items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
               >
                 <FileDown className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
                 PDF
@@ -650,7 +650,7 @@ function BrandCard({
               <a
                 href={`/api/status/brands/${brand.id}/report.csv`}
                 download
-                className="inline-flex items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
               >
                 <FileDown className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
                 CSV
@@ -659,7 +659,7 @@ function BrandCard({
             <button
               type="button"
               onClick={onEdit}
-              className="inline-flex items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+              className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
             >
               <Pencil className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
               Edit
@@ -667,7 +667,7 @@ function BrandCard({
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              className="inline-flex items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+              className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
             >
               <Trash2 className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
               Delete
@@ -836,7 +836,7 @@ function BrandModal({
         </div>
 
         <div className="space-y-4 p-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="sm:col-span-2">
               <span className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                 Brand name
@@ -879,7 +879,7 @@ function BrandModal({
             <span className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
               Event period
             </span>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="block">
                 <span className="mb-1 block font-mono text-[10px] text-[#B8B8BE]">
                   Start date
@@ -912,7 +912,7 @@ function BrandModal({
             <span className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
               Logo (optional)
             </span>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-4">
               {logoPreview ? (
                 <img
                   src={logoPreview}
@@ -1160,7 +1160,7 @@ export function StatusPage() {
     <div className="space-y-6">
       {/* header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222222]/10 pb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <div className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.08] bg-[#303033] text-[#F5A000]">
             <ShieldCheck className="h-4 w-4" strokeWidth={1.5} />
           </div>
@@ -1195,7 +1195,7 @@ export function StatusPage() {
       </div>
 
       {apiError && (
-        <div className="flex items-start justify-between gap-3 rounded-md border border-[#FF5757]/40 bg-[#303033] px-3 py-2 text-xs text-[#FF5757]">
+        <div className="flex items-start justify-between gap-4 rounded-md border border-[#FF5757]/40 bg-[#303033] px-3 py-2 text-xs text-[#FF5757]">
           <span>{apiError}</span>
           <button type="button" onClick={() => setApiError(null)} aria-label="Dismiss">
             <X className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -1227,7 +1227,7 @@ export function StatusPage() {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="inline-flex items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
           >
             <RefreshCw className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
             Refresh
@@ -1237,7 +1237,7 @@ export function StatusPage() {
         {!loaded ? (
           <div className="px-4 py-10 text-center font-mono text-xs text-[#B8B8BE]">Loading…</div>
         ) : brands.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+          <div className="flex flex-col items-center gap-4 px-4 py-12 text-center">
             <div className="flex h-11 w-11 items-center justify-center rounded-md border border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]">
               <ShieldCheck className="h-5 w-5" strokeWidth={1.5} />
             </div>

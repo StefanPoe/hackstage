@@ -597,12 +597,12 @@ export function ComputerVisionPage() {
     <div className="space-y-6">
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222222]/10 pb-6">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-none border border-white/[0.08] bg-[#303033] text-[#F5A000] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
             <Camera className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-4">
               <h1 className="text-2xl font-semibold tracking-tight text-[#222222]">
                 Computer Vision Control Hub
               </h1>
@@ -649,8 +649,8 @@ export function ComputerVisionPage() {
 
       {/* Zero-Brands Banner */}
       {showZeroBrandsBanner && (
-        <div className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.08] border-t-2 border-t-[#FF874D] bg-[#303033] px-4 py-4 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
+        <div className="flex flex-col justify-between gap-4 rounded-lg border border-white/[0.08] border-t-2 border-t-[#FF874D] bg-[#303033] px-4 py-4 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:flex-row sm:items-center">
+          <div className="flex items-start gap-4">
             <AlertTriangle
               className="mt-1 h-4 w-4 shrink-0 text-[#FF874D]"
               strokeWidth={1.5}
@@ -747,7 +747,7 @@ export function ComputerVisionPage() {
       {/* Active Sources — CCTV Fleet Control Room (Always Visible) */}
       <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
         {/* Fleet Control Room Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
           <div className="flex items-center gap-2">
             <Monitor className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
             <span className="text-xs font-medium text-[#F8F8F8]">
@@ -761,7 +761,7 @@ export function ComputerVisionPage() {
           <button
             type="button"
             onClick={openAddCameraModal}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
             Add New Camera
@@ -784,7 +784,7 @@ export function ComputerVisionPage() {
                 <button
                   type="button"
                   onClick={openAddCameraModal}
-                  className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
+                  className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.5} />
                   Add New Camera
@@ -807,7 +807,7 @@ export function ComputerVisionPage() {
                             onSubmit={(e) =>
                               void handleSaveSourceEdit(e, cam.id)
                             }
-                            className="space-y-3 rounded border border-[#F5A000] bg-[#3D3D41] p-3"
+                            className="space-y-4 rounded border border-[#F5A000] bg-[#3D3D41] p-3"
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-mono text-[11px] font-medium text-[#F8F8F8]">
@@ -886,7 +886,7 @@ export function ComputerVisionPage() {
                               <button
                                 type="submit"
                                 disabled={editSaving}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
+                                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                               >
                                 <Check
                                   className="h-3.5 w-3.5"
@@ -939,12 +939,12 @@ export function ComputerVisionPage() {
                                 {assignedBrand ?? "Unassigned"}
                               </span>
 
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-2">
                                 <button
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => startEditingSource(cam)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
+                                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
                                 >
                                   <Pencil
                                     className="h-3 w-3 text-[#B8B8BE]"
@@ -958,7 +958,7 @@ export function ComputerVisionPage() {
                                   onClick={() =>
                                     void handleDeleteSource(cam.id)
                                   }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#FF5757] disabled:opacity-50"
+                                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#FF5757] disabled:opacity-50"
                                 >
                                   <Trash2
                                     className="h-3 w-3"
@@ -989,7 +989,7 @@ export function ComputerVisionPage() {
                           className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#3D3D41]"
                         >
                           {/* Camera Card Header */}
-                          <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-3 py-2.5">
+                          <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] bg-[#303033] px-3 py-2.5">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span
@@ -1071,14 +1071,14 @@ export function ComputerVisionPage() {
                               />
                             </div>
                           ) : (
-                            <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center gap-3 bg-[#3D3D41] p-6 text-center">
+                            <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center gap-4 bg-[#3D3D41] p-6 text-center">
                               <div className="flex h-10 w-10 items-center justify-center rounded-none border border-white/[0.08] bg-[#303033]">
                                 <Camera
                                   className="h-4 w-4 text-[#B8B8BE]"
                                   strokeWidth={1.5}
                                 />
                               </div>
-                              <div className="space-y-1">
+                              <div className="space-y-2">
                                 <div className="font-mono text-[11px] font-semibold tracking-wider text-[#B8B8BE]">
                                   STANDBY / CAMERA OFF
                                 </div>
@@ -1100,7 +1100,7 @@ export function ComputerVisionPage() {
                                 onClick={() =>
                                   void handleToggleCameraSwitch(cam)
                                 }
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
+                                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                               >
                                 Turn Camera ON
                               </button>
@@ -1174,7 +1174,7 @@ export function ComputerVisionPage() {
                 </span>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div>
                   <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                     Camera label
@@ -1209,7 +1209,7 @@ export function ComputerVisionPage() {
               <button
                 type="button"
                 onClick={openAddCameraModal}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
               >
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add New Camera
@@ -1240,7 +1240,7 @@ export function ComputerVisionPage() {
         {activeTab === "archive" && (
           <div className="grid grid-cols-1 divide-y divide-white/[0.08] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
             {/* Left: Upload CCTV Video (MP4/MOV) or Snapshot */}
-            <div className="space-y-3 p-4 lg:col-span-4">
+            <div className="space-y-4 p-4 lg:col-span-4">
               <div className="flex items-center gap-2">
                 <Upload className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
                 <span className="text-xs font-medium text-[#F8F8F8]">
@@ -1255,7 +1255,7 @@ export function ComputerVisionPage() {
 
               <form
                 onSubmit={(e) => void handleCctvUpload(e)}
-                className="space-y-3"
+                className="space-y-4"
               >
                 <div>
                   <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
@@ -1337,7 +1337,7 @@ export function ComputerVisionPage() {
             </div>
 
             {/* Right: Archive Video Live Detection Player */}
-            <div className="space-y-3 p-4 lg:col-span-8">
+            <div className="space-y-4 p-4 lg:col-span-8">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Video className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
@@ -1351,7 +1351,7 @@ export function ComputerVisionPage() {
                 </div>
 
                 {archiveVideos.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
                     {archiveVideos.map((clip) => {
                       const isSelected = selectedArchive?.id === clip.id;
                       return (
@@ -1535,7 +1535,7 @@ export function ComputerVisionPage() {
                           <button
                             type="button"
                             onClick={() => setLightboxEvent(det)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                           >
                             <Eye
                               className="h-4 w-4 text-[#B8B8BE]"
@@ -1692,7 +1692,7 @@ export function ComputerVisionPage() {
                 <button
                   type="submit"
                   disabled={newCamSubmitting}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-4 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-4 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.5} />
                   {newCamSubmitting ? "Creating..." : "Create Camera"}
@@ -1752,7 +1752,7 @@ export function ComputerVisionPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 border-t border-white/[0.08] bg-[#3D3D41] px-4 py-3 font-mono text-[11px] sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 border-t border-white/[0.08] bg-[#3D3D41] px-4 py-3 font-mono text-[11px] sm:grid-cols-4">
               <div>
                 <div className="text-[11px] text-[#B8B8BE]">Metric</div>
                 <div className="mt-1 text-[#F8F8F8] tabular-nums">

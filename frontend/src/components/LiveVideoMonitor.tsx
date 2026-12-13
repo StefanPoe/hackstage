@@ -1036,7 +1036,7 @@ export function LiveVideoMonitor({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {mode === "webcam" ? (
             <button
               type="button"
@@ -1045,7 +1045,7 @@ export function LiveVideoMonitor({
                 live
                   ? "border border-white/[0.08] bg-[#303033] text-[#F8F8F8] hover:bg-[#4A4A4F]"
                   : "border border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
-              } inline-flex cursor-pointer items-center gap-1.5 rounded-none px-3 py-1 font-mono text-[11px] font-medium transition-colors duration-150`}
+              } inline-flex cursor-pointer items-center gap-2 rounded-none px-3 py-1 font-mono text-[11px] font-medium transition-colors duration-150`}
             >
               {live ? (
                 <>
@@ -1063,7 +1063,7 @@ export function LiveVideoMonitor({
                 type="button"
                 onClick={() => void toggleArchivePlay()}
                 disabled={!source.url}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
               >
                 {archivePlaying ? (
                   <>
@@ -1079,7 +1079,7 @@ export function LiveVideoMonitor({
               <button
                 type="button"
                 onClick={() => setCvScanEnabled((v) => !v)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 ${
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 ${
                   cvScanEnabled
                     ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
                     : "border-white/[0.08] bg-[#303033] font-medium text-[#B8B8BE] hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
@@ -1094,7 +1094,7 @@ export function LiveVideoMonitor({
           {showCvHubLink && (
             <Link
               to="/cv"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
             >
               CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
             </Link>
@@ -1188,7 +1188,7 @@ export function LiveVideoMonitor({
             <button
               type="button"
               onClick={handleTogglePerimeter}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 ${
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 ${
                 isPerimeterActive
                   ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
                   : "border-white/[0.08] bg-[#3D3D41] font-medium text-[#B8B8BE] hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
@@ -1233,14 +1233,14 @@ export function LiveVideoMonitor({
         </div>
 
         {isPerimeterActive && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {editingPerimeter ? (
               <>
                 <button
                   type="button"
                   disabled={savingPerimeter}
                   onClick={handleToggleDrawPolygon}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 disabled:opacity-50 ${
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 disabled:opacity-50 ${
                     drawingNewPolygon
                       ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
                       : "border-white/[0.08] bg-[#3D3D41] font-medium text-[#F8F8F8] hover:bg-[#4A4A4F]"
@@ -1254,7 +1254,7 @@ export function LiveVideoMonitor({
                     type="button"
                     disabled={savingPerimeter}
                     onClick={() => void handleFinishDraftPolygon()}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#22C98B] bg-[#22C98B] px-2.5 py-1 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#22C98B]/90 disabled:opacity-50"
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#22C98B] bg-[#22C98B] px-2.5 py-1 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#22C98B]/90 disabled:opacity-50"
                   >
                     <Check className="h-3 w-3" strokeWidth={1.5} />
                     Finish
@@ -1269,7 +1269,7 @@ export function LiveVideoMonitor({
                       ? "Wait for a brand logo detection in the current frame"
                       : "Project stand trapezoid beneath detected brand banner"
                   }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
                 >
                   <Sparkles className="h-3 w-3 text-[#FFE0A3]" strokeWidth={1.5} /> Auto-detect stand
                 </button>
@@ -1277,7 +1277,7 @@ export function LiveVideoMonitor({
                   type="button"
                   disabled={savingPerimeter}
                   onClick={() => void handleSavePerimeter()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#F5A000] bg-[#F5A000] px-2.5 py-1 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-2.5 py-1 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                 >
                   <Check className="h-3 w-3" strokeWidth={1.5} />
                   {savingPerimeter ? "Saving..." : "Save perimeter"}
@@ -1286,7 +1286,7 @@ export function LiveVideoMonitor({
                   type="button"
                   disabled={savingPerimeter}
                   onClick={handleResetPerimeter}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                 >
                   <RotateCcw className="h-3 w-3" strokeWidth={1.5} /> Reset
                 </button>
@@ -1294,7 +1294,7 @@ export function LiveVideoMonitor({
                   type="button"
                   disabled={savingPerimeter}
                   onClick={handleCancelEditPerimeter}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                 >
                   <X className="h-3 w-3" strokeWidth={1.5} /> Cancel
                 </button>
@@ -1303,7 +1303,7 @@ export function LiveVideoMonitor({
               <button
                 type="button"
                 onClick={() => setEditingPerimeter(true)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
               >
                 <Crop className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} /> Edit perimeter
               </button>
@@ -1314,7 +1314,7 @@ export function LiveVideoMonitor({
 
       {/* Telemetry Footer */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#3D3D41] px-3 py-2 font-mono text-[11px]">
-        <div className="flex flex-wrap items-center gap-3 tabular-nums">
+        <div className="flex flex-wrap items-center gap-4 tabular-nums">
           {isPerimeterActive ? (
             <>
               <span className="text-[#B8B8BE]">

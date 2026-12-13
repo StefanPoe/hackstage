@@ -149,7 +149,7 @@ export function BrandMiniDashPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222222]/10 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222222]/10 pb-4">
         <Link
           to="/"
           className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
@@ -162,7 +162,7 @@ export function BrandMiniDashPage() {
               <a
                 href={`/api/status/brands/${brand.id}/report.pdf`}
                 download
-                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
               >
                 <FileDown className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Report PDF
@@ -170,7 +170,7 @@ export function BrandMiniDashPage() {
               <a
                 href={`/api/status/brands/${brand.id}/report.csv`}
                 download
-                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
               >
                 <FileDown className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Report CSV
@@ -220,7 +220,7 @@ export function BrandMiniDashPage() {
       {data && brand && (
         <>
           <div className="rounded-lg border border-white/[0.08] bg-[#303033] p-4 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:border-white/[0.16]">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-4">
               {brand.logo_url ? (
                 <img
                   src={brand.logo_url}
@@ -261,7 +261,7 @@ export function BrandMiniDashPage() {
                 <div className="font-mono text-2xl font-semibold text-[#F8F8F8] tabular-nums">
                   {brand.exposure_score.toFixed(1)}
                 </div>
-                <div className="flex items-center justify-end gap-1 font-mono text-[11px] text-[#B8B8BE]">
+                <div className="flex items-center justify-end gap-2 font-mono text-[11px] text-[#B8B8BE]">
                   <span>Exposure score</span>
                   <ChevronDown
                     className={`h-3.5 w-3.5 text-[#B8B8BE] transition-transform ${
@@ -283,7 +283,7 @@ export function BrandMiniDashPage() {
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
               <ExpandableMetric
                 label="Logo screentime"
                 value={`${brand.logo_screentime_sec.toFixed(0)}s`}
@@ -370,7 +370,7 @@ export function BrandMiniDashPage() {
                             href={t.deep_link_url ?? t.livestream_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-none bg-[#F5A000] px-2 py-1 text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247]"
+                            className="inline-flex items-center gap-2 rounded-none bg-[#F5A000] px-2 py-1 text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247]"
                           >
                             YouTube <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                           </a>
@@ -395,7 +395,7 @@ export function BrandMiniDashPage() {
                   >
                     {c.screenshot_url ? (
                       failedImages.has(c.screenshot_url) ? (
-                        <div className="flex h-40 flex-col items-center justify-center gap-1.5 border-b border-white/[0.08] bg-[#3D3D41] px-3 text-center">
+                        <div className="flex h-40 flex-col items-center justify-center gap-2 border-b border-white/[0.08] bg-[#3D3D41] px-3 text-center">
                           <Camera className="h-5 w-5 text-[#B8B8BE]" strokeWidth={1.5} />
                           <span className="text-[11px] text-[#B8B8BE]">
                             Screenshot unavailable · Click Scan to refresh
@@ -440,7 +440,7 @@ export function BrandMiniDashPage() {
                           href={c.post_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#F5A000] transition-colors hover:text-[#FFC247]"
+                          className="inline-flex items-center gap-2 text-[#F5A000] transition-colors hover:text-[#FFC247]"
                         >
                           View post <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>

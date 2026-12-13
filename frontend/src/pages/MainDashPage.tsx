@@ -130,10 +130,10 @@ export function MainDashPage() {
   const brands = summary?.brands ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {/* Clean Operations Overview Header + 3 Hero Module Tiles */}
-      <section className="border-b border-[#222222]/10 pb-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <section className="border-b border-[#222222]/10 pb-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-[23px] font-semibold leading-tight tracking-[-0.02em] text-[#222222]">
               Operations Overview
@@ -152,13 +152,13 @@ export function MainDashPage() {
         </div>
 
         {/* 3 Elevated Flat-Square Hero Module Tiles */}
-        <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           {/* Tile 1: Computer Vision (#F5A000 -> #FFC247) */}
           <Link
             to="/cv"
-            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-[#222222]/15 bg-[#F5A000] px-[18px] py-4 text-left text-[#222222] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#FFC247] hover:shadow-[0_12px_26px_rgba(245,160,0,0.28)]"
+            className="group relative flex items-center justify-between gap-4 overflow-hidden rounded-[3px] border border-[#222222]/15 bg-[#F5A000] px-[18px] py-4 text-left text-[#222222] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#FFC247] hover:shadow-[0_12px_26px_rgba(245,160,0,0.28)]"
           >
-            <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex min-w-0 items-center gap-4">
               <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[3px] border border-[#222222]/15 bg-[#222222]/10 text-[#222222]">
                 <Camera className="h-[19px] w-[19px]" strokeWidth={1.75} />
               </div>
@@ -182,9 +182,9 @@ export function MainDashPage() {
           {/* Tile 2: Channels & Scrapers (#303033 with 3px #F5A000 left accent bar) */}
           <Link
             to="/channels"
-            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-white/[0.08] border-l-[3px] border-l-[#F5A000] bg-[#303033] px-[18px] py-4 text-left text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:border-l-[#FFC247] hover:shadow-[0_12px_24px_rgba(34,34,34,0.2)]"
+            className="group relative flex items-center justify-between gap-4 overflow-hidden rounded-[3px] border border-white/[0.08] border-l-[3px] border-l-[#F5A000] bg-[#303033] px-[18px] py-4 text-left text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:border-l-[#FFC247] hover:shadow-[0_12px_24px_rgba(34,34,34,0.2)]"
           >
-            <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex min-w-0 items-center gap-4">
               <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[3px] border border-white/[0.08] bg-[#3D3D41] text-[#F5A000]">
                 <Radar className="h-[19px] w-[19px]" strokeWidth={1.75} />
               </div>
@@ -208,9 +208,9 @@ export function MainDashPage() {
           {/* Tile 3: Brands (#303033 with 3px #FFBE32 left accent bar) */}
           <Link
             to="/status"
-            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-white/[0.08] border-l-[3px] border-l-[#FFBE32] bg-[#303033] px-[18px] py-4 text-left text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:border-l-[#FFE0A3] hover:shadow-[0_12px_24px_rgba(34,34,34,0.2)]"
+            className="group relative flex items-center justify-between gap-4 overflow-hidden rounded-[3px] border border-white/[0.08] border-l-[3px] border-l-[#FFBE32] bg-[#303033] px-[18px] py-4 text-left text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:border-l-[#FFE0A3] hover:shadow-[0_12px_24px_rgba(34,34,34,0.2)]"
           >
-            <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex min-w-0 items-center gap-4">
               <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[3px] border border-white/[0.08] bg-[#3D3D41] text-[#FFBE32]">
                 <ShieldCheck className="h-[19px] w-[19px]" strokeWidth={1.75} />
               </div>
@@ -244,14 +244,14 @@ export function MainDashPage() {
       )}
 
       {/* 4-Card Telemetry KPI Strip */}
-      <section aria-label="Telemetry KPIs" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Telemetry KPIs" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {kpis.map((cell) => (
           <div
             key={cell.label}
-            className="relative overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] px-4 py-3.5 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
+            className="relative overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] p-4 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold tracking-[0.08em] text-[#B8B8BE] uppercase">
+              <span className="inline-flex items-center gap-2 font-mono text-[10.5px] font-semibold tracking-[0.08em] text-[#B8B8BE] uppercase">
                 <span className={`h-1.5 w-1.5 rounded-full ${cell.dotClass}`} />
                 {cell.label}
               </span>
@@ -260,7 +260,7 @@ export function MainDashPage() {
               </span>
             </div>
 
-            <div className="mt-2 flex items-baseline gap-1.5">
+            <div className="mt-2 flex items-baseline gap-2">
               <span className="font-mono text-[25px] font-semibold leading-none tracking-[-0.02em] text-[#F8F8F8] tabular-nums">
                 {cell.value}
               </span>
@@ -288,7 +288,7 @@ export function MainDashPage() {
       </section>
 
       {/* 8 + 4 Main Workspace Grid */}
-      <section className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
+      <section className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-12">
         {/* Left 8 Cols: VenueMapSection */}
         <div className="xl:col-span-8">
           <VenueMapSection />
@@ -314,7 +314,7 @@ export function MainDashPage() {
                 <p className="mt-1 text-xs text-[#B8B8BE]">
                   Add partner brands in Brands or configure organizer channels in Channels &amp; Scrapers.
                 </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
                   <Link
                     to="/status"
                     className="rounded-[3px] bg-[#F5A000] px-3.5 py-2 text-xs font-bold text-[#222222] transition-colors hover:bg-[#FFC247]"
@@ -330,7 +330,7 @@ export function MainDashPage() {
                 </div>
               </div>
             ) : (
-              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+              <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
                 {brands.map((b) => {
                   const progressPct = Math.min(100, Math.max(0, b.contract_completion_pct));
                   return (
@@ -338,9 +338,9 @@ export function MainDashPage() {
                       key={b.id}
                       type="button"
                       onClick={() => navigate(`/brands/${b.id}`)}
-                      className="group flex shrink-0 flex-col gap-2.5 rounded-[4px] border border-white/[0.08] bg-[#3D3D41] p-3.5 text-left shadow-[0_4px_12px_rgba(0,0,0,0.18)] transition-all hover:-translate-y-0.5 hover:border-[#F5A000]/55"
+                      className="group flex shrink-0 flex-col gap-2 rounded-[4px] border border-white/[0.08] bg-[#3D3D41] p-3.5 text-left shadow-[0_4px_12px_rgba(0,0,0,0.18)] transition-all hover:-translate-y-0.5 hover:border-[#F5A000]/55"
                     >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2">
                       <BrandLogo brand={b} />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[13.5px] font-semibold tracking-tight text-[#F8F8F8]">
@@ -354,7 +354,7 @@ export function MainDashPage() {
                     </div>
 
                     {/* Exposure Score Progress Bar */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <div className="flex items-center justify-between font-mono text-[11px] text-[#B8B8BE]">
                         <span>Exposure Score</span>
                         <span className="font-semibold text-[#F8F8F8] tabular-nums">

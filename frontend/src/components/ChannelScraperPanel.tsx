@@ -677,8 +677,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   return (
     <section className="space-y-6 rounded-lg border border-white/[0.08] bg-[#303033] p-4 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
+        <div className="flex items-center gap-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-md border border-white/[0.08] bg-[#3D3D41] text-[#F5A000]">
             <Radar className="h-4 w-4" strokeWidth={1.5} />
           </div>
@@ -704,19 +704,19 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       </div>
 
       {/* Scraper Engine Bar */}
-      <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+      <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#3D3D41] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-medium uppercase tracking-wider text-[#B8B8BE]">
               Scraper Engine
             </span>
             {scraperConfig?.apify_configured ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22C98B]/35 bg-[#22C98B]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#22C98B]">
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#22C98B]/35 bg-[#22C98B]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#22C98B]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#22C98B]" />
                 Apify Live Active ({scraperConfig.apify_source})
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#303033] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#B8B8BE]">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#303033] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#B8B8BE]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#B8B8BE]" />
                 Zero-Key Mode (Public RSS + Direct URL/CV)
               </span>
@@ -731,7 +731,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           <button
             type="button"
             onClick={handleToggleConfigDrawer}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-1.5 text-xs font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-1.5 text-xs font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
           >
             <Settings className="h-3.5 w-3.5" strokeWidth={1.5} />
             Configure Apify
@@ -741,7 +741,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
         {configDrawerOpen && (
           <form
             onSubmit={(e) => void handleSaveScraperConfig(e)}
-            className="grid grid-cols-1 gap-3 border-t border-white/[0.08] pt-3 md:grid-cols-12"
+            className="grid grid-cols-1 gap-4 border-t border-white/[0.08] pt-3 md:grid-cols-12"
           >
             <div className="md:col-span-5">
               <label className="mb-1 block text-[11px] font-medium text-[#B8B8BE]">
@@ -790,7 +790,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       </div>
 
       {/* Add Channel Form */}
-      <form onSubmit={(e) => void handleAddChannel(e)} className="space-y-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
+      <form onSubmit={(e) => void handleAddChannel(e)} className="space-y-4 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
         <div className="flex flex-wrap gap-2">
           {PLATFORMS.map((p) => {
             const active = p.value === platform;
@@ -834,7 +834,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
           <input
             type="text"
             value={identifier}
@@ -861,8 +861,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
         </div>
 
         {isDateRangePlatform(platform) && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="space-y-1">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="space-y-2">
               <span className="block text-[11px] font-medium text-[#B8B8BE]">From date</span>
               <input
                 type="date"
@@ -871,7 +871,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 className="w-full rounded-md border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs tabular-nums text-[#F8F8F8] [color-scheme:dark] focus:border-[#F5A000] focus:outline-none"
               />
             </label>
-            <label className="space-y-1">
+            <label className="space-y-2">
               <span className="block text-[11px] font-medium text-[#B8B8BE]">
                 To date <span className="text-[#B8B8BE]/70">(optional, blank = Today)</span>
               </span>
@@ -939,7 +939,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
               : `No channels registered for ${scopeLabel} yet. Add one above or switch platform tabs.`}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {visibleChannels.map((ch) => {
               const meta = PLATFORMS.find((p) => p.value === ch.platform);
               const isScanning = scanningId === ch.id;
@@ -948,13 +948,13 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
               return (
                 <div
                   key={ch.id}
-                  className="flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-3"
+                  className="flex flex-col gap-4 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-3"
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0 space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono text-[11px] font-medium ${
+                          className={`inline-flex items-center gap-2 rounded border px-2 py-1 font-mono text-[11px] font-medium ${
                             meta?.badgeClass ?? "border-white/[0.08] bg-[#303033] text-[#B8B8BE]"
                           }`}
                         >
@@ -965,7 +965,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           {ch.display_name}
                         </span>
                         {supportsDates && (
-                          <span className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-[#303033] px-2 py-0.5 font-mono text-[11px] text-[#F8F8F8] tabular-nums">
+                          <span className="inline-flex items-center gap-2 rounded border border-white/[0.08] bg-[#303033] px-2 py-0.5 font-mono text-[11px] text-[#F8F8F8] tabular-nums">
                             <Calendar className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
                             {formatDateWindow(ch.date_from, ch.date_to)}
                           </span>
@@ -989,7 +989,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         <button
                           type="button"
                           onClick={() => handleOpenEditDates(ch)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
+                          className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                         >
                           <Calendar className="h-3 w-3" strokeWidth={1.5} />
                           Edit dates
@@ -998,7 +998,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                       <button
                         type="button"
                         onClick={() => handleOpenInspect(ch)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                       >
                         <FileSearch className="h-3 w-3" strokeWidth={1.5} />
                         Inspect post
@@ -1007,7 +1007,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         type="button"
                         onClick={() => void handleScanOne(ch)}
                         disabled={isScanning || scanningAll}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
                       >
                         <RefreshCw className={`h-3 w-3 ${isScanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
                         Scan
@@ -1024,7 +1024,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   </div>
 
                   {inspectingId === ch.id && (
-                    <div className="space-y-3 rounded-md border border-white/[0.08] bg-[#303033] p-3">
+                    <div className="space-y-4 rounded-md border border-white/[0.08] bg-[#303033] p-3">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-medium text-[#F8F8F8]">
                           Inspect Post / Story ({ch.identifier})
@@ -1088,7 +1088,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                               analyzingPost ||
                               (!inspectPostUrl.trim() && !inspectCaption.trim() && !inspectFile)
                             }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                           >
                             {analyzingPost ? "Analyzing..." : "Analyze Post"}
                           </button>
@@ -1098,9 +1098,9 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   )}
 
                   {supportsDates && isEditingDates && (
-                    <div className="space-y-3 rounded-md border border-white/[0.08] bg-[#303033] p-3">
+                    <div className="space-y-4 rounded-md border border-white/[0.08] bg-[#303033] p-3">
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <label className="space-y-1">
+                        <label className="space-y-2">
                           <span className="block text-[11px] font-medium text-[#B8B8BE]">From date</span>
                           <input
                             type="date"
@@ -1109,7 +1109,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                             className="w-full rounded-md border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1.5 font-mono text-xs tabular-nums text-[#F8F8F8] [color-scheme:dark] focus:border-[#F5A000] focus:outline-none"
                           />
                         </label>
-                        <label className="space-y-1">
+                        <label className="space-y-2">
                           <span className="block text-[11px] font-medium text-[#B8B8BE]">
                             To date <span className="text-[#B8B8BE]/70">(blank = Today)</span>
                           </span>
@@ -1163,7 +1163,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       <div className="pt-2">
         {platform === "youtube" ? (
           /* Livestream Timestamps (Full-Width) */
-          <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
+          <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="inline-flex items-center gap-2 font-mono text-xs font-medium text-[#F8F8F8] tabular-nums">
@@ -1213,7 +1213,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   return (
                     <div
                       key={ts.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#303033] px-3 py-2"
+                      className="flex items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-[#303033] px-3 py-2"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -1238,7 +1238,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           href={ts.deep_link_url || ts.livestream_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 font-mono text-xs font-bold text-[#222222] tabular-nums transition-colors duration-150 hover:bg-[#FFC247]"
+                          className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 font-mono text-xs font-bold text-[#222222] tabular-nums transition-colors duration-150 hover:bg-[#FFC247]"
                         >
                           {ts.timestamp_label}
                           <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
@@ -1260,7 +1260,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           </div>
         ) : (
           /* Social Captures (Full-Width) */
-          <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
+          <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="inline-flex items-center gap-2 font-mono text-xs font-medium text-[#F8F8F8] tabular-nums">
@@ -1304,7 +1304,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 No social capture screenshots saved for {scopeLabel} yet.
               </p>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {visibleCaptures.map((sc) => (
                   <div
                     key={sc.id}
@@ -1312,7 +1312,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   >
                     {sc.screenshot_url ? (
                       failedImages.has(sc.screenshot_url) ? (
-                        <div className="flex h-28 flex-col items-center justify-center gap-1.5 border-b border-white/[0.08] bg-[#3D3D41] px-3 text-center">
+                        <div className="flex h-28 flex-col items-center justify-center gap-2 border-b border-white/[0.08] bg-[#3D3D41] px-3 text-center">
                           <Camera className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
                           <span className="text-[11px] text-[#B8B8BE]">
                             Screenshot unavailable · Click Scan to refresh
@@ -1333,7 +1333,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                             }}
                             className="h-28 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                           />
-                          <span className="absolute right-2 top-2 inline-flex items-center gap-1 border border-white/[0.08] bg-[#303033]/90 px-1.5 py-0.5 text-[10px] text-[#F8F8F8] opacity-0 transition-opacity group-hover:opacity-100">
+                          <span className="absolute right-2 top-2 inline-flex items-center gap-2 border border-white/[0.08] bg-[#303033]/90 px-1.5 py-0.5 text-[10px] text-[#F8F8F8] opacity-0 transition-opacity group-hover:opacity-100">
                             <ZoomIn className="h-3 w-3" strokeWidth={1.5} />
                             Zoom
                           </span>
@@ -1344,7 +1344,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         <PlatformIcon platform={sc.platform} className="h-5 w-5" />
                       </div>
                     )}
-                    <div className="space-y-1 p-3">
+                    <div className="space-y-2 p-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-[11px] font-medium text-[#F8F8F8]">
                           {sc.brand_name ?? sc.brand_id}
@@ -1375,7 +1375,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           href={sc.post_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-[#B8B8BE] transition-colors hover:text-[#F8F8F8] hover:underline"
+                          className="inline-flex items-center gap-2 text-[11px] text-[#B8B8BE] transition-colors hover:text-[#F8F8F8] hover:underline"
                         >
                           View post <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
@@ -1438,7 +1438,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                     href={lightboxCapture.post_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs text-[#F8F8F8] transition-colors hover:text-[#F5A000] hover:underline"
+                    className="inline-flex shrink-0 items-center gap-2 text-xs text-[#F8F8F8] transition-colors hover:text-[#F5A000] hover:underline"
                   >
                     Open post <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </a>

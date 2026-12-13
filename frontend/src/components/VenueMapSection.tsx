@@ -357,29 +357,29 @@ export function VenueMapSection() {
   return (
     <section className="sponsurf-surface flex h-full flex-col overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
       {/* Header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
+        <div className="flex items-center gap-2">
           <Video className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.6} />
           <span className="text-[12.5px] font-semibold tracking-tight text-[#F8F8F8]">
             Interactive 3D Festival Venue Map
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#22C98B]/40 bg-[#22C98B]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.05em] text-[#22C98B] uppercase">
+          <span className="inline-flex items-center gap-2 rounded-[2px] border border-[#22C98B]/40 bg-[#22C98B]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.05em] text-[#22C98B] uppercase">
             <span className="h-1.5 w-1.5 rounded-full bg-[#22C98B] shadow-[0_0_6px_rgba(34,201,139,0.8)]" />
             HUD LIVE
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-4">
           <span className="hidden font-mono text-[11px] text-[#B8B8BE] lg:inline">
             Double-click camera to open Brand Mini-Dash
           </span>
 
-          <div className="flex items-center gap-3 font-mono text-[11px] text-[#F8F8F8] tabular-nums">
-            <span className="flex items-center gap-1.5">
+          <div className="flex items-center gap-4 font-mono text-[11px] text-[#F8F8F8] tabular-nums">
+            <span className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-[#22C98B] shadow-[0_0_6px_rgba(34,201,139,0.6)]" />
               <span>{liveCount} live</span>
             </span>
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-[#FF5757]" />
               <span>{offlineCount} offline</span>
             </span>
@@ -391,7 +391,7 @@ export function VenueMapSection() {
               setEditMode((prev) => !prev);
               setUnlinkedNotice(null);
             }}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11px] transition-colors ${
+            className={`inline-flex h-7 items-center gap-2 rounded-[3px] border px-2.5 font-mono text-[11px] transition-colors ${
               editMode
                 ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
                 : "border-white/[0.08] bg-[#3D3D41] font-medium text-[#F8F8F8] hover:border-[#F5A000]/60"
@@ -458,7 +458,7 @@ export function VenueMapSection() {
                 </span>
               </div>
 
-              <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
                 {cameras.map((cam) => {
                   const isSelected = cam.id === selectedId;
                   const isCamLive = cam.status === "live";
@@ -493,7 +493,7 @@ export function VenueMapSection() {
                       </div>
 
                       {cam.monitoredStands.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1">
+                        <div className="mt-2 flex flex-wrap gap-2">
                           {cam.monitoredStands.map((stand) => (
                             <span
                               key={stand}
@@ -513,7 +513,7 @@ export function VenueMapSection() {
             <button
               type="button"
               onClick={() => setSelectedId(null)}
-              className={`mt-4 flex w-full items-center justify-center gap-1.5 rounded-[3px] border px-3 py-2 font-mono text-[11px] transition-colors ${
+              className={`mt-4 flex w-full items-center justify-center gap-2 rounded-[3px] border px-3 py-2 font-mono text-[11px] transition-colors ${
                 selectedId === null
                   ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
                   : "border-white/[0.08] bg-[#3D3D41] font-medium text-[#F8F8F8] hover:border-[#F5A000]/60"
@@ -660,7 +660,7 @@ export function VenueMapSection() {
                   <div className="mb-1.5 text-[11px] font-medium text-[#B8B8BE]">
                     Monitored stands / stages
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {FESTIVAL_ZONES.map((zone) => {
                       const active = selectedCamera.monitoredStands.includes(zone.label);
                       return (
@@ -682,7 +682,7 @@ export function VenueMapSection() {
 
                   {/* Custom tags already added */}
                   {selectedCamera.monitoredStands.some((s) => !zoneLabels.has(s)) && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <div className="mt-2 flex flex-wrap gap-2">
                       {selectedCamera.monitoredStands
                         .filter((s) => !zoneLabels.has(s))
                         .map((tag) => (
@@ -730,7 +730,7 @@ export function VenueMapSection() {
                     type="button"
                     disabled={saving}
                     onClick={handleSaveSelected}
-                    className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-[3px] border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
                   >
                     <Save className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>{saving ? "Saving..." : "Save"}</span>
@@ -740,7 +740,7 @@ export function VenueMapSection() {
                     type="button"
                     disabled={saving}
                     onClick={() => void handleDeleteSelected()}
-                    className="inline-flex items-center gap-1.5 rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3 py-1.5 font-mono text-[11px] font-medium text-[#FF5757] transition-colors hover:border-[#FF5757]/60 hover:bg-[#FF5757]/15 disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3 py-1.5 font-mono text-[11px] font-medium text-[#FF5757] transition-colors hover:border-[#FF5757]/60 hover:bg-[#FF5757]/15 disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>Delete</span>
@@ -748,7 +748,7 @@ export function VenueMapSection() {
                 </div>
               </div>
             ) : (
-              <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-3 rounded-[3px] border border-dashed border-white/[0.12] bg-[#3D3D41] p-6 text-center">
+              <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-4 rounded-[3px] border border-dashed border-white/[0.12] bg-[#3D3D41] p-6 text-center">
                 <p className="text-xs font-medium text-[#F8F8F8]">
                   Placing new camera
                 </p>
@@ -759,7 +759,7 @@ export function VenueMapSection() {
                   type="button"
                   disabled={saving}
                   onClick={() => void handlePlaceCameraAt({ x: 0, y: 0, z: 0 })}
-                  className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-[3px] border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
                   <span>Place at center</span>

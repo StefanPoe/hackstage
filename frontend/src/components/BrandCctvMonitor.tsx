@@ -123,7 +123,7 @@ export function BrandCctvMonitor({
 
       {/* Organizer Camera Selector Drawer */}
       {selecting && (
-        <div className="space-y-3 border-b border-white/[0.08] bg-[#3D3D41] p-4">
+        <div className="space-y-4 border-b border-white/[0.08] bg-[#3D3D41] p-4">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[11px] text-[#B8B8BE]">
               Select which cameras monitor {brandName}
@@ -199,7 +199,7 @@ export function BrandCctvMonitor({
             <button
               type="submit"
               disabled={saving || !camName.trim()}
-              className="inline-flex items-center gap-1 rounded-none bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-none bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
             >
               <Plus className="h-4 w-4" strokeWidth={1.5} /> Add & Assign
             </button>
@@ -248,7 +248,7 @@ export function BrandCctvMonitor({
                   </div>
                   <Link
                     to="/cv"
-                    className="inline-flex items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+                    className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
                   >
                     CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                   </Link>
@@ -294,7 +294,7 @@ export function BrandCctvMonitor({
           </div>
           <div className="divide-y divide-white/[0.08]">
             {detections.slice(0, 8).map((d) => (
-              <div key={d.id} className="flex items-center gap-3 px-4 py-2 text-xs">
+              <div key={d.id} className="flex items-center gap-4 px-4 py-2 text-xs">
                 {d.evidence_url ? (
                   <button type="button" onClick={() => onOpenLightbox(d.evidence_url!)}>
                     <img

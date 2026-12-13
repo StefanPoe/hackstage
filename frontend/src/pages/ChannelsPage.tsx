@@ -7,7 +7,7 @@ export function ChannelsPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222222]/10 pb-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <Link
             to="/"
             className="inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors duration-150 hover:bg-[#3D3D41]"

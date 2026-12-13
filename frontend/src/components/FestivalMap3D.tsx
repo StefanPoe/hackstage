@@ -1110,8 +1110,8 @@ export function FestivalMap3D({
                 aria-label={`${cam.name}, ${live ? "live" : cam.status}, monitoring ${stands}`}
                 className={
                   selected
-                    ? "pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-none border border-[#726E97] bg-[#151412] px-1.5 py-1 text-[11px] leading-none text-[#E4E0D8] shadow-[0_0_0_1px_#726E97] outline-none"
-                    : "pointer-events-auto flex items-center gap-1.5 whitespace-nowrap rounded-none border border-[#2F2D2A] bg-[#151412] px-1.5 py-1 text-[11px] leading-none text-[#D6D2CA] outline-none hover:border-[#726E97] focus-visible:border-[#726E97]"
+                    ? "pointer-events-auto flex items-center gap-2 whitespace-nowrap rounded-none border border-[#726E97] bg-[#151412] px-1.5 py-1 text-[11px] leading-none text-[#E4E0D8] shadow-[0_0_0_1px_#726E97] outline-none"
+                    : "pointer-events-auto flex items-center gap-2 whitespace-nowrap rounded-none border border-[#2F2D2A] bg-[#151412] px-1.5 py-1 text-[11px] leading-none text-[#D6D2CA] outline-none hover:border-[#726E97] focus-visible:border-[#726E97]"
                 }
               >
                 <span
@@ -1132,12 +1132,12 @@ export function FestivalMap3D({
       </div>
 
       {/* Status legend. */}
-      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-3 rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-1.5 text-[11px] leading-none text-[#A8A39A]">
-        <span className="flex items-center gap-1.5">
+      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-4 rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-1.5 text-[11px] leading-none text-[#A8A39A]">
+        <span className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-[#10B981]" />
           {liveCount} live
         </span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-[#EF4444]" />
           {offlineCount} offline
         </span>

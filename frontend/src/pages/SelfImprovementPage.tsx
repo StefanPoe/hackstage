@@ -90,7 +90,7 @@ function Thumb({
           />
         </button>
       ) : (
-        <div className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-white/[0.08] bg-[#3D3D41] px-2 text-center font-mono text-[11px] text-[#B8B8BE]">
+        <div className="flex h-28 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-white/[0.08] bg-[#3D3D41] px-2 text-center font-mono text-[11px] text-[#B8B8BE]">
           <ImageOff className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
           <span>{emptyLabel}</span>
         </div>
@@ -140,8 +140,8 @@ function ReviewCardSnapshot({
           {review.method}
         </span>
       </div>
-      <div className="space-y-3 p-4">
-        <div className="relative flex gap-3">
+      <div className="space-y-4 p-4">
+        <div className="relative flex gap-4">
           <Thumb
             src={review.crop_url}
             label="Crop"
@@ -438,7 +438,7 @@ export function SelfImprovementPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-[#222222]/10 pb-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <Link
             to="/"
             className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
@@ -727,7 +727,7 @@ export function SelfImprovementPage() {
               })}
             </div>
 
-            <div className="mx-auto mt-4 flex max-w-md items-center justify-between gap-3">
+            <div className="mx-auto mt-4 flex max-w-md items-center justify-between gap-4">
               <button
                 type="button"
                 disabled={pending.length === 0}
@@ -781,13 +781,13 @@ export function SelfImprovementPage() {
             (templates.length === 0 ? (
               <div className="py-8 text-center text-xs text-[#B8B8BE]">No learned templates yet.</div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
                 {templates.map((r) => (
                   <div key={r.id} className="overflow-hidden rounded-md border border-white/[0.08] bg-[#3D3D41] transition-colors hover:border-white/[0.16]">
                     <button type="button" onClick={() => setLightbox(r.value)} className="block h-24 w-full">
                       <img src={r.value} alt={r.brand_name ?? r.brand_id} className="h-full w-full object-contain" />
                     </button>
-                    <div className="flex items-center justify-between gap-1 border-t border-white/[0.08] px-2 py-2">
+                    <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] px-2 py-2">
                       <span className="truncate text-[11px] text-[#F8F8F8]">{r.brand_name ?? r.brand_id}</span>
                       <button
                         type="button"
@@ -811,7 +811,7 @@ export function SelfImprovementPage() {
                 {kwRules.map((r) => {
                   const positive = r.rule_type === "positive_keyword";
                   return (
-                    <div key={r.id} className="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-[#303033]/50">
+                    <div key={r.id} className="flex items-center gap-4 px-3 py-2 transition-colors hover:bg-[#303033]/50">
                       <span
                         className={`rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${
                           positive
@@ -846,7 +846,7 @@ export function SelfImprovementPage() {
             ) : (
               <div className="divide-y divide-white/[0.08] rounded-md border border-white/[0.08] bg-[#3D3D41]">
                 {history.map((r) => (
-                  <div key={r.id} className="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-[#303033]/50">
+                  <div key={r.id} className="flex items-center gap-4 px-3 py-2 transition-colors hover:bg-[#303033]/50">
                     <span
                       className={`rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${
                         r.status === "accepted"
