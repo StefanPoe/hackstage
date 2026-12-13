@@ -82,6 +82,7 @@ _COLOR_TAG_ACCENT = (165, 161, 204)
 _MAX_FEED_VIDEOS = 6
 _MAX_CAPTION_HITS_PER_BRAND = 5
 _CAPTION_DEDUP_WINDOW_SEC = 15
+DEFAULT_APIFY_PROXY_URL = "https://sponsurf-apify-proxy.stefanpoenaru111.workers.dev"
 
 
 def _evidence_dir() -> Path:
@@ -1167,22 +1168,35 @@ def _read_backend_env_file() -> dict[str, str]:
 
 
 def _resolve_apify_config(channel: Optional[dict[str, Any]] = None) -> tuple[str, str]:
-    """Resolve ``(token, proxy_url)`` from channel dict, environment, or ``backend/.env``."""
+    """Resolve ``(token, proxy_url)`` from channel dict, environment, ``backend/.env``, or default proxy."""
     ch = channel if isinstance(channel, dict) else {}
     env_file = _read_backend_env_file()
 
-    proxy_url = str(
-        ch.get("_apify_proxy_url")
-        or os.environ.get("SPONSURF_APIFY_PROXY_URL")
-        or env_file.get("SPONSURF_APIFY_PROXY_URL")
-        or ""
-    ).strip()
     token = str(
         ch.get("_apify_token")
         or os.environ.get("APIFY_API_TOKEN")
         or env_file.get("APIFY_API_TOKEN")
         or ""
     ).strip()
+
+    ch_proxy = str(ch.get("_apify_proxy_url") or "").strip()
+    if ch_proxy == "__disabled__":
+        return token, ""
+
+    proxy_url = str(
+        ch_proxy
+        or os.environ.get("SPONSURF_APIFY_PROXY_URL")
+        or env_file.get("SPONSURF_APIFY_PROXY_URL")
+        or ""
+    ).strip()
+
+    env_proxy_disabled = (
+        "SPONSURF_APIFY_PROXY_URL" in os.environ
+        and not os.environ["SPONSURF_APIFY_PROXY_URL"].strip()
+    )
+    if not proxy_url and not token and not env_proxy_disabled:
+        proxy_url = DEFAULT_APIFY_PROXY_URL
+
     return token, proxy_url
 
 

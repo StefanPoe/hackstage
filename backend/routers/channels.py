@@ -54,6 +54,7 @@ class ScraperConfigUpdate(BaseModel):
 
 
 _BACKEND_DOTENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+DEFAULT_APIFY_PROXY_URL = "https://sponsurf-apify-proxy.stefanpoenaru111.workers.dev"
 
 
 def _read_backend_dotenv() -> dict[str, str]:
@@ -97,9 +98,21 @@ def _load_apify_settings(conn: sqlite3.Connection) -> dict[str, Optional[str]]:
         os.environ.get("SPONSURF_APIFY_PROXY_URL") or dotenv_vals.get("SPONSURF_APIFY_PROXY_URL") or ""
     ).strip() or None
 
+    resolved_token = saved_token or env_token
+    if saved_proxy == "__disabled__":
+        resolved_proxy: Optional[str] = "__disabled__"
+    else:
+        env_proxy_disabled = (
+            "SPONSURF_APIFY_PROXY_URL" in os.environ
+            and not os.environ["SPONSURF_APIFY_PROXY_URL"].strip()
+        )
+        resolved_proxy = saved_proxy or env_proxy
+        if not resolved_proxy and not resolved_token and not env_proxy_disabled:
+            resolved_proxy = DEFAULT_APIFY_PROXY_URL
+
     return {
-        "apify_token": saved_token or env_token,
-        "apify_proxy_url": saved_proxy or env_proxy,
+        "apify_token": resolved_token,
+        "apify_proxy_url": resolved_proxy,
         "saved_token": saved_token,
         "saved_proxy": saved_proxy,
         "env_token": env_token,
@@ -123,7 +136,8 @@ def _mask_token(token: Optional[str]) -> Optional[str]:
 def _build_scraper_config(conn: sqlite3.Connection) -> dict[str, Any]:
     settings = _load_apify_settings(conn)
     token = settings["apify_token"]
-    proxy_url = settings["apify_proxy_url"]
+    raw_proxy = settings["apify_proxy_url"]
+    proxy_url = None if raw_proxy == "__disabled__" else raw_proxy
     saved_token = settings["saved_token"]
     env_token = settings["env_token"]
 
@@ -670,7 +684,14 @@ async def update_scraper_config(payload: ScraperConfigUpdate) -> dict[str, Any]:
                 )
 
         if payload.clear_proxy:
-            conn.execute("DELETE FROM app_settings WHERE key = 'apify_proxy_url'")
+            conn.execute(
+                """
+                INSERT INTO app_settings (key, value, updated_at)
+                VALUES ('apify_proxy_url', '__disabled__', ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                (now,),
+            )
         elif payload.apify_proxy_url is not None:
             clean_proxy = payload.apify_proxy_url.strip()
             if clean_proxy:
