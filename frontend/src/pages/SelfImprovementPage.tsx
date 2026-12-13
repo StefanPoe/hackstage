@@ -79,7 +79,7 @@ function Thumb({
         <button
           type="button"
           onClick={() => onOpen(displaySrc)}
-          className="relative block h-28 w-full overflow-hidden rounded-md border border-white/[0.08] bg-[#3D3D41] transition-colors hover:border-[#F5A000]"
+          className="relative block h-24 w-full overflow-hidden rounded-md border border-white/[0.08] bg-[#3D3D41] transition-colors hover:border-[#F5A000]"
         >
           <img
             src={displaySrc}
@@ -90,7 +90,7 @@ function Thumb({
           />
         </button>
       ) : (
-        <div className="flex h-28 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-white/[0.08] bg-[#3D3D41] px-2 text-center font-mono text-[11px] text-[#B8B8BE]">
+        <div className="flex h-24 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-white/[0.08] bg-[#3D3D41] px-2 text-center font-mono text-[11px] text-[#B8B8BE]">
           <ImageOff className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
           <span>{emptyLabel}</span>
         </div>
@@ -134,14 +134,14 @@ function ReviewCardSnapshot({
 
   return (
     <div className={`overflow-hidden rounded-lg border bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${borderClass}`}>
-      <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-3 py-2">
         <span className="truncate text-sm font-medium text-[#F8F8F8]">{review.brand_name}</span>
-        <span className="rounded border border-[#FFE0A3]/30 bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#FFE0A3] tabular-nums">
+        <span className="rounded border border-[#FFE0A3]/30 bg-[#3D3D41] px-2 py-0.5 font-mono text-[11px] text-[#FFE0A3] tabular-nums">
           {review.method}
         </span>
       </div>
-      <div className="space-y-4 p-4">
-        <div className="relative flex gap-4">
+      <div className="space-y-2 p-3">
+        <div className="relative flex gap-2">
           <Thumb
             src={review.crop_url}
             label="Crop"
@@ -204,7 +204,7 @@ function ReviewCardSnapshot({
               value={brandId}
               onChange={(e) => onBrandChange(e.target.value)}
               disabled={disabled}
-              className="mt-1 w-full rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-2 text-xs text-[#F8F8F8] outline-none focus:border-[#F5A000]"
+              className="mt-1 w-full rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1.5 text-xs text-[#F8F8F8] outline-none focus:border-[#F5A000]"
             >
               {brands.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -517,8 +517,8 @@ export function SelfImprovementPage() {
             </p>
           </div>
         ) : (
-          <div className="px-4 py-6">
-            <div className="relative mx-auto min-h-[520px] w-full max-w-md overflow-visible">
+          <div className="px-4 py-4">
+            <div className="relative mx-auto min-h-[340px] w-full max-w-sm overflow-visible">
               {pending
                 .slice(0, 3)
                 .map((r, index) => {
@@ -528,7 +528,7 @@ export function SelfImprovementPage() {
 
                   if (!isTop) {
                     const scale = index === 1 ? 0.94 + 0.06 * swipeProgress : 0.88 + 0.06 * swipeProgress;
-                    const translateY = index === 1 ? 16 * (1 - swipeProgress) : 32 - 16 * swipeProgress;
+                    const translateY = index === 1 ? 10 * (1 - swipeProgress) : 20 - 10 * swipeProgress;
                     const opacity = index === 1 ? 0.78 + 0.22 * swipeProgress : 0.5 + 0.28 * swipeProgress;
                     const bgTransitionClass = isDragging
                       ? "transition-none will-change-transform"
@@ -727,31 +727,29 @@ export function SelfImprovementPage() {
               })}
             </div>
 
-            <div className="mx-auto mt-4 flex max-w-md items-center justify-between gap-4">
-              <button
-                type="button"
-                disabled={pending.length === 0}
-                onClick={() => triggerSwipe("left")}
-                className="shrink-0 rounded-none border border-[#FF5757]/40 bg-[#FF5757]/15 px-4 py-2.5 text-xs font-medium text-[#FF5757] transition-colors hover:bg-[#FF5757]/25 disabled:opacity-50"
-              >
-                &larr; Deny
-              </button>
-              <div className="min-w-0 text-center">
-                <div className="font-mono text-xs font-medium text-[#F8F8F8] tabular-nums">
-                  {pending.length} remaining
-                </div>
-                <div className="mt-0.5 font-mono text-[10px] text-[#B8B8BE]">
-                  Swipe right to approve · left to deny · or &larr; / &rarr; keys
-                </div>
+            <div className="mx-auto mt-3 w-full max-w-sm space-y-2">
+              <div className="text-center font-mono text-[11px] text-[#B8B8BE] tabular-nums">
+                <span className="font-semibold text-[#F8F8F8]">{pending.length} remaining</span>
+                {" · "}Swipe or use &larr; / &rarr;
               </div>
-              <button
-                type="button"
-                disabled={pending.length === 0}
-                onClick={() => triggerSwipe("right")}
-                className="shrink-0 rounded-none border border-[#22C98B]/40 bg-[#22C98B]/15 px-4 py-2.5 text-xs font-medium text-[#22C98B] transition-colors hover:bg-[#22C98B]/25 disabled:opacity-50"
-              >
-                Approve &rarr;
-              </button>
+              <div className="grid grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  disabled={pending.length === 0}
+                  onClick={() => triggerSwipe("left")}
+                  className="cursor-pointer rounded-none border-2 border-[#FF5757]/60 bg-[#FF5757]/20 px-5 py-3.5 text-sm font-bold text-[#FF5757] transition-colors hover:bg-[#FF5757] hover:text-white disabled:opacity-50"
+                >
+                  &larr; Deny
+                </button>
+                <button
+                  type="button"
+                  disabled={pending.length === 0}
+                  onClick={() => triggerSwipe("right")}
+                  className="cursor-pointer rounded-none border-2 border-[#22C98B]/60 bg-[#22C98B]/20 px-5 py-3.5 text-sm font-bold text-[#22C98B] transition-colors hover:bg-[#22C98B] hover:text-[#222222] disabled:opacity-50"
+                >
+                  Approve &rarr;
+                </button>
+              </div>
             </div>
           </div>
         )}
