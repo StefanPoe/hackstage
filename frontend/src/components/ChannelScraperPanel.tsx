@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Calendar,
   Camera,
   ExternalLink,
+  FileSearch,
   Hash,
   Instagram,
   MapPin,
@@ -12,7 +13,10 @@ import {
   Radar,
   RefreshCw,
   Trash2,
+  Upload,
+  X,
   Youtube,
+  ZoomIn,
 } from "lucide-react";
 import type {
   ChannelPlatform,
@@ -92,7 +96,46 @@ function formatDateWindow(dateFrom?: string | null, dateTo?: string | null): str
 }
 
 function isDateRangePlatform(platform: ChannelPlatform): boolean {
-  return platform === "instagram" || platform === "tiktok";
+  return (
+    platform === "instagram" ||
+    platform === "tiktok" ||
+    platform === "hashtag" ||
+    platform === "location"
+  );
+}
+
+interface ChannelScanResponse {
+  items_added?: number;
+  livestream_timestamps_added?: number;
+  social_captures_added?: number;
+  items_scanned?: number;
+  skipped_outside_window?: number;
+  duplicates_skipped?: number;
+  scraper_message?: string;
+  message?: string;
+}
+
+function formatScanTelemetry(data: ChannelScanResponse, fallbackLabel: string): string {
+  const hasTelemetry =
+    typeof data.items_scanned === "number" ||
+    typeof data.skipped_outside_window === "number" ||
+    typeof data.duplicates_skipped === "number" ||
+    Boolean(data.scraper_message);
+  if (!hasTelemetry) {
+    return data.message ?? fallbackLabel;
+  }
+  const added = data.items_added ?? 0;
+  const scanned = data.items_scanned ?? 0;
+  const outside = data.skipped_outside_window ?? 0;
+  const dupes = data.duplicates_skipped ?? 0;
+  const parts = [
+    `${fallbackLabel}: +${added} new`,
+    `${scanned} scanned`,
+    `${outside} outside window`,
+    `${dupes} duplicate(s) skipped`,
+  ];
+  const base = parts.join(" · ");
+  return data.scraper_message ? `${base} — ${data.scraper_message}` : base;
 }
 
 function getMethodBadge(method: string): { label: string; className: string } {
@@ -146,6 +189,19 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   const [editDateTo, setEditDateTo] = useState("");
   const [savingDates, setSavingDates] = useState(false);
 
+  const [inspectingId, setInspectingId] = useState<string | null>(null);
+  const [inspectPostUrl, setInspectPostUrl] = useState("");
+  const [inspectCaption, setInspectCaption] = useState("");
+  const [inspectPostDate, setInspectPostDate] = useState("");
+  const [inspectFile, setInspectFile] = useState<File | null>(null);
+  const [analyzingPost, setAnalyzingPost] = useState(false);
+
+  const [captureBrandFilter, setCaptureBrandFilter] = useState<string>("all");
+  const [timestampBrandFilter, setTimestampBrandFilter] = useState<string>("all");
+  const [showAllCaptures, setShowAllCaptures] = useState(false);
+  const [showAllTimestamps, setShowAllTimestamps] = useState(false);
+  const [lightboxCapture, setLightboxCapture] = useState<SocialCapture | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [scanningId, setScanningId] = useState<string | null>(null);
   const [scanningAll, setScanningAll] = useState(false);
@@ -168,8 +224,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
     try {
       const [chRes, scRes, tsRes] = await Promise.all([
         fetch("/api/channels"),
-        fetch("/api/channels/social-captures?limit=24"),
-        fetch("/api/channels/livestream-timestamps?limit=24"),
+        fetch("/api/channels/social-captures?limit=100"),
+        fetch("/api/channels/livestream-timestamps?limit=100"),
       ]);
       if (chRes.ok) setChannels((await chRes.json()) as EventChannel[]);
       if (scRes.ok) setCaptures((await scRes.json()) as SocialCapture[]);
@@ -215,6 +271,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       setDateFrom("");
       setDateTo("");
       setStatusBanner(`Registered ${created.platform} channel: ${created.identifier}`);
+      await loadAll();
+      onScanComplete?.();
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "Failed to add channel");
     } finally {
@@ -234,8 +292,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
         body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error("Channel scan failed");
-      const data = (await res.json()) as { message?: string };
-      setStatusBanner(data.message ?? `Scanned ${channel.identifier}`);
+      const data = (await res.json()) as ChannelScanResponse;
+      setStatusBanner(formatScanTelemetry(data, `Scanned ${channel.identifier}`));
       await loadAll();
       onScanComplete?.();
     } catch (err) {
@@ -260,10 +318,17 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       const data = (await res.json()) as {
         channels_scanned: number;
         total_items_added: number;
+        items_scanned?: number;
+        skipped_outside_window?: number;
+        duplicates_skipped?: number;
       };
-      setStatusBanner(
-        `Scanned ${data.channels_scanned} channel(s) — ${data.total_items_added} new hit(s) captured.`
-      );
+      const parts = [
+        `Scanned ${data.channels_scanned} channel(s): +${data.total_items_added} new`,
+        `${data.items_scanned ?? 0} scanned`,
+        `${data.skipped_outside_window ?? 0} outside window`,
+        `${data.duplicates_skipped ?? 0} duplicate(s) skipped`,
+      ];
+      setStatusBanner(parts.join(" · "));
       await loadAll();
       onScanComplete?.();
     } catch (err) {
@@ -320,6 +385,125 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       setSavingDates(false);
     }
   };
+
+  const handleOpenInspect = (channel: EventChannel) => {
+    if (inspectingId === channel.id) {
+      setInspectingId(null);
+      return;
+    }
+    setInspectingId(channel.id);
+    setInspectPostUrl("");
+    setInspectCaption("");
+    setInspectPostDate("");
+    setInspectFile(null);
+  };
+
+  const handleAnalyzePost = async (channel: EventChannel) => {
+    if (!inspectPostUrl.trim() && !inspectCaption.trim() && !inspectFile) return;
+    setAnalyzingPost(true);
+    setErrorBanner(null);
+    setStatusBanner(null);
+    try {
+      const formData = new FormData();
+      formData.append("post_url", inspectPostUrl.trim());
+      formData.append("caption", inspectCaption.trim());
+      formData.append("post_date", inspectPostDate.trim());
+      if (inspectFile) {
+        formData.append("file", inspectFile);
+      }
+      const res = await fetch(`/api/channels/${channel.id}/analyze-post`, {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        throw new Error(err.detail ?? "Post analysis failed");
+      }
+      const data = (await res.json()) as ChannelScanResponse;
+      setStatusBanner(formatScanTelemetry(data, `Analyzed post on ${channel.identifier}`));
+      setInspectingId(null);
+      setInspectPostUrl("");
+      setInspectCaption("");
+      setInspectPostDate("");
+      setInspectFile(null);
+      await loadAll();
+      onScanComplete?.();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Post analysis failed");
+    } finally {
+      setAnalyzingPost(false);
+    }
+  };
+
+  const handleDeleteCapture = async (captureId: string) => {
+    setErrorBanner(null);
+    try {
+      const res = await fetch(`/api/channels/social-captures/${captureId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete social capture");
+      setCaptures((prev) => prev.filter((c) => c.id !== captureId));
+      if (lightboxCapture?.id === captureId) {
+        setLightboxCapture(null);
+      }
+      onScanComplete?.();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Failed to delete social capture");
+    }
+  };
+
+  const handleDeleteTimestamp = async (timestampId: string) => {
+    setErrorBanner(null);
+    try {
+      const res = await fetch(`/api/channels/livestream-timestamps/${timestampId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete livestream timestamp");
+      setTimestamps((prev) => prev.filter((t) => t.id !== timestampId));
+      onScanComplete?.();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Failed to delete livestream timestamp");
+    }
+  };
+
+  const captureBrands = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of captures) {
+      if (!map.has(c.brand_id)) {
+        map.set(c.brand_id, c.brand_name ?? c.brand_id);
+      }
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [captures]);
+
+  const timestampBrands = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of timestamps) {
+      if (!map.has(t.brand_id)) {
+        map.set(t.brand_id, t.brand_name ?? t.brand_id);
+      }
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [timestamps]);
+
+  const filteredCaptures = useMemo(
+    () =>
+      captureBrandFilter === "all"
+        ? captures
+        : captures.filter((c) => c.brand_id === captureBrandFilter),
+    [captures, captureBrandFilter]
+  );
+
+  const filteredTimestamps = useMemo(
+    () =>
+      timestampBrandFilter === "all"
+        ? timestamps
+        : timestamps.filter((t) => t.brand_id === timestampBrandFilter),
+    [timestamps, timestampBrandFilter]
+  );
+
+  const visibleCaptures = showAllCaptures ? filteredCaptures : filteredCaptures.slice(0, 6);
+  const visibleTimestamps = showAllTimestamps ? filteredTimestamps : filteredTimestamps.slice(0, 8);
 
   return (
     <section className="space-y-6 rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] p-4">
@@ -529,6 +713,14 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                       )}
                       <button
                         type="button"
+                        onClick={() => handleOpenInspect(ch)}
+                        className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
+                      >
+                        <FileSearch className="h-3 w-3" strokeWidth={1.5} />
+                        Inspect post
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => void handleScanOne(ch)}
                         disabled={isScanning || scanningAll}
                         className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
@@ -546,6 +738,80 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                       </button>
                     </div>
                   </div>
+
+                  {inspectingId === ch.id && (
+                    <div className="space-y-3 rounded-md border border-[#2F2D2A] bg-[#151412] p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-medium text-zinc-200">
+                          Inspect Post / Story ({ch.identifier})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setInspectingId(null)}
+                          className="text-zinc-400 transition-colors hover:text-zinc-100"
+                          aria-label="Close inspect drawer"
+                        >
+                          <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <input
+                          type="url"
+                          value={inspectPostUrl}
+                          onChange={(e) => setInspectPostUrl(e.target.value)}
+                          placeholder="Post or Story URL (optional)"
+                          className="rounded-md border border-[#2F2D2A] bg-[#242320] px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none sm:col-span-2"
+                        />
+                        <input
+                          type="date"
+                          value={inspectPostDate}
+                          onChange={(e) => setInspectPostDate(e.target.value)}
+                          aria-label="Post date"
+                          className="rounded-md border border-[#2F2D2A] bg-[#242320] px-2.5 py-1.5 text-xs text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                        />
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={inspectCaption}
+                        onChange={(e) => setInspectCaption(e.target.value)}
+                        placeholder="Optional caption, transcript, or hashtag text..."
+                        className="w-full rounded-md border border-[#2F2D2A] bg-[#242320] px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]">
+                          <Upload className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          <span>{inspectFile ? inspectFile.name : "Upload screenshot (JPG/PNG/WEBP)"}</span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                            onChange={(e) => setInspectFile(e.target.files?.[0] ?? null)}
+                            className="hidden"
+                          />
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setInspectingId(null)}
+                            disabled={analyzingPost}
+                            className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-[#363430] disabled:opacity-50"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleAnalyzePost(ch)}
+                            disabled={
+                              analyzingPost ||
+                              (!inspectPostUrl.trim() && !inspectCaption.trim() && !inspectFile)
+                            }
+                            className="inline-flex items-center gap-1 rounded-none bg-[#7F557D] px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-50"
+                          >
+                            {analyzingPost ? "Analyzing..." : "Analyze Post"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {supportsDates && isEditingDates && (
                     <div className="space-y-3 rounded-md border border-[#2F2D2A] bg-[#151412] p-3">
@@ -613,20 +879,46 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       <div className="grid grid-cols-1 gap-4 pt-2 lg:grid-cols-2">
         {/* Social Captures */}
         <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="inline-flex items-center gap-2 text-xs font-medium text-zinc-100 tabular-nums">
               <Camera className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-              Recent Social Captures ({captures.length})
+              Recent Social Captures ({filteredCaptures.length})
             </h3>
+            <div className="flex items-center gap-2">
+              {captureBrands.length > 0 && (
+                <select
+                  value={captureBrandFilter}
+                  onChange={(e) => setCaptureBrandFilter(e.target.value)}
+                  aria-label="Filter social captures by brand"
+                  className="rounded-md border border-[#2F2D2A] bg-[#242320] px-2 py-1 text-[11px] text-zinc-200 focus:border-[#726E97] focus:outline-none"
+                >
+                  <option value="all">All brands</option>
+                  {captureBrands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {filteredCaptures.length > 6 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCaptures((prev) => !prev)}
+                  className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
+                >
+                  {showAllCaptures ? "Show less" : `Show all (${filteredCaptures.length})`}
+                </button>
+              )}
+            </div>
           </div>
 
-          {captures.length === 0 ? (
+          {filteredCaptures.length === 0 ? (
             <p className="py-4 text-center text-xs text-zinc-500">
               No social capture screenshots saved yet.
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {captures.slice(0, 6).map((sc) => (
+              {visibleCaptures.map((sc) => (
                 <div
                   key={sc.id}
                   className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#242320]"
@@ -640,14 +932,25 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         </span>
                       </div>
                     ) : (
-                      <img
-                        src={sc.screenshot_url}
-                        alt={sc.caption || sc.author_handle}
-                        onError={() => {
-                          if (sc.screenshot_url) markImageFailed(sc.screenshot_url);
-                        }}
-                        className="h-28 w-full bg-[#171614] object-cover"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setLightboxCapture(sc)}
+                        className="group relative block w-full overflow-hidden bg-[#171614] text-left"
+                        aria-label={`Zoom screenshot for ${sc.brand_name ?? sc.brand_id}`}
+                      >
+                        <img
+                          src={sc.screenshot_url}
+                          alt={sc.caption || sc.author_handle}
+                          onError={() => {
+                            if (sc.screenshot_url) markImageFailed(sc.screenshot_url);
+                          }}
+                          className="h-28 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                        />
+                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 border border-[#2F2D2A] bg-[#151412]/85 px-1.5 py-0.5 text-[10px] text-zinc-200 opacity-0 transition-opacity group-hover:opacity-100">
+                          <ZoomIn className="h-3 w-3" strokeWidth={1.5} />
+                          Zoom
+                        </span>
+                      </button>
                     )
                   ) : (
                     <div className="flex h-20 items-center justify-center bg-[#1E1D1B] text-zinc-500">
@@ -659,9 +962,19 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                       <span className="truncate rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
                         {sc.brand_name ?? sc.brand_id}
                       </span>
-                      <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                        {Math.round(sc.confidence * 100)}%
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                          {Math.round(sc.confidence * 100)}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteCapture(sc.id)}
+                          aria-label={`Delete capture ${sc.id}`}
+                          className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </div>
                     <p className="truncate text-[11px] font-medium text-zinc-100">
                       {sc.author_handle}{" "}
@@ -689,20 +1002,46 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
 
         {/* Livestream Timestamps */}
         <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="inline-flex items-center gap-2 text-xs font-medium text-zinc-100 tabular-nums">
               <Play className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-              Saved Livestream Timestamps ({timestamps.length})
+              Saved Livestream Timestamps ({filteredTimestamps.length})
             </h3>
+            <div className="flex items-center gap-2">
+              {timestampBrands.length > 0 && (
+                <select
+                  value={timestampBrandFilter}
+                  onChange={(e) => setTimestampBrandFilter(e.target.value)}
+                  aria-label="Filter livestream timestamps by brand"
+                  className="rounded-md border border-[#2F2D2A] bg-[#242320] px-2 py-1 text-[11px] text-zinc-200 focus:border-[#726E97] focus:outline-none"
+                >
+                  <option value="all">All brands</option>
+                  {timestampBrands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {filteredTimestamps.length > 8 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllTimestamps((prev) => !prev)}
+                  className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
+                >
+                  {showAllTimestamps ? "Show less" : `Show all (${filteredTimestamps.length})`}
+                </button>
+              )}
+            </div>
           </div>
 
-          {timestamps.length === 0 ? (
+          {filteredTimestamps.length === 0 ? (
             <p className="py-4 text-center text-xs text-zinc-500">
               No livestream timestamps logged yet.
             </p>
           ) : (
             <div className="space-y-2">
-              {timestamps.slice(0, 8).map((ts) => {
+              {visibleTimestamps.map((ts) => {
                 const methodBadge = getMethodBadge(ts.method);
                 return (
                   <div
@@ -727,15 +1066,25 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                       <p className="mt-1 truncate text-xs text-zinc-100">{ts.livestream_title}</p>
                     </div>
 
-                    <a
-                      href={ts.deep_link_url || ts.livestream_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#726E97] px-3 py-1 font-mono text-xs text-white tabular-nums transition-colors hover:bg-[#807CA6]"
-                    >
-                      {ts.timestamp_label}
-                      <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-                    </a>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <a
+                        href={ts.deep_link_url || ts.livestream_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-3 py-1 font-mono text-xs text-white tabular-nums transition-colors hover:bg-[#807CA6]"
+                      >
+                        {ts.timestamp_label}
+                        <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteTimestamp(ts.id)}
+                        aria-label={`Delete timestamp ${ts.id}`}
+                        className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1.5 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -743,6 +1092,66 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           )}
         </div>
       </div>
+
+      {/* Proof Screenshot Lightbox Modal */}
+      {lightboxCapture && lightboxCapture.screenshot_url && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxCapture(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Proof screenshot preview"
+        >
+          <div
+            className="w-full max-w-3xl overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#151412] px-4 py-3">
+              <div className="flex items-center gap-2">
+                <span className="rounded border border-[#2F2D2A] bg-[#242320] px-2 py-0.5 text-[11px] font-medium text-zinc-100">
+                  {lightboxCapture.brand_name ?? lightboxCapture.brand_id}
+                </span>
+                <span className="text-xs font-medium text-zinc-200">
+                  {lightboxCapture.author_handle}
+                </span>
+                <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                  {Math.round(lightboxCapture.confidence * 100)}%
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxCapture(null)}
+                aria-label="Close proof screenshot"
+                className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1.5 text-zinc-300 transition-colors hover:bg-[#363430] hover:text-white"
+              >
+                <X className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+            </div>
+            <div className="flex max-h-[70vh] items-center justify-center bg-[#171614] p-3">
+              <img
+                src={lightboxCapture.screenshot_url}
+                alt={lightboxCapture.caption || lightboxCapture.author_handle}
+                className="max-h-[65vh] w-auto max-w-full object-contain"
+              />
+            </div>
+            {(lightboxCapture.caption || lightboxCapture.post_url) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2F2D2A] bg-[#151412] px-4 py-3">
+                <p className="text-xs text-zinc-300">{lightboxCapture.caption}</p>
+                {lightboxCapture.post_url && (
+                  <a
+                    href={lightboxCapture.post_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 text-xs text-zinc-300 transition-colors hover:text-white hover:underline"
+                  >
+                    Open post <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

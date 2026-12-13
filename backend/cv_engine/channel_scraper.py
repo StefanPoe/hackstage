@@ -28,6 +28,7 @@ import uuid
 import xml.etree.ElementTree as ET
 import zlib
 from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Iterable, Optional
 from urllib.error import HTTPError, URLError
@@ -78,7 +79,7 @@ _COLOR_TEXT_MUTED = (161, 161, 170)
 _COLOR_TEXT_SUBTLE = (120, 117, 112)
 _COLOR_TAG_ACCENT = (165, 161, 204)
 
-_MAX_FEED_VIDEOS = 3
+_MAX_FEED_VIDEOS = 6
 _MAX_CAPTION_HITS_PER_BRAND = 5
 _CAPTION_DEDUP_WINDOW_SEC = 15
 
@@ -300,6 +301,7 @@ def render_capture_screenshot(
     hashtag_or_location: Optional[str] = None,
     source_image_bytes: Optional[bytes] = None,
     date_window: Optional[str] = None,
+    post_date: Optional[date] = None,
 ) -> str:
     """Composite an obsidian dark-themed visual proof screenshot and return ``/media/evidence/<file>``."""
     out_dir = _evidence_dir()
@@ -311,7 +313,11 @@ def render_capture_screenshot(
         handle = f"@{handle}"
     plat_label = str(platform or "social").upper()
     type_label = str(content_type or "post").upper()
-    ts_label = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    ts_label = (
+        f"Published {post_date.isoformat()}"
+        if post_date is not None
+        else datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    )
     tag_label = str(hashtag_or_location or "").strip()
     cap_text = str(caption or "").strip() or f"{brand_name} sponsor appearance captured."
 
@@ -445,6 +451,61 @@ def _extract_html_info(raw_html: str) -> tuple[str, str, Optional[str]]:
     return title, visible, img_url
 
 
+def _parse_rss_pubdate(pub_raw: str) -> Optional[date]:
+    raw = (pub_raw or "").strip()
+    if not raw:
+        return None
+    try:
+        return parsedate_to_datetime(raw).date()
+    except (TypeError, ValueError, IndexError):
+        return parse_iso_date(raw)
+
+
+def _fetch_google_news_rss(query: str, limit: int = 8) -> list[dict[str, Any]]:
+    """Query Google News public RSS search and return parsed items without API keys."""
+    q = (query or "").strip()
+    if not q or limit <= 0:
+        return []
+    rss_url = f"https://news.google.com/rss/search?{urlencode({'q': q})}&hl=en-US&gl=US&ceid=US:en"
+    xml_text = _fetch_text(rss_url, timeout=4.5, max_bytes=_MAX_HTML_BYTES)
+    if not xml_text:
+        return []
+    try:
+        root = ET.fromstring(xml_text)
+    except Exception as exc:
+        logger.debug("Google News RSS XML parse failed for %r: %s", q, exc)
+        return []
+
+    results: list[dict[str, Any]] = []
+    seen_links: set[str] = set()
+    try:
+        for item in root.findall(".//item"):
+            title = html.unescape((item.findtext("title") or "").strip())
+            link = (item.findtext("link") or "").strip()
+            raw_desc = (item.findtext("description") or "").strip()
+            desc_stripped = re.sub(r"<[^>]+>", " ", html.unescape(raw_desc))
+            description = re.sub(r"\s+", " ", html.unescape(desc_stripped)).strip()
+            source = html.unescape((item.findtext("source") or "").strip())
+            pub_date = _parse_rss_pubdate(item.findtext("pubDate") or "")
+            if not link or link in seen_links:
+                continue
+            seen_links.add(link)
+            results.append(
+                {
+                    "title": title,
+                    "link": link,
+                    "description": description,
+                    "source": source,
+                    "pub_date": pub_date,
+                }
+            )
+            if len(results) >= limit:
+                break
+    except Exception as exc:
+        logger.debug("Google News RSS item iteration failed for %r: %s", q, exc)
+    return results
+
+
 def _youtube_video_id(url: str) -> Optional[str]:
     if not url:
         return None
@@ -483,7 +544,7 @@ def _extract_youtube_channel_id(raw_html: str, url: str = "") -> Optional[str]:
     return None
 
 
-def _fetch_youtube_feed_videos(channel_id: str, limit: int = _MAX_FEED_VIDEOS) -> list[dict[str, str]]:
+def _fetch_youtube_feed_videos(channel_id: str, limit: int = _MAX_FEED_VIDEOS) -> list[dict[str, Any]]:
     """Fetch latest videos/livestreams from YouTube's public Atom XML feed."""
     if not channel_id:
         return []
@@ -492,7 +553,7 @@ def _fetch_youtube_feed_videos(channel_id: str, limit: int = _MAX_FEED_VIDEOS) -
     if not xml_text:
         return []
 
-    videos: list[dict[str, str]] = []
+    videos: list[dict[str, Any]] = []
     try:
         root = ET.fromstring(xml_text)
     except Exception as exc:
@@ -509,6 +570,9 @@ def _fetch_youtube_feed_videos(channel_id: str, limit: int = _MAX_FEED_VIDEOS) -
             vid_el = entry.find(f"{yt_ns}videoId")
             link_el = entry.find(f"{atom_ns}link")
             desc_el = entry.find(f"{media_ns}group/{media_ns}description")
+            pub_el = entry.find(f"{atom_ns}published")
+            if pub_el is None:
+                pub_el = entry.find(f"{atom_ns}updated")
 
             title = (title_el.text or "").strip() if title_el is not None else ""
             vid = (vid_el.text or "").strip() if vid_el is not None else ""
@@ -518,6 +582,8 @@ def _fetch_youtube_feed_videos(channel_id: str, limit: int = _MAX_FEED_VIDEOS) -
             if not vid and watch_url:
                 vid = _youtube_video_id(watch_url) or ""
             description = (desc_el.text or "").strip() if desc_el is not None else ""
+            pub_raw = (pub_el.text or "").strip() if pub_el is not None else ""
+            post_date = parse_iso_date(pub_raw)
 
             if watch_url:
                 videos.append(
@@ -526,12 +592,44 @@ def _fetch_youtube_feed_videos(channel_id: str, limit: int = _MAX_FEED_VIDEOS) -
                         "url": watch_url,
                         "description": description,
                         "video_id": vid,
+                        "published": pub_raw,
+                        "post_date": post_date,
                     }
                 )
             if len(videos) >= limit:
                 break
     except Exception as exc:
         logger.debug("YouTube Atom entry iteration error for %s: %s", channel_id, exc)
+    return videos
+
+
+def _extract_youtube_watch_links(raw_html: str, limit: int = 5) -> list[dict[str, Any]]:
+    """Extract unique ``/watch?v=ID`` links from YouTube channel ``/videos`` or ``/streams`` HTML."""
+    if not raw_html or limit <= 0:
+        return []
+    videos: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for pat in (
+        r"/watch\?v=([A-Za-z0-9_-]{11})",
+        r'"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"',
+    ):
+        for m in re.finditer(pat, raw_html):
+            vid = m.group(1)
+            if vid in seen_ids:
+                continue
+            seen_ids.add(vid)
+            videos.append(
+                {
+                    "title": "YouTube Video",
+                    "url": f"https://www.youtube.com/watch?v={vid}",
+                    "description": "",
+                    "video_id": vid,
+                    "published": "",
+                    "post_date": None,
+                }
+            )
+            if len(videos) >= limit:
+                return videos
     return videos
 
 
@@ -895,23 +993,49 @@ def _scan_youtube(
         channel.get("name") or channel.get("title") or channel.get("display_name") or "Festival Livestream"
     ).strip()
 
+    start_date, end_date = resolve_date_window(channel)
+    has_date_window = start_date is not None or end_date is not None
+    date_window_label = _format_date_window(start_date, end_date)
+    skipped_outside_window = 0
+
     brand_by_id = {b["id"]: b for b in brands}
     matched_entries: list[dict[str, Any]] = []
     items_scanned = 0
 
-    discovered_videos: list[dict[str, str]] = []
+    discovered_videos: list[dict[str, Any]] = []
     if not offline and base_url.startswith(("http://", "https://")) and not _youtube_video_id(base_url):
         channel_id = _extract_youtube_channel_id("", base_url)
         if not channel_id:
-            channel_html = _fetch_text(base_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_HTML_BYTES)
+            channel_html = _fetch_text(base_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_YT_HTML_BYTES)
             if channel_html:
                 items_scanned += 1
                 channel_id = _extract_youtube_channel_id(channel_html, base_url)
         if channel_id:
             discovered_videos = _fetch_youtube_feed_videos(channel_id, limit=_MAX_FEED_VIDEOS)
+        if not discovered_videos:
+            seen_vids: set[str] = set()
+            for tab in ("videos", "streams"):
+                if len(discovered_videos) >= 5:
+                    break
+                tab_url = f"{base_url.rstrip('/')}/{tab}"
+                tab_html = _fetch_text(tab_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_YT_HTML_BYTES)
+                if tab_html:
+                    items_scanned += 1
+                    for vid_item in _extract_youtube_watch_links(tab_html, limit=5):
+                        vid = vid_item.get("video_id") or ""
+                        if vid and vid not in seen_vids:
+                            seen_vids.add(vid)
+                            discovered_videos.append(vid_item)
+                            if len(discovered_videos) >= 5:
+                                break
 
     if discovered_videos:
         for idx, vid_info in enumerate(discovered_videos):
+            vid_date = vid_info.get("post_date")
+            if has_date_window and not is_within_date_window(vid_date, start_date, end_date):
+                skipped_outside_window += 1
+                items_scanned += 1
+                continue
             vid_entries, vid_scanned = _scan_youtube_video(
                 video_url=vid_info["url"],
                 video_title=vid_info["title"] or stream_title,
@@ -938,7 +1062,7 @@ def _scan_youtube(
         matched_entries.extend(vid_entries)
         items_scanned += vid_scanned
 
-    if not matched_entries and (offline or not sample_text.strip()):
+    if not matched_entries and offline and not sample_text.strip():
         items_scanned = max(items_scanned, 1)
         for idx, b in enumerate(brands[:3]):
             matched_entries.append(
@@ -990,13 +1114,584 @@ def _scan_youtube(
             )
         )
 
+    if timestamps:
+        msg = f"YouTube scan complete: {len(timestamps)} timestamp(s) extracted (no video stored)."
+    elif skipped_outside_window > 0 and not offline:
+        msg = (
+            f"YouTube scan complete: 0 timestamp(s) extracted across {items_scanned} item(s) "
+            f"({skipped_outside_window} skipped outside window {date_window_label})."
+        )
+    else:
+        msg = f"YouTube scan complete: 0 timestamp(s) extracted across {items_scanned} item(s) (no video stored)."
+
     return {
         "livestream_timestamps": timestamps,
         "social_captures": [],
         "detections": detections,
         "items_scanned": items_scanned,
-        "message": f"YouTube scan complete: {len(timestamps)} timestamp(s) extracted (no video stored).",
+        "skipped_outside_window": skipped_outside_window,
+        "date_window": date_window_label,
+        "message": msg,
     }
+
+
+_MAX_SOCIAL_CANDIDATES = 8
+
+
+def _is_direct_post_url(platform: str, url: str) -> bool:
+    if not url or not url.startswith(("http://", "https://")):
+        return False
+    parts = urlsplit(url)
+    path = parts.path.lower()
+    netloc = parts.netloc.lower()
+    if platform == "instagram":
+        return any(seg in path for seg in ("/p/", "/reel/", "/reels/", "/tv/", "/stories/"))
+    if platform == "tiktok":
+        return "/video/" in path or "/t/" in path or "vm.tiktok.com" in netloc or "vt.tiktok.com" in netloc
+    return True
+
+
+def _fetch_tiktok_oembed(url: str) -> Optional[dict[str, Any]]:
+    if not url or not url.startswith(("http://", "https://")):
+        return None
+    oembed_url = f"https://www.tiktok.com/oembed?{urlencode({'url': url})}"
+    oembed_raw = _fetch_text(oembed_url, timeout=HTTP_TIMEOUT_SEC)
+    if not oembed_raw:
+        return None
+    try:
+        data = json.loads(oembed_raw)
+        return data if isinstance(data, dict) else None
+    except Exception as exc:
+        logger.debug("TikTok oEmbed parse failed for %s: %s", url, exc)
+        return None
+
+
+def _extract_tiktok_profile_videos(profile_html: str, handle_clean: str, limit: int = 6) -> list[dict[str, Any]]:
+    """Extract video items from TikTok ``__UNIVERSAL_DATA_FOR_REHYDRATION__`` or ``SIGI_STATE`` JSON."""
+    if not profile_html or limit <= 0:
+        return []
+    candidates: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    for script_id in ("__UNIVERSAL_DATA_FOR_REHYDRATION__", "SIGI_STATE"):
+        m = re.search(
+            rf'<script[^>]+id=["\']{re.escape(script_id)}["\'][^>]*>(.*?)</script>',
+            profile_html,
+            re.I | re.S,
+        )
+        if not m:
+            continue
+        try:
+            payload = json.loads(m.group(1).strip())
+        except Exception:
+            continue
+
+        # Walk JSON recursively for video item dicts containing desc + (video or createTime)
+        stack: list[Any] = [payload]
+        visited = 0
+        while stack and visited < 5000 and len(candidates) < limit:
+            node = stack.pop()
+            visited += 1
+            if isinstance(node, dict):
+                vid_id = str(node.get("id") or "").strip()
+                desc = node.get("desc")
+                if vid_id and isinstance(desc, str) and ("video" in node or "createTime" in node):
+                    if vid_id not in seen_ids:
+                        seen_ids.add(vid_id)
+                        video_obj = node.get("video") if isinstance(node.get("video"), dict) else {}
+                        cover = str(
+                            video_obj.get("cover")
+                            or video_obj.get("originCover")
+                            or video_obj.get("dynamicCover")
+                            or ""
+                        ).strip() or None
+                        post_date = _parse_epoch_date(node.get("createTime"))
+                        candidates.append(
+                            {
+                                "url": f"https://www.tiktok.com/@{handle_clean}/video/{vid_id}",
+                                "caption": desc.strip(),
+                                "author_handle": f"@{handle_clean}",
+                                "content_type": "tiktok",
+                                "post_date": post_date,
+                                "raw_html": "",
+                                "img_url": cover,
+                                "img_bytes": None,
+                                "extra_dict": node,
+                            }
+                        )
+                        continue
+                for v in node.values():
+                    if isinstance(v, (dict, list)):
+                        stack.append(v)
+            elif isinstance(node, list):
+                for item in node:
+                    if isinstance(item, (dict, list)):
+                        stack.append(item)
+        if candidates:
+            break
+    return candidates
+
+
+def _extract_instagram_embed_info(embed_html: str) -> tuple[str, Optional[str], Optional[str]]:
+    """Extract ``(caption_text, username, media_img_url)`` from Instagram ``/embed/captioned/`` HTML."""
+    if not embed_html:
+        return "", None, None
+
+    username: Optional[str] = None
+    user_match = re.search(
+        r'class=["\'][^"\']*CaptionUsername[^"\']*["\'][^>]*>(.*?)</',
+        embed_html,
+        re.I | re.S,
+    )
+    if user_match:
+        uname = re.sub(r"<[^>]+>", "", html.unescape(user_match.group(1))).strip().lstrip("@")
+        if uname:
+            username = f"@{uname}"
+
+    cap_parts: list[str] = []
+    cap_match = re.search(
+        r'<div[^>]+class=["\'][^"\']*\bCaption\b[^"\']*["\'][^>]*>(.*?)(?:<div[^>]+class=["\'][^"\']*CaptionComments|</div>)',
+        embed_html,
+        re.I | re.S,
+    )
+    if cap_match:
+        cap_clean = re.sub(r"<[^>]+>", " ", cap_match.group(1))
+        cap_clean = re.sub(r"\s+", " ", html.unescape(cap_clean)).strip()
+        if cap_clean:
+            cap_parts.append(cap_clean)
+
+    og_desc = _extract_meta_content(embed_html, "property", "og:description")
+    if og_desc and og_desc not in " ".join(cap_parts):
+        cap_parts.append(og_desc)
+
+    img_url: Optional[str] = None
+    for pat in (
+        r'<img[^>]+class=["\'][^"\']*EmbeddedMediaImage[^"\']*["\'][^>]+src=["\']([^"\']+)["\']',
+        r'<img[^>]+src=["\']([^"\']+)["\'][^>]+class=["\'][^"\']*EmbeddedMediaImage[^"\']*["\']',
+    ):
+        m_img = re.search(pat, embed_html, re.I)
+        if m_img:
+            candidate_img = html.unescape(m_img.group(1).strip())
+            if candidate_img.startswith(("http://", "https://")):
+                img_url = candidate_img
+                break
+    if not img_url:
+        img_url = _extract_meta_content(embed_html, "property", "og:image")
+
+    return "\n".join(p for p in cap_parts if p).strip(), username, img_url
+
+
+def _inspect_direct_url(
+    platform: str,
+    url: str,
+    default_handle: str,
+    default_content_type: str,
+    timeout: float = HTTP_TIMEOUT_SEC,
+) -> tuple[dict[str, Any], int]:
+    """Fetch oEmbed, Instagram public embed, and/or HTML OpenGraph metadata for a single post/video URL."""
+    fetched_text = ""
+    raw_html = ""
+    embed_html = ""
+    oembed_data: Optional[dict[str, Any]] = None
+    img_url: Optional[str] = None
+    author_handle = default_handle
+    content_type = default_content_type
+    items_scanned = 0
+
+    is_tiktok = platform == "tiktok" or "tiktok.com" in url.lower()
+    if is_tiktok:
+        data = _fetch_tiktok_oembed(url)
+        if data:
+            oembed_data = data
+            items_scanned += 1
+            fetched_text = f"{data.get('title', '')} {data.get('author_name', '')}".strip()
+            if data.get("author_unique_id"):
+                author_handle = f"@{str(data['author_unique_id']).lstrip('@')}"
+            if data.get("thumbnail_url"):
+                img_url = str(data["thumbnail_url"]).strip() or None
+
+    ig_match = re.search(r"instagram\.com/(p|reel|tv)/([A-Za-z0-9_-]+)", url, re.I)
+    if ig_match:
+        kind, code = ig_match.group(1).lower(), ig_match.group(2)
+        embed_url = f"https://www.instagram.com/{kind}/{code}/embed/captioned/"
+        embed_html = _fetch_text(embed_url, timeout=timeout)
+        if embed_html:
+            items_scanned += 1
+            emb_cap, emb_user, emb_img = _extract_instagram_embed_info(embed_html)
+            if emb_user and author_handle == default_handle:
+                author_handle = emb_user
+            if emb_cap:
+                fetched_text = f"{fetched_text}\n{emb_cap}".strip() if fetched_text else emb_cap
+            if emb_img and not img_url:
+                img_url = emb_img
+
+    if not fetched_text or not img_url or not raw_html:
+        raw_html = _fetch_text(url, timeout=timeout)
+        if raw_html:
+            items_scanned += 1
+            title, visible, og_img = _extract_html_info(raw_html)
+            if not fetched_text:
+                fetched_text = f"{title}\n{visible[:6000]}".strip()
+            if not img_url and og_img:
+                img_url = og_img
+
+    if "/reel/" in url.lower() or (ig_match and ig_match.group(1).lower() == "reel"):
+        content_type = "reel"
+    elif is_tiktok:
+        content_type = "tiktok"
+
+    post_date = extract_post_date(raw_html, fetched_text, extra_dict=oembed_data)
+    if post_date is None and embed_html:
+        post_date = extract_post_date(embed_html, fetched_text)
+    return (
+        {
+            "url": url,
+            "caption": fetched_text,
+            "author_handle": author_handle,
+            "content_type": content_type,
+            "post_date": post_date,
+            "raw_html": raw_html or embed_html,
+            "img_url": img_url,
+            "img_bytes": None,
+            "extra_dict": oembed_data,
+        },
+        items_scanned,
+    )
+
+
+def _collect_rss_candidates(
+    target: str,
+    brands: Optional[list[dict[str, Any]]],
+    default_handle: str,
+    default_content_type: str,
+    start_date: Optional[date],
+    end_date: Optional[date],
+    seen_urls: set[str],
+    max_total: int = _MAX_SOCIAL_CANDIDATES,
+) -> tuple[list[dict[str, Any]], int]:
+    """Query Google News RSS per brand for ``target`` without ``site:``/``#`` noise."""
+    clean_target = (target or "").lstrip("@#").replace("#", "").strip()
+    if not clean_target or not brands or max_total <= 0:
+        return [], 0
+
+    fallback_target: Optional[str] = None
+    if " " not in clean_target and clean_target.lower().endswith("festival") and len(clean_target) > len("festival"):
+        candidate_fb = clean_target[: -len("festival")].strip("_- ")
+        if candidate_fb:
+            fallback_target = candidate_fb
+
+    date_terms: list[str] = []
+    if start_date is not None:
+        date_terms.append(f"after:{start_date.isoformat()}")
+    if end_date is not None:
+        date_terms.append(f"before:{end_date.isoformat()}")
+    date_suffix = (" " + " ".join(date_terms)) if date_terms else ""
+
+    collected: list[dict[str, Any]] = []
+    items_scanned = 0
+
+    for brand in brands[:4]:
+        if len(collected) >= max_total:
+            break
+        brand_name = str(brand.get("name") or "").strip()
+        if not brand_name:
+            continue
+
+        query = f'"{clean_target}" "{brand_name}"{date_suffix}'
+        rss_items = _fetch_google_news_rss(query, limit=4)
+        if not rss_items and fallback_target:
+            fb_query = f'"{fallback_target}" "{brand_name}"{date_suffix}'
+            rss_items = _fetch_google_news_rss(fb_query, limit=4)
+        if rss_items:
+            items_scanned += 1
+
+        for item in rss_items:
+            if len(collected) >= max_total:
+                break
+            link = str(item.get("link") or "").strip()
+            if not link or link in seen_urls:
+                continue
+            seen_urls.add(link)
+
+            title = str(item.get("title") or "").strip()
+            desc = str(item.get("description") or "").strip()
+            source = str(item.get("source") or "").strip()
+            head = (
+                f"{title} ({source})".strip()
+                if (title and source and source.lower() not in title.lower())
+                else (title or source)
+            )
+            caption = f"{head} — {desc}".strip(" —") if desc else head
+
+            cand_handle = source or default_handle
+            ctype = default_content_type
+            img_url: Optional[str] = None
+            extra_dict: Optional[dict[str, Any]] = (
+                {"source": source, "from_rss": True} if source else {"from_rss": True}
+            )
+            link_lower = link.lower()
+            if "tiktok.com" in link_lower:
+                ctype = "tiktok"
+                oembed = _fetch_tiktok_oembed(link)
+                if oembed:
+                    extra_dict = oembed
+                    o_text = f"{oembed.get('title', '')} {oembed.get('author_name', '')}".strip()
+                    if o_text:
+                        caption = f"{o_text}\n{caption}".strip()
+                    if oembed.get("author_unique_id"):
+                        cand_handle = f"@{str(oembed['author_unique_id']).lstrip('@')}"
+                    if oembed.get("thumbnail_url"):
+                        img_url = str(oembed["thumbnail_url"]).strip() or None
+            else:
+                yt_vid = _youtube_video_id(link)
+                if yt_vid:
+                    ctype = "youtube"
+                    img_url = f"https://i.ytimg.com/vi/{yt_vid}/hqdefault.jpg"
+                elif "/reel/" in link_lower:
+                    ctype = "reel"
+
+            collected.append(
+                {
+                    "url": link,
+                    "caption": caption,
+                    "author_handle": cand_handle,
+                    "content_type": ctype,
+                    "post_date": item.get("pub_date"),
+                    "raw_html": "",
+                    "img_url": img_url,
+                    "img_bytes": None,
+                    "extra_dict": extra_dict,
+                }
+            )
+
+    return collected, items_scanned
+
+
+def _collect_social_candidates(
+    platform: str,
+    base_url: str,
+    raw_handle: str,
+    author_handle: str,
+    tag_or_loc: Optional[str],
+    default_content_type: str,
+    brands: Optional[list[dict[str, Any]]] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Collect up to ``_MAX_SOCIAL_CANDIDATES`` real public posts when ``offline=False``."""
+    candidates: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    items_scanned = 0
+
+    def _add_candidate(cand: dict[str, Any]) -> None:
+        u = str(cand.get("url") or "").strip()
+        if u and u in seen_urls:
+            return
+        if u:
+            seen_urls.add(u)
+        candidates.append(cand)
+
+    if base_url and _is_direct_post_url(platform, base_url):
+        cand, scanned = _inspect_direct_url(platform, base_url, author_handle, default_content_type)
+        _add_candidate(cand)
+        return candidates, scanned
+
+    handle_clean = raw_handle.lstrip("@").strip()
+
+    if platform == "tiktok" and handle_clean:
+        profile_url = base_url or f"https://www.tiktok.com/@{handle_clean}"
+        profile_html = _fetch_text(profile_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_YT_HTML_BYTES)
+        if profile_html:
+            items_scanned += 1
+            for cand in _extract_tiktok_profile_videos(profile_html, handle_clean, limit=_MAX_SOCIAL_CANDIDATES):
+                _add_candidate(cand)
+        if len(candidates) < _MAX_SOCIAL_CANDIDATES:
+            rss_cands, rss_scanned = _collect_rss_candidates(
+                target=handle_clean,
+                brands=brands,
+                default_handle=author_handle,
+                default_content_type="tiktok",
+                start_date=start_date,
+                end_date=end_date,
+                seen_urls=seen_urls,
+                max_total=_MAX_SOCIAL_CANDIDATES - len(candidates),
+            )
+            items_scanned += rss_scanned
+            candidates.extend(rss_cands)
+        return candidates[:_MAX_SOCIAL_CANDIDATES], items_scanned
+
+    if platform == "instagram" and handle_clean:
+        profile_url = base_url or f"https://www.instagram.com/{handle_clean}/"
+        profile_html = _fetch_text(profile_url, timeout=HTTP_TIMEOUT_SEC)
+        if profile_html:
+            items_scanned += 1
+            title, visible, og_img = _extract_html_info(profile_html)
+            profile_caption = f"{title}\n{visible[:4000]}".strip()
+            if profile_caption or og_img:
+                _add_candidate(
+                    {
+                        "url": profile_url,
+                        "caption": profile_caption,
+                        "author_handle": f"@{handle_clean}",
+                        "content_type": default_content_type,
+                        "post_date": extract_post_date(profile_html, profile_caption),
+                        "raw_html": profile_html,
+                        "img_url": og_img,
+                        "img_bytes": None,
+                        "extra_dict": None,
+                    }
+                )
+        if len(candidates) < _MAX_SOCIAL_CANDIDATES:
+            rss_cands, rss_scanned = _collect_rss_candidates(
+                target=handle_clean,
+                brands=brands,
+                default_handle=f"@{handle_clean}",
+                default_content_type=default_content_type,
+                start_date=start_date,
+                end_date=end_date,
+                seen_urls=seen_urls,
+                max_total=_MAX_SOCIAL_CANDIDATES - len(candidates),
+            )
+            items_scanned += rss_scanned
+            candidates.extend(rss_cands)
+        return candidates[:_MAX_SOCIAL_CANDIDATES], items_scanned
+
+    # Hashtag or location discovery via clean brand-targeted Google News RSS
+    query_term = (tag_or_loc or raw_handle or "").strip()
+    if query_term:
+        rss_cands, rss_scanned = _collect_rss_candidates(
+            target=query_term,
+            brands=brands,
+            default_handle=author_handle,
+            default_content_type=default_content_type,
+            start_date=start_date,
+            end_date=end_date,
+            seen_urls=seen_urls,
+            max_total=_MAX_SOCIAL_CANDIDATES,
+        )
+        items_scanned += rss_scanned
+        candidates.extend(rss_cands)
+
+    return candidates[:_MAX_SOCIAL_CANDIDATES], items_scanned
+
+
+def _evaluate_candidate_post(
+    platform: str,
+    source_id: str,
+    cand: dict[str, Any],
+    brands: list[dict[str, Any]],
+    brand_by_id: dict[str, dict[str, Any]],
+    extra_text: str,
+    tag_or_loc: Optional[str],
+    date_window_label: Optional[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Run text + CV matching on a single candidate post and render proof screenshots."""
+    captures: list[dict[str, Any]] = []
+    detections: list[dict[str, Any]] = []
+    scanned_delta = 0
+
+    cand_caption = str(cand.get("caption") or "").strip()
+    combined_text = "\n".join(p for p in (cand_caption, extra_text) if p and p.strip())
+    img_bytes: Optional[bytes] = cand.get("img_bytes")
+    if img_bytes is None and cand.get("img_url"):
+        img_bytes = _fetch_bytes(str(cand["img_url"]), max_bytes=_MAX_IMG_BYTES, timeout=HTTP_TIMEOUT_SEC)
+
+    matched_by_brand: dict[str, dict[str, Any]] = {}
+    if combined_text:
+        scanned_delta = max(scanned_delta, 1)
+        for m in detector.match_brands_in_text(combined_text, brands):
+            bid = m["brand_id"]
+            if bid not in brand_by_id:
+                continue
+            matched_by_brand[bid] = {
+                "brand": brand_by_id[bid],
+                "caption": extra_text.strip() or cand_caption[:220],
+                "method": f"text_{m['method']}",
+                "confidence": round(float(m["score"]), 3),
+            }
+
+    if img_bytes:
+        scanned_delta += 1
+        try:
+            frame_res = detector.analyze_frame(
+                img_bytes,
+                brands,
+                source_id,
+                save_evidence=False,
+                detect_people=False,
+            )
+            for det in frame_res.get("detections", []):
+                bid = det.get("brand_id")
+                if not bid or bid not in brand_by_id:
+                    continue
+                cv_conf = round(float(det.get("confidence", 0.75)), 3)
+                if bid in matched_by_brand:
+                    matched_by_brand[bid]["confidence"] = max(matched_by_brand[bid]["confidence"], cv_conf)
+                else:
+                    matched_by_brand[bid] = {
+                        "brand": brand_by_id[bid],
+                        "caption": extra_text.strip()
+                        or cand_caption[:220]
+                        or f"Visual sponsor detection of {brand_by_id[bid]['name']} on {platform}.",
+                        "method": "image_cv",
+                        "confidence": cv_conf,
+                    }
+        except Exception as exc:
+            logger.debug("Social image CV analysis failed for %s: %s", cand.get("url"), exc)
+
+    cand_handle = str(cand.get("author_handle") or "@organizer")
+    cand_type = str(cand.get("content_type") or "post")
+    cand_url = str(cand.get("url") or "").strip() or None
+    cand_post_date = cand.get("post_date")
+
+    for item in matched_by_brand.values():
+        b = item["brand"]
+        screenshot_url = render_capture_screenshot(
+            platform=platform,
+            content_type=cand_type,
+            author_handle=cand_handle,
+            caption=item["caption"],
+            brand_name=b["name"],
+            hashtag_or_location=tag_or_loc,
+            source_image_bytes=img_bytes,
+            date_window=date_window_label,
+            post_date=cand_post_date,
+        )
+        captures.append(
+            {
+                "brand_id": b["id"],
+                "brand_name": b["name"],
+                "platform": platform,
+                "content_type": cand_type,
+                "author_handle": cand_handle,
+                "caption": item["caption"],
+                "post_url": cand_url,
+                "hashtag_or_location": tag_or_loc,
+                "screenshot_url": screenshot_url,
+                "method": item["method"],
+                "confidence": item["confidence"],
+                "captured_at": _now_iso(),
+            }
+        )
+        detections.append(
+            detector.build_detection(
+                b,
+                "social_mention",
+                1.0,
+                item["confidence"],
+                source_id,
+                evidence_url=screenshot_url,
+                metadata={
+                    "platform": platform,
+                    "content_type": cand_type,
+                    "author_handle": cand_handle,
+                    "hashtag_or_location": tag_or_loc,
+                    "method": item["method"],
+                },
+            )
+        )
+
+    return captures, detections, scanned_delta
 
 
 def _scan_social_or_tag(
@@ -1037,56 +1732,107 @@ def _scan_social_or_tag(
         author_handle = str(channel.get("author_handle") or "@festival_fan").strip()
 
     base_url = str(channel.get("url") or (ident if ident.startswith(("http://", "https://")) else "")).strip()
+    handle_clean = raw_handle.lstrip("@").strip()
+    if not base_url and not is_tag_mode and handle_clean and raw_handle != "organizer":
+        if platform == "instagram":
+            base_url = f"https://www.instagram.com/{handle_clean}/"
+        elif platform == "tiktok":
+            base_url = f"https://www.tiktok.com/@{handle_clean}"
+
+    content_types = {
+        "instagram": "post",
+        "tiktok": "tiktok",
+        "hashtag": "tagged_post",
+        "location": "location_post",
+    }
+    content_type = str(channel.get("content_type") or content_types.get(platform, "post"))
+
     start_date, end_date = resolve_date_window(channel)
     has_date_window = start_date is not None or end_date is not None
     date_window_label = _format_date_window(start_date, end_date)
-    fetched_text = ""
-    raw_html = ""
-    oembed_data: Optional[dict[str, Any]] = None
-    img_bytes: Optional[bytes] = None
     items_scanned = 0
-
-    if not offline and base_url.startswith(("http://", "https://")):
-        if platform == "tiktok":
-            oembed_url = f"https://www.tiktok.com/oembed?{urlencode({'url': base_url})}"
-            oembed_raw = _fetch_text(oembed_url, timeout=HTTP_TIMEOUT_SEC)
-            if oembed_raw:
-                try:
-                    data = json.loads(oembed_raw)
-                    if isinstance(data, dict):
-                        oembed_data = data
-                        items_scanned += 1
-                        fetched_text = f"{data.get('title', '')} {data.get('author_name', '')}".strip()
-                        if raw_handle == "organizer" and data.get("author_unique_id"):
-                            author_handle = f"@{str(data['author_unique_id']).lstrip('@')}"
-                        if data.get("thumbnail_url"):
-                            img_bytes = _fetch_bytes(
-                                str(data["thumbnail_url"]),
-                                max_bytes=_MAX_IMG_BYTES,
-                                timeout=HTTP_TIMEOUT_SEC,
-                            )
-                except Exception as exc:
-                    logger.debug("TikTok oEmbed parse failed for %s: %s", base_url, exc)
-        if not fetched_text or img_bytes is None:
-            raw_html = _fetch_text(base_url, timeout=HTTP_TIMEOUT_SEC)
-            if raw_html:
-                items_scanned += 1
-                title, visible, og_img = _extract_html_info(raw_html)
-                if not fetched_text:
-                    fetched_text = f"{title}\n{visible[:6000]}".strip()
-                if img_bytes is None and og_img:
-                    img_bytes = _fetch_bytes(og_img, max_bytes=_MAX_IMG_BYTES, timeout=HTTP_TIMEOUT_SEC)
-
-    combined_text = "\n".join(p for p in (fetched_text, sample_text) if p and p.strip())
-    post_date = extract_post_date(raw_html, combined_text, extra_dict=oembed_data)
     skipped_outside_window = 0
+    last_skipped_date: Optional[date] = None
 
-    if has_date_window and not is_within_date_window(post_date, start_date, end_date):
-        skipped_outside_window += 1
-        if combined_text or raw_html or oembed_data:
-            items_scanned = max(items_scanned, 1)
-        if post_date is not None:
-            skip_msg = f"Skipped post dated {post_date.isoformat()} outside window {date_window_label}."
+    if offline:
+        candidates = [
+            {
+                "url": base_url,
+                "caption": "",
+                "author_handle": author_handle,
+                "content_type": content_type,
+                "post_date": None,
+                "raw_html": "",
+                "img_url": None,
+                "img_bytes": None,
+                "extra_dict": None,
+            }
+        ]
+    else:
+        candidates, items_scanned = _collect_social_candidates(
+            platform=platform,
+            base_url=base_url,
+            raw_handle=raw_handle,
+            author_handle=author_handle,
+            tag_or_loc=tag_or_loc,
+            default_content_type=content_type,
+            brands=brands,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        if not candidates and sample_text.strip():
+            candidates = [
+                {
+                    "url": base_url,
+                    "caption": "",
+                    "author_handle": author_handle,
+                    "content_type": content_type,
+                    "post_date": None,
+                    "raw_html": "",
+                    "img_url": None,
+                    "img_bytes": None,
+                    "extra_dict": None,
+                }
+            ]
+
+    brand_by_id = {b["id"]: b for b in brands}
+    captures: list[dict[str, Any]] = []
+    detections: list[dict[str, Any]] = []
+
+    for idx, cand in enumerate(candidates[:_MAX_SOCIAL_CANDIDATES]):
+        extra_text = sample_text if idx == 0 else ""
+        combined_for_date = "\n".join(
+            p for p in (str(cand.get("caption") or ""), extra_text) if p and p.strip()
+        )
+        post_date = cand.get("post_date") or extract_post_date(
+            str(cand.get("raw_html") or ""),
+            combined_for_date,
+            extra_dict=cand.get("extra_dict"),
+        )
+        if has_date_window and not is_within_date_window(post_date, start_date, end_date):
+            skipped_outside_window += 1
+            last_skipped_date = post_date
+            if combined_for_date or cand.get("raw_html") or cand.get("extra_dict"):
+                items_scanned = max(items_scanned, 1)
+            continue
+
+        cand_caps, cand_dets, scanned_delta = _evaluate_candidate_post(
+            platform=platform,
+            source_id=source_id,
+            cand=cand,
+            brands=brands,
+            brand_by_id=brand_by_id,
+            extra_text=extra_text,
+            tag_or_loc=tag_or_loc,
+            date_window_label=date_window_label,
+        )
+        items_scanned += scanned_delta
+        captures.extend(cand_caps)
+        detections.extend(cand_dets)
+
+    if not captures and skipped_outside_window > 0 and (offline or len(candidates) <= skipped_outside_window):
+        if last_skipped_date is not None:
+            skip_msg = f"Skipped post dated {last_skipped_date.isoformat()} outside window {date_window_label}."
         else:
             skip_msg = f"Skipped undated post outside window {date_window_label}."
         return {
@@ -1099,124 +1845,65 @@ def _scan_social_or_tag(
             "message": skip_msg,
         }
 
-    brand_by_id = {b["id"]: b for b in brands}
-    matched_by_brand: dict[str, dict[str, Any]] = {}
-
-    if combined_text:
-        items_scanned = max(items_scanned, 1)
-        for m in detector.match_brands_in_text(combined_text, brands):
-            bid = m["brand_id"]
-            if bid not in brand_by_id:
-                continue
-            matched_by_brand[bid] = {
-                "brand": brand_by_id[bid],
-                "caption": sample_text.strip() or fetched_text[:220],
-                "method": f"text_{m['method']}",
-                "confidence": round(float(m["score"]), 3),
-            }
-
-    if img_bytes:
-        items_scanned += 1
-        try:
-            frame_res = detector.analyze_frame(
-                img_bytes,
-                brands,
-                source_id,
-                save_evidence=False,
-                detect_people=False,
-            )
-            for det in frame_res.get("detections", []):
-                bid = det.get("brand_id")
-                if not bid or bid not in brand_by_id:
-                    continue
-                cv_conf = round(float(det.get("confidence", 0.75)), 3)
-                if bid in matched_by_brand:
-                    matched_by_brand[bid]["confidence"] = max(matched_by_brand[bid]["confidence"], cv_conf)
-                else:
-                    matched_by_brand[bid] = {
-                        "brand": brand_by_id[bid],
-                        "caption": sample_text.strip()
-                        or fetched_text[:220]
-                        or f"Visual sponsor detection of {brand_by_id[bid]['name']} on {platform}.",
-                        "method": "image_cv",
-                        "confidence": cv_conf,
-                    }
-        except Exception as exc:
-            logger.debug("Social image CV analysis failed for %s: %s", base_url, exc)
-
-    matched: list[dict[str, Any]] = list(matched_by_brand.values())
-
-    if not matched and (offline or not sample_text.strip()):
+    if not captures and offline and skipped_outside_window == 0:
         items_scanned = max(items_scanned, 1)
         for b in brands[:3]:
             suffix = f" {tag_or_loc}" if tag_or_loc else ""
             demo_caption = f"Live festival highlight featuring {b['name']} on stage!{suffix}"
-            matched.append(
-                {
-                    "brand": b,
-                    "caption": demo_caption,
-                    "method": "demo_audit",
-                    "confidence": 0.8,
-                }
+            screenshot_url = render_capture_screenshot(
+                platform=platform,
+                content_type=content_type,
+                author_handle=author_handle,
+                caption=demo_caption,
+                brand_name=b["name"],
+                hashtag_or_location=tag_or_loc,
+                source_image_bytes=None,
+                date_window=date_window_label,
             )
-
-    content_types = {
-        "instagram": "post",
-        "tiktok": "tiktok",
-        "hashtag": "tagged_post",
-        "location": "location_post",
-    }
-    content_type = str(channel.get("content_type") or content_types.get(platform, "post"))
-
-    captures: list[dict[str, Any]] = []
-    detections: list[dict[str, Any]] = []
-    for item in matched:
-        b = item["brand"]
-        screenshot_url = render_capture_screenshot(
-            platform=platform,
-            content_type=content_type,
-            author_handle=author_handle,
-            caption=item["caption"],
-            brand_name=b["name"],
-            hashtag_or_location=tag_or_loc,
-            source_image_bytes=img_bytes,
-            date_window=date_window_label,
-        )
-        captures.append(
-            {
-                "brand_id": b["id"],
-                "brand_name": b["name"],
-                "platform": platform,
-                "content_type": content_type,
-                "author_handle": author_handle,
-                "caption": item["caption"],
-                "post_url": base_url or None,
-                "hashtag_or_location": tag_or_loc,
-                "screenshot_url": screenshot_url,
-                "method": item["method"],
-                "confidence": item["confidence"],
-                "captured_at": _now_iso(),
-            }
-        )
-        detections.append(
-            detector.build_detection(
-                b,
-                "social_mention",
-                1.0,
-                item["confidence"],
-                source_id,
-                evidence_url=screenshot_url,
-                metadata={
+            captures.append(
+                {
+                    "brand_id": b["id"],
+                    "brand_name": b["name"],
                     "platform": platform,
                     "content_type": content_type,
                     "author_handle": author_handle,
+                    "caption": demo_caption,
+                    "post_url": base_url or None,
                     "hashtag_or_location": tag_or_loc,
-                    "method": item["method"],
-                },
+                    "screenshot_url": screenshot_url,
+                    "method": "demo_audit",
+                    "confidence": 0.8,
+                    "captured_at": _now_iso(),
+                }
             )
-        )
+            detections.append(
+                detector.build_detection(
+                    b,
+                    "social_mention",
+                    1.0,
+                    0.8,
+                    source_id,
+                    evidence_url=screenshot_url,
+                    metadata={
+                        "platform": platform,
+                        "content_type": content_type,
+                        "author_handle": author_handle,
+                        "hashtag_or_location": tag_or_loc,
+                        "method": "demo_audit",
+                    },
+                )
+            )
 
     window_suffix = f" (window {date_window_label})" if date_window_label else ""
+    if captures:
+        msg = f"{platform.title()} scan complete: {len(captures)} proof capture(s) saved{window_suffix}."
+    else:
+        skip_note = f", {skipped_outside_window} skipped outside window" if skipped_outside_window else ""
+        msg = (
+            f"{platform.title()} scan complete: 0 brand matches across {items_scanned} item(s) scanned"
+            f"{skip_note}{window_suffix}."
+        )
+
     return {
         "livestream_timestamps": [],
         "social_captures": captures,
@@ -1224,7 +1911,135 @@ def _scan_social_or_tag(
         "items_scanned": items_scanned,
         "skipped_outside_window": skipped_outside_window,
         "date_window": date_window_label,
-        "message": f"{platform.title()} scan complete: {len(captures)} proof capture(s) saved{window_suffix}.",
+        "message": msg,
+    }
+
+
+def analyze_single_post(
+    channel: dict[str, Any],
+    brands: Iterable[Any],
+    post_url: str = "",
+    caption: str = "",
+    post_date: str = "",
+    image_bytes: Optional[bytes] = None,
+    offline: bool = False,
+) -> dict[str, Any]:
+    """Analyze a single social post/URL/image with text + CV matching and proof rendering."""
+    norm_brands = detector.normalize_brands(brands)
+    start_date, end_date = resolve_date_window(channel)
+    has_date_window = start_date is not None or end_date is not None
+    date_window_label = _format_date_window(start_date, end_date)
+
+    if not norm_brands:
+        return {
+            "livestream_timestamps": [],
+            "social_captures": [],
+            "detections": [],
+            "items_scanned": 0,
+            "skipped_outside_window": 0,
+            "date_window": date_window_label,
+            "message": "No registered brands provided; skipping post analysis.",
+        }
+
+    is_offline = bool(offline or os.environ.get("SPONSURF_OFFLINE") == "1")
+    platform = str((channel or {}).get("platform") or "instagram").strip().lower()
+    source_id = str((channel or {}).get("id") or f"ch_{platform}")
+    clean_url = str(post_url or "").strip()
+    clean_caption = str(caption or "").strip()
+
+    raw_handle = str(
+        (channel or {}).get("handle")
+        or (channel or {}).get("username")
+        or (channel or {}).get("display_name")
+        or (channel or {}).get("name")
+        or "organizer"
+    ).strip()
+    author_handle = raw_handle if raw_handle.startswith("@") else f"@{raw_handle}"
+    tag_or_loc = (
+        str((channel or {}).get("hashtag") or (channel or {}).get("location") or "").strip() or None
+    )
+    content_type = str((channel or {}).get("content_type") or ("tiktok" if platform == "tiktok" else "post"))
+
+    items_scanned = 0
+    cand: dict[str, Any] = {
+        "url": clean_url,
+        "caption": "",
+        "author_handle": author_handle,
+        "content_type": content_type,
+        "post_date": None,
+        "raw_html": "",
+        "img_url": None,
+        "img_bytes": image_bytes,
+        "extra_dict": None,
+    }
+
+    if not is_offline and clean_url.startswith(("http://", "https://")):
+        fetched_cand, scanned = _inspect_direct_url(platform, clean_url, author_handle, content_type)
+        items_scanned += scanned
+        cand["caption"] = fetched_cand.get("caption", "")
+        cand["author_handle"] = fetched_cand.get("author_handle", author_handle)
+        cand["content_type"] = fetched_cand.get("content_type", content_type)
+        cand["post_date"] = fetched_cand.get("post_date")
+        cand["raw_html"] = fetched_cand.get("raw_html", "")
+        cand["img_url"] = fetched_cand.get("img_url")
+        cand["extra_dict"] = fetched_cand.get("extra_dict")
+
+    # Prefer uploaded image_bytes over fetched og:image/thumbnail
+    if image_bytes is not None:
+        cand["img_bytes"] = image_bytes
+
+    combined_text = "\n".join(p for p in (clean_caption, str(cand.get("caption") or "")) if p and p.strip())
+    effective_date = (
+        parse_iso_date(post_date)
+        or cand.get("post_date")
+        or extract_post_date(str(cand.get("raw_html") or ""), combined_text, extra_dict=cand.get("extra_dict"))
+    )
+
+    if has_date_window and not is_within_date_window(effective_date, start_date, end_date):
+        if combined_text or cand.get("raw_html") or cand.get("extra_dict") or cand.get("img_bytes"):
+            items_scanned = max(items_scanned, 1)
+        skip_msg = (
+            f"Skipped post dated {effective_date.isoformat()} outside window {date_window_label}."
+            if effective_date is not None
+            else f"Skipped undated post outside window {date_window_label}."
+        )
+        return {
+            "livestream_timestamps": [],
+            "social_captures": [],
+            "detections": [],
+            "items_scanned": items_scanned,
+            "skipped_outside_window": 1,
+            "date_window": date_window_label,
+            "message": skip_msg,
+        }
+
+    brand_by_id = {b["id"]: b for b in norm_brands}
+    captures, detections, scanned_delta = _evaluate_candidate_post(
+        platform=platform,
+        source_id=source_id,
+        cand=cand,
+        brands=norm_brands,
+        brand_by_id=brand_by_id,
+        extra_text=clean_caption,
+        tag_or_loc=tag_or_loc,
+        date_window_label=date_window_label,
+    )
+    items_scanned += scanned_delta
+
+    window_suffix = f" (window {date_window_label})" if date_window_label else ""
+    msg = (
+        f"Single post analysis complete: {len(captures)} proof capture(s) saved{window_suffix}."
+        if captures
+        else f"Single post analysis complete: 0 brand matches across {items_scanned} item(s) scanned{window_suffix}."
+    )
+    return {
+        "livestream_timestamps": [],
+        "social_captures": captures,
+        "detections": detections,
+        "items_scanned": items_scanned,
+        "skipped_outside_window": 0,
+        "date_window": date_window_label,
+        "message": msg,
     }
 
 

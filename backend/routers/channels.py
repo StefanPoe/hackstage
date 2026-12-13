@@ -8,7 +8,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Optional
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
 from database import get_connection, init_db
@@ -190,11 +190,17 @@ def _fallback_scan_channel(
     channel: dict[str, Any],
     brands: list[dict[str, Any]],
     sample_text: Optional[str] = None,
-) -> dict[str, list[dict[str, Any]]]:
+) -> dict[str, Any]:
     """Self-contained fallback scanner used when cv_engine.channel_scraper is unavailable."""
     text = (sample_text or "").strip()
     if not text or not brands:
-        return {"livestream_timestamps": [], "social_captures": []}
+        return {
+            "livestream_timestamps": [],
+            "social_captures": [],
+            "items_scanned": 0,
+            "skipped_outside_window": 0,
+            "scraper_message": "Fallback scanner skipped: no text or brands.",
+        }
 
     lower = text.lower()
     platform = channel["platform"]
@@ -240,14 +246,38 @@ def _fallback_scan_channel(
                 }
             )
 
-    return {"livestream_timestamps": livestream_hits, "social_captures": social_hits}
+    return {
+        "livestream_timestamps": livestream_hits,
+        "social_captures": social_hits,
+        "items_scanned": 1,
+        "skipped_outside_window": 0,
+        "scraper_message": "Scanned via fallback matcher.",
+    }
+
+
+def _normalize_scraper_result(result: Any) -> dict[str, Any]:
+    if not isinstance(result, dict):
+        return {
+            "livestream_timestamps": [],
+            "social_captures": [],
+            "items_scanned": 0,
+            "skipped_outside_window": 0,
+            "scraper_message": "",
+        }
+    return {
+        "livestream_timestamps": list(result.get("livestream_timestamps") or []),
+        "social_captures": list(result.get("social_captures") or []),
+        "items_scanned": int(result.get("items_scanned") or 0),
+        "skipped_outside_window": int(result.get("skipped_outside_window") or 0),
+        "scraper_message": str(result.get("message") or result.get("scraper_message") or ""),
+    }
 
 
 async def _run_scraper(
     channel_dict: dict[str, Any],
     brands: list[dict[str, Any]],
     sample_text: Optional[str],
-) -> tuple[dict[str, list[dict[str, Any]]], bool]:
+) -> tuple[dict[str, Any], bool]:
     try:
         from cv_engine import channel_scraper  # type: ignore[import-not-found]
 
@@ -258,49 +288,84 @@ async def _run_scraper(
     result = scan_fn(channel_dict, brands, sample_text=sample_text)
     if inspect.isawaitable(result):
         result = await result
-    if not isinstance(result, dict):
-        return {"livestream_timestamps": [], "social_captures": []}, False
-    return {
-        "livestream_timestamps": list(result.get("livestream_timestamps") or []),
-        "social_captures": list(result.get("social_captures") or []),
-    }, False
+    return _normalize_scraper_result(result), False
 
 
-async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = None) -> dict[str, Any]:
-    init_db()
-    conn = get_connection()
+async def _run_analyze_single_post(
+    channel_dict: dict[str, Any],
+    brands: list[dict[str, Any]],
+    post_url: str,
+    caption: str,
+    post_date: str,
+    image_bytes: Optional[bytes],
+) -> tuple[dict[str, Any], bool]:
     try:
-        row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
-        if row is None:
-            raise HTTPException(status_code=404, detail="Channel not found")
-        channel = _row_to_channel(row)
-        brands = _load_brands(conn)
-    finally:
-        conn.close()
+        from cv_engine import channel_scraper  # type: ignore[import-not-found]
 
+        analyze_fn = getattr(channel_scraper, "analyze_single_post")
+    except (ImportError, AttributeError):
+        fallback_channel = dict(channel_dict)
+        if post_url.strip():
+            fallback_channel["identifier"] = post_url.strip()
+        return _fallback_scan_channel(fallback_channel, brands, sample_text=caption or post_url), True
+
+    result = analyze_fn(
+        channel_dict,
+        brands,
+        post_url=post_url,
+        caption=caption,
+        post_date=post_date,
+        image_bytes=image_bytes,
+    )
+    if inspect.isawaitable(result):
+        result = await result
+    return _normalize_scraper_result(result), False
+
+
+async def _persist_scan_results(
+    channel: EventChannel,
+    brands: list[dict[str, Any]],
+    scraped: dict[str, Any],
+    used_fallback: bool,
+) -> dict[str, Any]:
+    channel_id = channel.id
     valid_brand_ids = {b["id"] for b in brands}
-    channel_dict = channel.model_dump()
-    scraped, used_fallback = await _run_scraper(channel_dict, brands, sample_text)
-
     source_id = f"channel_{channel_id}"
     now = _now_iso()
     saved_ls_ids: list[str] = []
     saved_sc_ids: list[str] = []
+    duplicates_skipped = 0
     detections_to_record: list[dict[str, Any]] = []
+
+    items_scanned = int(scraped.get("items_scanned") or 0)
+    skipped_outside_window = int(scraped.get("skipped_outside_window") or 0)
+    scraper_message = str(scraped.get("scraper_message") or "")
 
     conn = get_connection()
     try:
-        for item in scraped["livestream_timestamps"]:
+        for item in scraped.get("livestream_timestamps") or []:
             bid = item.get("brand_id")
             if bid not in valid_brand_ids:
                 continue
-            ls_id = item.get("id") or _new_id("lst")
             sec = max(0, int(item.get("timestamp_sec") or 0))
+            url = str(item.get("livestream_url") or channel.identifier)
+            existing_ls = conn.execute(
+                """
+                SELECT 1 FROM livestream_timestamps
+                WHERE channel_id = ? AND brand_id = ? AND livestream_url = ? AND timestamp_sec = ?
+                LIMIT 1
+                """,
+                (channel_id, bid, url, sec),
+            ).fetchone()
+            if existing_ls is not None:
+                duplicates_skipped += 1
+                continue
+
+            ls_id = item.get("id") or _new_id("lst")
             label = item.get("timestamp_label") or _format_timestamp_label(sec)
             method = str(item.get("method") or "ocr")
             conf = max(0.0, min(1.0, float(item.get("confidence") or 0.8)))
             title = str(item.get("livestream_title") or channel.display_name)
-            url = str(item.get("livestream_url") or channel.identifier)
             conn.execute(
                 """
                 INSERT INTO livestream_timestamps
@@ -324,10 +389,26 @@ async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = Non
                 }
             )
 
-        for item in scraped["social_captures"]:
+        for item in scraped.get("social_captures") or []:
             bid = item.get("brand_id")
             if bid not in valid_brand_ids:
                 continue
+            post_url = item.get("post_url")
+            caption = str(item.get("caption") or "")
+            existing_sc = conn.execute(
+                """
+                SELECT 1 FROM social_captures
+                WHERE channel_id = ? AND brand_id = ?
+                  AND COALESCE(post_url, '') = ?
+                  AND substr(caption, 1, 120) = ?
+                LIMIT 1
+                """,
+                (channel_id, bid, post_url or "", caption[:120]),
+            ).fetchone()
+            if existing_sc is not None:
+                duplicates_skipped += 1
+                continue
+
             sc_id = item.get("id") or _new_id("soc")
             conf = max(0.0, min(1.0, float(item.get("confidence") or 0.8)))
             conn.execute(
@@ -344,8 +425,8 @@ async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = Non
                     str(item.get("platform") or channel.platform),
                     str(item.get("content_type") or (channel.content_types[0] if channel.content_types else "post")),
                     str(item.get("author_handle") or channel.identifier),
-                    item.get("post_url"),
-                    str(item.get("caption") or ""),
+                    post_url,
+                    caption,
                     item.get("hashtag_or_location"),
                     item.get("screenshot_url"),
                     conf,
@@ -389,10 +470,19 @@ async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = Non
         except Exception:
             pass
 
+    telemetry_bits = [f"{items_scanned} item(s) scanned"]
+    if skipped_outside_window:
+        telemetry_bits.append(f"{skipped_outside_window} outside date window")
+    if duplicates_skipped:
+        telemetry_bits.append(f"{duplicates_skipped} duplicate(s) skipped")
     summary_msg = (
         f"Scanned {updated_channel.identifier} ({updated_channel.platform}): "
-        f"+{len(saved_sc_ids)} social capture(s), +{len(saved_ls_ids)} livestream timestamp(s)."
+        f"+{len(saved_sc_ids)} social capture(s), +{len(saved_ls_ids)} livestream timestamp(s) "
+        f"({', '.join(telemetry_bits)})."
     )
+    if scraper_message:
+        summary_msg = f"{summary_msg} {scraper_message}"
+
     await broadcaster.broadcast(
         "channel.scan_complete",
         {
@@ -402,6 +492,10 @@ async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = Non
             "items_added": len(saved_ls_ids) + len(saved_sc_ids),
             "livestream_timestamps_added": len(saved_ls_ids),
             "social_captures_added": len(saved_sc_ids),
+            "items_scanned": items_scanned,
+            "skipped_outside_window": skipped_outside_window,
+            "duplicates_skipped": duplicates_skipped,
+            "scraper_message": scraper_message,
             "items_found": updated_channel.items_found,
             "message": summary_msg,
         },
@@ -412,9 +506,30 @@ async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = Non
         "items_added": len(saved_ls_ids) + len(saved_sc_ids),
         "livestream_timestamps_added": len(saved_ls_ids),
         "social_captures_added": len(saved_sc_ids),
+        "items_scanned": items_scanned,
+        "skipped_outside_window": skipped_outside_window,
+        "duplicates_skipped": duplicates_skipped,
+        "scraper_message": scraper_message,
         "used_fallback": used_fallback,
         "message": summary_msg,
     }
+
+
+async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = None) -> dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Channel not found")
+        channel = _row_to_channel(row)
+        brands = _load_brands(conn)
+    finally:
+        conn.close()
+
+    channel_dict = channel.model_dump()
+    scraped, used_fallback = await _run_scraper(channel_dict, brands, sample_text)
+    return await _persist_scan_results(channel, brands, scraped, used_fallback)
 
 
 @router.get("/api/channels", response_model=list[EventChannel])
@@ -440,6 +555,7 @@ async def create_channel(payload: EventChannelCreate) -> EventChannel:
     channel_id = _new_id("ch")
     created_at = _now_iso()
 
+    has_brands = False
     conn = get_connection()
     try:
         conn.execute(
@@ -451,11 +567,12 @@ async def create_channel(payload: EventChannelCreate) -> EventChannel:
             (channel_id, payload.platform, identifier, display_name, json.dumps(content_types), date_from, date_to, created_at),
         )
         conn.commit()
+        has_brands = bool(_load_brands(conn))
     finally:
         conn.close()
 
     # Automatically run an initial scan if partner brands exist so data appears immediately
-    if _load_brands():
+    if has_brands:
         try:
             await _scan_single_channel(channel_id)
         except Exception:
@@ -508,6 +625,9 @@ async def scan_all_channels(payload: Optional[ChannelScanRequest] = Body(default
         "total_items_added": sum(r["items_added"] for r in results),
         "livestream_timestamps_added": sum(r["livestream_timestamps_added"] for r in results),
         "social_captures_added": sum(r["social_captures_added"] for r in results),
+        "items_scanned": sum(r.get("items_scanned", 0) for r in results),
+        "skipped_outside_window": sum(r.get("skipped_outside_window", 0) for r in results),
+        "duplicates_skipped": sum(r.get("duplicates_skipped", 0) for r in results),
         "results": results,
     }
 
@@ -548,12 +668,77 @@ async def list_social_captures(
         conn.close()
 
 
+@router.delete("/api/channels/livestream-timestamps/{timestamp_id}")
+async def delete_livestream_timestamp(timestamp_id: str) -> dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    try:
+        cur = conn.execute("DELETE FROM livestream_timestamps WHERE id = ?", (timestamp_id,))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Livestream timestamp not found")
+        return {"deleted": True, "id": timestamp_id}
+    finally:
+        conn.close()
+
+
+@router.delete("/api/channels/social-captures/{capture_id}")
+async def delete_social_capture(capture_id: str) -> dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    try:
+        cur = conn.execute("DELETE FROM social_captures WHERE id = ?", (capture_id,))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Social capture not found")
+        return {"deleted": True, "id": capture_id}
+    finally:
+        conn.close()
+
+
 @router.post("/api/channels/{channel_id}/scan")
 async def scan_channel_endpoint(
     channel_id: str,
     payload: Optional[ChannelScanRequest] = Body(default=None),
 ) -> dict[str, Any]:
     return await _scan_single_channel(channel_id, sample_text=payload.sample_text if payload else None)
+
+
+@router.post("/api/channels/{channel_id}/analyze-post")
+async def analyze_post_endpoint(
+    channel_id: str,
+    post_url: str = Form(default=""),
+    caption: str = Form(default=""),
+    post_date: str = Form(default=""),
+    file: Optional[UploadFile] = File(default=None),
+) -> dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT * FROM event_channels WHERE id = ?", (channel_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Channel not found")
+        channel = _row_to_channel(row)
+        brands = _load_brands(conn)
+    finally:
+        conn.close()
+
+    img_bytes: Optional[bytes] = None
+    if file is not None:
+        raw_bytes = await file.read()
+        if raw_bytes:
+            img_bytes = raw_bytes
+
+    channel_dict = channel.model_dump()
+    scraped, used_fallback = await _run_analyze_single_post(
+        channel_dict,
+        brands,
+        post_url=post_url,
+        caption=caption,
+        post_date=post_date,
+        image_bytes=img_bytes,
+    )
+    return await _persist_scan_results(channel, brands, scraped, used_fallback)
 
 
 @router.delete("/api/channels/{channel_id}")
