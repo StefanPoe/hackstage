@@ -165,6 +165,26 @@ def compute_dhash(image_path: Path) -> str:
     return digest[:16]
 
 
+_MINIMAL_JPEG_BYTES = bytes(
+    [
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01,
+        0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43,
+        0x00, 0x03, 0x02, 0x02, 0x03, 0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x04,
+        0x03, 0x03, 0x04, 0x05, 0x08, 0x05, 0x05, 0x04, 0x04, 0x05, 0x0A, 0x07,
+        0x07, 0x06, 0x08, 0x0C, 0x0A, 0x0C, 0x0C, 0x0B, 0x0A, 0x0B, 0x0B, 0x0D,
+        0x0E, 0x12, 0x10, 0x0D, 0x0E, 0x11, 0x0E, 0x0B, 0x0B, 0x10, 0x16, 0x10,
+        0x11, 0x13, 0x14, 0x15, 0x15, 0x15, 0x0C, 0x0F, 0x17, 0x18, 0x16, 0x14,
+        0x18, 0x12, 0x14, 0x15, 0x14, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01,
+        0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x09, 0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
+        0xD2, 0xCF, 0x20, 0xFF, 0xD9,
+    ]
+)
+
+
 def _render_simulated_crop(brand_name: str, logo_url: Optional[str], dest_path: Path) -> None:
     """Write a real JPEG crop into dest_path using brand logo if available or a generated card."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -225,33 +245,115 @@ def _render_simulated_crop(brand_name: str, logo_url: Optional[str], dest_path: 
         shutil.copy2(logo_file, dest_path)
         return
 
-    # Minimal valid 1x1 JPEG bytes fallback
-    minimal_jpeg = bytes(
-        [
-            0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01,
-            0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43,
-            0x00, 0x03, 0x02, 0x02, 0x03, 0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x04,
-            0x03, 0x03, 0x04, 0x05, 0x08, 0x05, 0x05, 0x04, 0x04, 0x05, 0x0A, 0x07,
-            0x07, 0x06, 0x08, 0x0C, 0x0A, 0x0C, 0x0C, 0x0B, 0x0A, 0x0B, 0x0B, 0x0D,
-            0x0E, 0x12, 0x10, 0x0D, 0x0E, 0x11, 0x0E, 0x0B, 0x0B, 0x10, 0x16, 0x10,
-            0x11, 0x13, 0x14, 0x15, 0x15, 0x15, 0x0C, 0x0F, 0x17, 0x18, 0x16, 0x14,
-            0x18, 0x12, 0x14, 0x15, 0x14, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01,
-            0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x09, 0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
-            0xD2, 0xCF, 0x20, 0xFF, 0xD9,
-        ]
-    )
-    dest_path.write_bytes(minimal_jpeg)
+    dest_path.write_bytes(_MINIMAL_JPEG_BYTES)
+
+
+def _render_simulated_full_snapshot(
+    brand_name: str,
+    logo_url: Optional[str],
+    source_name: str,
+    bbox: list[float],
+    dest_path: Path,
+) -> None:
+    """Write a distinct 640x360 simulated stage/camera full-frame JPEG with a bounding box."""
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    logo_file = _resolve_logo_file(logo_url)
+    w, h = 640, 360
+    bx, by, bw, bh = bbox
+    x1 = max(8, int(bx * w))
+    y1 = max(36, int(by * h))
+    x2 = min(w - 8, int((bx + bw) * w))
+    y2 = min(h - 32, int((by + bh) * h))
+
+    # Try Pillow first
+    try:
+        from PIL import Image, ImageDraw
+
+        img = Image.new("RGB", (w, h), color=(15, 19, 28))
+        draw = ImageDraw.Draw(img)
+
+        # Subtle stage perspective grid
+        for gx in range(0, w, 40):
+            draw.line([(gx, 34), (gx, h - 28)], fill=(26, 32, 46), width=1)
+        for gy in range(34, h - 28, 40):
+            draw.line([(0, gy), (w, gy)], fill=(26, 32, 46), width=1)
+
+        # Stage horizon & booth backdrop silhouette
+        draw.rectangle([(48, 56), (w - 48, h - 48)], fill=(22, 28, 40), outline=(45, 55, 72), width=1)
+        draw.rectangle([(0, 0), (w, 32)], fill=(12, 15, 22))
+        draw.text((12, 10), f"STAGE CAM FULL FRAME  //  {source_name[:28]}", fill=(148, 163, 184))
+        draw.text((w - 132, 10), "UNCERTAIN REVIEW", fill=(251, 191, 36))
+
+        # Highlighted brand bounding box area
+        draw.rectangle([(x1, y1), (x2, y2)], fill=(30, 41, 59), outline=(251, 191, 36), width=3)
+        if logo_file is not None:
+            try:
+                with Image.open(logo_file) as src:
+                    rgb = src.convert("RGB")
+                    pad = 8
+                    max_lw = max(16, (x2 - x1) - pad * 2)
+                    max_lh = max(16, (y2 - y1) - pad * 2)
+                    rgb.thumbnail((max_lw, max_lh))
+                    px = x1 + ((x2 - x1) - rgb.width) // 2
+                    py = y1 + ((y2 - y1) - rgb.height) // 2
+                    img.paste(rgb, (px, py))
+            except Exception:
+                draw.text((x1 + 12, (y1 + y2) // 2 - 6), brand_name[:24], fill=(248, 250, 252))
+        else:
+            draw.text((x1 + 12, (y1 + y2) // 2 - 6), brand_name[:24], fill=(248, 250, 252))
+
+        draw.rectangle([(x1, max(32, y1 - 18)), (min(w - 8, x1 + 210), y1)], fill=(251, 191, 36))
+        draw.text((x1 + 6, max(34, y1 - 15)), f"? {brand_name[:18]}  61%", fill=(15, 23, 42))
+
+        draw.rectangle([(0, h - 26), (w, h)], fill=(12, 15, 22))
+        draw.text((12, h - 18), "SIMULATED FULL-FRAME SNAPSHOT (640x360)", fill=(100, 116, 139))
+        img.save(dest_path, format="JPEG", quality=88)
+        return
+    except Exception:
+        pass
+
+    # Try OpenCV fallback
+    try:
+        import cv2  # type: ignore[import-not-found]
+        import numpy as np  # type: ignore[import-not-found]
+
+        canvas = np.full((h, w, 3), (28, 19, 15), dtype=np.uint8)
+        cv2.rectangle(canvas, (0, 0), (w, 32), (22, 15, 12), -1)
+        cv2.rectangle(canvas, (48, 56), (w - 48, h - 48), (40, 28, 22), -1)
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), (36, 191, 251), 2)
+        cv2.putText(
+            canvas,
+            f"STAGE CAM // {source_name[:26]}",
+            (12, 22),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            (184, 163, 148),
+            1,
+            cv2.LINE_AA,
+        )
+        cv2.putText(
+            canvas,
+            f"? {brand_name[:22]} (61%)",
+            (x1 + 8, max(50, y1 - 6)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            (36, 191, 251),
+            1,
+            cv2.LINE_AA,
+        )
+        cv2.imwrite(str(dest_path), canvas, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+        return
+    except Exception:
+        pass
+
+    dest_path.write_bytes(_MINIMAL_JPEG_BYTES)
 
 
 def _row_to_review(row: sqlite3.Row) -> PendingReview:
     raw_bbox = _json_loads(row["bbox_json"], [])
     bbox = [float(x) for x in raw_bbox] if isinstance(raw_bbox, list) else []
     crop_url = _resolve_existing_media_url(row["crop_url"])
-    evidence_url = _resolve_existing_media_url(row["evidence_url"], fallback_url=crop_url)
+    evidence_url = _resolve_existing_media_url(row["evidence_url"])
     return PendingReview(
         id=row["id"],
         source_id=row["source_id"],
@@ -543,10 +645,22 @@ async def simulate_review(
     finally:
         conn.close()
 
+    sim_bbox = [0.2, 0.2, 0.4, 0.4]
     crop_filename = f"crop_sim_{uuid.uuid4().hex[:10]}.jpg"
     crop_path = database.EVIDENCE_DIR / crop_filename
     _render_simulated_crop(brand_row["name"], brand_row["logo_url"], crop_path)
     crop_url = f"/media/evidence/{crop_filename}"
+
+    evidence_filename = f"review_ev_{uuid.uuid4().hex[:12]}.jpg"
+    evidence_path = database.EVIDENCE_DIR / evidence_filename
+    _render_simulated_full_snapshot(
+        brand_row["name"],
+        brand_row["logo_url"],
+        source_name,
+        sim_bbox,
+        evidence_path,
+    )
+    evidence_url = f"/media/evidence/{evidence_filename}"
 
     review_id = _new_id("rev")
     created_at = _now_iso()
@@ -569,9 +683,9 @@ async def simulate_review(
                 brand_row["id"],
                 brand_row["name"],
                 brand_row["name"],
-                json.dumps([0.2, 0.2, 0.4, 0.4]),
+                json.dumps(sim_bbox),
                 crop_url,
-                crop_url,
+                evidence_url,
                 created_at,
             ),
         )

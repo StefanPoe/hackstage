@@ -613,7 +613,7 @@ def _prune_old_evidence(max_files: int = 120) -> None:
                         pass
 
         # Never prune social capture screenshots (capture_*), review crops (crop_*),
-        # or files referenced by pending Self-Improvement reviews
+        # review full-frame snapshots (review_ev_*), or files referenced by pending reviews
         files = sorted(
             [
                 p
@@ -621,6 +621,7 @@ def _prune_old_evidence(max_files: int = 120) -> None:
                 if p.is_file()
                 and not p.name.startswith("capture_")
                 and not p.name.startswith("crop_")
+                and not p.name.startswith("review_ev_")
                 and p.name not in protected_names
             ],
             key=lambda p: p.stat().st_mtime,
@@ -635,13 +636,17 @@ def _prune_old_evidence(max_files: int = 120) -> None:
         pass
 
 
-def _save_annotated_frame_evidence(
+def _save_frame_jpeg(
     frame_bytes: bytes,
     boxes: list[dict[str, Any]],
-    banner_label: str = "SPONSURF CV CAPTURE",
+    banner_label: str,
+    filename_prefix: str,
+    prune: bool = True,
 ) -> Optional[str]:
+    if not frame_bytes:
+        return None
     database.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"ev_{uuid.uuid4().hex[:12]}.jpg"
+    filename = f"{filename_prefix}_{uuid.uuid4().hex[:12]}.jpg"
     out_path = database.EVIDENCE_DIR / filename
 
     if cv2 is not None and np is not None:
@@ -697,7 +702,8 @@ def _save_annotated_frame_evidence(
                     )
 
                 cv2.imwrite(str(out_path), img, [int(cv2.IMWRITE_JPEG_QUALITY), 84])
-                _prune_old_evidence()
+                if prune:
+                    _prune_old_evidence()
                 return f"/media/evidence/{filename}"
         except Exception as exc:
             logger.debug("OpenCV evidence render fallback: %s", exc)
@@ -706,17 +712,48 @@ def _save_annotated_frame_evidence(
         try:
             pil_img = Image.open(io.BytesIO(frame_bytes)).convert("RGB")
             pil_img.save(str(out_path), format="JPEG", quality=84)
-            _prune_old_evidence()
+            if prune:
+                _prune_old_evidence()
             return f"/media/evidence/{filename}"
         except Exception:
             pass
 
     try:
         out_path.write_bytes(frame_bytes)
-        _prune_old_evidence()
+        if prune:
+            _prune_old_evidence()
         return f"/media/evidence/{filename}"
     except Exception:
         return None
+
+
+def _save_annotated_frame_evidence(
+    frame_bytes: bytes,
+    boxes: list[dict[str, Any]],
+    banner_label: str = "SPONSURF CV CAPTURE",
+) -> Optional[str]:
+    return _save_frame_jpeg(
+        frame_bytes=frame_bytes,
+        boxes=boxes,
+        banner_label=banner_label,
+        filename_prefix="ev",
+        prune=True,
+    )
+
+
+def _save_review_full_snapshot(
+    frame_bytes: bytes,
+    boxes: Optional[list[dict[str, Any]]] = None,
+    banner_label: str = "UNCERTAIN REVIEW",
+) -> Optional[str]:
+    """Save a permanent full-frame annotated JPEG snapshot for an uncertain review item."""
+    return _save_frame_jpeg(
+        frame_bytes=frame_bytes,
+        boxes=boxes or [],
+        banner_label=banner_label,
+        filename_prefix="review_ev",
+        prune=False,
+    )
 
 
 def _generate_card_evidence(
@@ -1933,6 +1970,8 @@ async def analyze_frame(
             try:
                 from routers.learning import queue_uncertain_review  # type: ignore
 
+                valid_uncertain: list[dict[str, Any]] = []
+                review_boxes: list[dict[str, Any]] = []
                 for uitem in ext_uncertain:
                     if not isinstance(uitem, dict):
                         continue
@@ -1945,20 +1984,40 @@ async def analyze_frame(
                         and _box_inside_perimeter(uitem.get("bbox"), source.perimeter)
                     ):
                         continue
-                    await queue_uncertain_review(
-                        source_id=source.id,
-                        source_name=source.name,
-                        brand_id=ub_id,
-                        brand_name=brand_by_id[ub_id]["name"],
-                        kind=uitem.get("kind", "logo_screentime"),
-                        value=float(uitem.get("value", frame_interval_sec)),
-                        confidence=float(uitem.get("confidence", 0.55)),
-                        method=str(uitem.get("method", "orb")),
-                        matched_text=uitem.get("matched_text"),
-                        bbox=uitem.get("bbox"),
-                        crop_url=uitem.get("crop_url"),
-                        evidence_url=uitem.get("evidence_url") or ext_result.get("evidence_url"),
+                    valid_uncertain.append(uitem)
+                    ubbox = uitem.get("bbox")
+                    if isinstance(ubbox, (list, tuple)) and len(ubbox) == 4:
+                        review_boxes.append(
+                            {
+                                "label": f"? {brand_by_id[ub_id]['name']}",
+                                "kind": uitem.get("kind", "logo_screentime"),
+                                "confidence": float(uitem.get("confidence", 0.55)),
+                                "bbox": list(ubbox),
+                            }
+                        )
+
+                if valid_uncertain:
+                    review_evidence_url = _save_review_full_snapshot(
+                        frame_bytes,
+                        boxes=review_boxes or boxes,
+                        banner_label=f"UNCERTAIN REVIEW // {source.name.upper()[:20]}",
                     )
+                    for uitem in valid_uncertain:
+                        ub_id = uitem["brand_id"]
+                        await queue_uncertain_review(
+                            source_id=source.id,
+                            source_name=source.name,
+                            brand_id=ub_id,
+                            brand_name=brand_by_id[ub_id]["name"],
+                            kind=uitem.get("kind", "logo_screentime"),
+                            value=float(uitem.get("value", frame_interval_sec)),
+                            confidence=float(uitem.get("confidence", 0.55)),
+                            method=str(uitem.get("method", "orb")),
+                            matched_text=uitem.get("matched_text"),
+                            bbox=uitem.get("bbox"),
+                            crop_url=uitem.get("crop_url"),
+                            evidence_url=review_evidence_url or uitem.get("evidence_url") or ext_result.get("evidence_url"),
+                        )
             except Exception as exc:
                 logger.debug("Skipping uncertain review enqueue: %s", exc)
 
