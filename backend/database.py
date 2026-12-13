@@ -210,6 +210,8 @@ def init_db() -> None:
         )
         _ensure_column(conn, "brands", "logo_url", "TEXT")
         _ensure_column(conn, "brands", "keywords_json", "TEXT NOT NULL DEFAULT '[]'")
+        _ensure_column(conn, "brands", "event_start_date", "TEXT")
+        _ensure_column(conn, "brands", "event_end_date", "TEXT")
         _ensure_column(conn, "event_channels", "date_from", "TEXT")
         _ensure_column(conn, "event_channels", "date_to", "TEXT")
         _ensure_column(conn, "venue_cameras", "brand_id", "TEXT")

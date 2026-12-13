@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
+  Calendar,
   Check,
   ChevronDown,
   FileDown,
@@ -157,6 +158,36 @@ function BrandAvatar({ brand }: { brand: BrandProgress }) {
     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] font-mono text-sm font-semibold text-zinc-100">
       {brand.name.slice(0, 1).toUpperCase()}
     </div>
+  );
+}
+
+export function EventPeriodBadge({
+  startDate,
+  endDate,
+}: {
+  startDate?: string | null;
+  endDate?: string | null;
+}) {
+  const hasRange = Boolean(startDate || endDate);
+  const label =
+    startDate && endDate
+      ? `${startDate} → ${endDate}`
+      : startDate
+        ? `From ${startDate}`
+        : endDate
+          ? `Until ${endDate}`
+          : "24h window";
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] tabular-nums ${
+        hasRange ? "text-zinc-300" : "text-zinc-500"
+      }`}
+      title={hasRange ? "Brand event period" : "Default 24h rolling window"}
+    >
+      <Calendar className="h-3 w-3 shrink-0 text-zinc-400" strokeWidth={1.5} />
+      {label}
+    </span>
   );
 }
 
@@ -407,7 +438,7 @@ function BrandCard({
           <BrandAvatar brand={brand} />
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-zinc-100">{brand.name}</div>
-            <div className="mt-1 flex items-center gap-2">
+            <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
                 {brand.tier}
               </span>
@@ -417,6 +448,10 @@ function BrandCard({
                 <span className={`h-1.5 w-1.5 rounded-full ${health.dot}`} />
                 {health.label}
               </span>
+              <EventPeriodBadge
+                startDate={brand.event_start_date}
+                endDate={brand.event_end_date}
+              />
             </div>
           </div>
         </div>
@@ -623,6 +658,8 @@ function BrandModal({
   const [name, setName] = useState(brand?.name ?? "");
   const [tier, setTier] = useState(brand?.tier ?? "partner");
   const [keywords, setKeywords] = useState(brand?.keywords.join(", ") ?? "");
+  const [startDate, setStartDate] = useState(brand?.event_start_date ?? "");
+  const [endDate, setEndDate] = useState(brand?.event_end_date ?? "");
   const [drafts, setDrafts] = useState<ObligationDraft[]>(() => draftsFor(brand));
   const [logo, setLogo] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(brand?.logo_url ?? null);
@@ -656,6 +693,10 @@ function BrandModal({
       setError("Brand name is required.");
       return;
     }
+    if (startDate && endDate && startDate > endDate) {
+      setError("Event start date must be on or before end date.");
+      return;
+    }
     const obligations: ContractObligationInput[] = [];
     for (const d of drafts) {
       if (!d.enabled) continue;
@@ -679,6 +720,8 @@ function BrandModal({
         .map((k) => k.trim())
         .filter(Boolean),
       obligations,
+      event_start_date: startDate || null,
+      event_end_date: endDate || null,
     };
 
     setSaving(true);
@@ -773,6 +816,39 @@ function BrandModal({
               placeholder="acme, acme energy, #acme"
             />
           </label>
+
+          <div>
+            <span className="mb-1 block font-mono text-[11px] text-zinc-400">
+              Event period
+            </span>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block font-mono text-[10px] text-zinc-500">
+                  Start date
+                </span>
+                <input
+                  type="date"
+                  className={`${inputCls} [color-scheme:dark]`}
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block font-mono text-[10px] text-zinc-500">
+                  End date
+                </span>
+                <input
+                  type="date"
+                  className={`${inputCls} [color-scheme:dark]`}
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </label>
+            </div>
+            <p className="mt-1 font-mono text-[11px] text-zinc-500">
+              Optional (2 calendar days start to end; defaults to 24h if blank)
+            </p>
+          </div>
 
           <div>
             <span className="mb-1 block font-mono text-[11px] text-zinc-400">

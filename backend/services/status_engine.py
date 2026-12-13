@@ -18,7 +18,7 @@ import os
 import re
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 from database import get_connection, init_db
@@ -40,11 +40,12 @@ KIND_META: dict[str, tuple[str, str, float, float]] = {
 }
 
 # Minutes over which contract obligations are expected to be delivered (event length).
-EVENT_WINDOW_MIN = float(os.environ.get("SPONSURF_EVENT_WINDOW_MIN", "240") or 240)
+EVENT_WINDOW_MIN = float(os.environ.get("SPONSURF_EVENT_WINDOW_MIN", "1440") or 1440)
 WARNING_GAP = 0.15
 CRITICAL_GAP = 0.35
 NO_SIGNAL_AFTER_MIN = 10.0
 AUTO_ALERT_COOLDOWN_SEC = 300.0
+_UNSET: Any = object()
 
 
 class StatusError(Exception):
@@ -112,6 +113,50 @@ def _fmt_num(value: float) -> str:
     return str(int(round(value))) if abs(value - round(value)) < 0.05 else f"{value:.1f}"
 
 
+def _parse_event_date(raw: Optional[str], field_name: str) -> Optional[date]:
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+        raise StatusError(f"Invalid {field_name}: expected YYYY-MM-DD")
+    try:
+        return date.fromisoformat(s)
+    except ValueError as exc:
+        raise StatusError(f"Invalid {field_name}: {exc}") from exc
+
+
+def _validate_event_period(
+    start_str: Optional[str], end_str: Optional[str]
+) -> tuple[Optional[str], Optional[str]]:
+    start_d = _parse_event_date(start_str, "event_start_date")
+    end_d = _parse_event_date(end_str, "event_end_date")
+    if start_d is not None and end_d is not None and start_d > end_d:
+        raise StatusError("event_start_date cannot be after event_end_date")
+    return (
+        start_d.isoformat() if start_d is not None else None,
+        end_d.isoformat() if end_d is not None else None,
+    )
+
+
+def _safe_event_date(raw: Optional[str]) -> Optional[date]:
+    try:
+        return _parse_event_date(raw, "event_date")
+    except StatusError:
+        return None
+
+
+def _format_event_period(start_date: Optional[str], end_date: Optional[str]) -> str:
+    if start_date and end_date:
+        return f"{start_date} to {end_date}"
+    if start_date:
+        return f"{start_date} (24h default)"
+    if end_date:
+        return f"Until {end_date}"
+    return "24h default"
+
+
 # --------------------------------------------------------------------------- #
 # realtime broadcast bridge (usable from sync code / worker threads)
 # --------------------------------------------------------------------------- #
@@ -148,9 +193,47 @@ def publish(event_type: str, payload: dict[str, Any]) -> None:
 # rollup
 # --------------------------------------------------------------------------- #
 
-def _expected_progress(created_at: Optional[str]) -> float:
-    age_min = (datetime.now(timezone.utc) - _parse_ts(created_at)).total_seconds() / 60.0
-    return max(0.0, min(1.0, age_min / EVENT_WINDOW_MIN))
+def _event_window_bounds(
+    created_at: Optional[str],
+    event_start_date: Optional[str] = None,
+    event_end_date: Optional[str] = None,
+) -> tuple[datetime, datetime, float]:
+    """Return (start_dt, end_dt, min_total_sec) in UTC for a brand's event period."""
+    start_d = _safe_event_date(event_start_date)
+    end_d = _safe_event_date(event_end_date)
+    if start_d is not None and end_d is not None:
+        start_dt = datetime(start_d.year, start_d.month, start_d.day, tzinfo=timezone.utc)
+        end_next = end_d + timedelta(days=1)
+        end_dt = datetime(end_next.year, end_next.month, end_next.day, tzinfo=timezone.utc)
+        return start_dt, end_dt, 86400.0
+    if start_d is not None:
+        start_dt = datetime(start_d.year, start_d.month, start_d.day, tzinfo=timezone.utc)
+        end_dt = start_dt + timedelta(minutes=EVENT_WINDOW_MIN)
+        return start_dt, end_dt, 1.0
+    start_dt = _parse_ts(created_at)
+    end_dt = start_dt + timedelta(minutes=EVENT_WINDOW_MIN)
+    return start_dt, end_dt, 1.0
+
+
+def _expected_progress(
+    created_at: Optional[str],
+    event_start_date: Optional[str] = None,
+    event_end_date: Optional[str] = None,
+) -> float:
+    now = datetime.now(timezone.utc)
+    start_dt, end_dt, min_total_sec = _event_window_bounds(created_at, event_start_date, event_end_date)
+    total_sec = max(min_total_sec, (end_dt - start_dt).total_seconds())
+    return max(0.0, min(1.0, (now - start_dt).total_seconds() / total_sec))
+
+
+def _remaining_minutes(
+    created_at: Optional[str],
+    event_start_date: Optional[str] = None,
+    event_end_date: Optional[str] = None,
+) -> float:
+    now = datetime.now(timezone.utc)
+    _, end_dt, _ = _event_window_bounds(created_at, event_start_date, event_end_date)
+    return max(0.0, (end_dt - now).total_seconds() / 60.0)
 
 
 def _age_minutes(created_at: Optional[str]) -> float:
@@ -175,12 +258,18 @@ def _obligation_dict(row: sqlite3.Row) -> dict[str, Any]:
     }
 
 
-def _compute_health(completion_pct: float, has_obligations: bool, created_at: Optional[str]) -> str:
+def _compute_health(
+    completion_pct: float,
+    has_obligations: bool,
+    created_at: Optional[str],
+    event_start_date: Optional[str] = None,
+    event_end_date: Optional[str] = None,
+) -> str:
     if not has_obligations:
         return "on_track"
     if completion_pct >= 100.0:
         return "completed"
-    gap = _expected_progress(created_at) - completion_pct / 100.0
+    gap = _expected_progress(created_at, event_start_date, event_end_date) - completion_pct / 100.0
     if gap > CRITICAL_GAP:
         return "behind"
     if gap > WARNING_GAP:
@@ -408,19 +497,31 @@ def _build_brand(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     )
     exposure_score = kpi_breakdown["exposure_formula"]["total_score"]
 
+    row_keys = set(row.keys())
+    event_start_date = row["event_start_date"] if "event_start_date" in row_keys else None
+    event_end_date = row["event_end_date"] if "event_end_date" in row_keys else None
+
     return {
         "id": brand_id,
         "name": row["name"],
         "tier": row["tier"],
         "logo_url": row["logo_url"],
         "keywords": _json_loads(row["keywords_json"], []),
+        "event_start_date": event_start_date,
+        "event_end_date": event_end_date,
         "exposure_score": exposure_score,
         "logo_screentime_sec": round(sums["logo_screentime"], 1),
         "audio_shoutouts": audio_cnt,
         "stand_people_count": stand_cnt,
         "social_mentions": social_cnt,
         "contract_completion_pct": completion,
-        "health": _compute_health(completion, bool(obligations), row["created_at"]),
+        "health": _compute_health(
+            completion,
+            bool(obligations),
+            row["created_at"],
+            event_start_date,
+            event_end_date,
+        ),
         "obligations": obligations,
         "kpi_breakdown": kpi_breakdown,
     }
@@ -582,21 +683,24 @@ def create_brand(
     tier: str = "partner",
     keywords: Optional[list[str]] = None,
     obligations: Optional[list[Any]] = None,
+    event_start_date: Optional[str] = None,
+    event_end_date: Optional[str] = None,
 ) -> dict[str, Any]:
     init_db()
     name = name.strip()
     if not name:
         raise StatusError("Brand name is required")
+    start_date, end_date = _validate_event_period(event_start_date, event_end_date)
     conn = get_connection()
     try:
         if _name_taken(conn, name):
             raise ConflictError(f"A brand named '{name}' already exists")
         brand_id = _new_id("brd")
         conn.execute(
-            "INSERT INTO brands (id, name, tier, keywords_json, exposure_score, health, created_at) "
-            "VALUES (?, ?, ?, ?, 0, 'on_track', ?)",
+            "INSERT INTO brands (id, name, tier, keywords_json, event_start_date, event_end_date, exposure_score, health, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 0, 'on_track', ?)",
             (brand_id, name, (tier or "partner").strip() or "partner",
-             json.dumps(_clean_keywords(keywords or [name])), _now_iso()),
+             json.dumps(_clean_keywords(keywords or [name])), start_date, end_date, _now_iso()),
         )
         _sync_obligations(conn, brand_id, obligations or [])
         brand = _refresh_brand(conn, brand_id)
@@ -619,6 +723,8 @@ def update_brand(
     tier: Optional[str] = None,
     keywords: Optional[list[str]] = None,
     obligations: Optional[list[Any]] = None,
+    event_start_date: Any = _UNSET,
+    event_end_date: Any = _UNSET,
 ) -> dict[str, Any]:
     init_db()
     conn = get_connection()
@@ -639,6 +745,17 @@ def update_brand(
             conn.execute(
                 "UPDATE brands SET keywords_json = ? WHERE id = ?",
                 (json.dumps(_clean_keywords(keywords)), brand_id),
+            )
+        if event_start_date is not _UNSET or event_end_date is not _UNSET:
+            row_keys = set(row.keys())
+            cur_start = row["event_start_date"] if "event_start_date" in row_keys else None
+            cur_end = row["event_end_date"] if "event_end_date" in row_keys else None
+            next_start = cur_start if event_start_date is _UNSET else event_start_date
+            next_end = cur_end if event_end_date is _UNSET else event_end_date
+            validated_start, validated_end = _validate_event_period(next_start, next_end)
+            conn.execute(
+                "UPDATE brands SET event_start_date = ?, event_end_date = ? WHERE id = ?",
+                (validated_start, validated_end, brand_id),
             )
         if obligations is not None:
             _sync_obligations(conn, brand_id, obligations)
@@ -853,9 +970,11 @@ def _evaluate(
 
     for row in rows:
         brand = _build_brand(conn, row)
-        expected = _expected_progress(row["created_at"])
+        event_start_date = brand.get("event_start_date")
+        event_end_date = brand.get("event_end_date")
+        expected = _expected_progress(row["created_at"], event_start_date, event_end_date)
         age_min = _age_minutes(row["created_at"])
-        remaining_min = max(EVENT_WINDOW_MIN - age_min, 0.0)
+        remaining_min = _remaining_minutes(row["created_at"], event_start_date, event_end_date)
         for ob in brand["obligations"]:
             ratio = _ratio(ob["current_value"], ob["target_value"])
             pct = int(round(ratio * 100))
@@ -1104,6 +1223,7 @@ def build_brand_report_csv(brand_id: str) -> Optional[tuple[str, str]]:
     w.writerow(["Brand ID", brand["id"]])
     w.writerow(["Brand Name", brand["name"]])
     w.writerow(["Tier", brand["tier"]])
+    w.writerow(["Event Period", _format_event_period(brand.get("event_start_date"), brand.get("event_end_date"))])
     w.writerow(["Health", brand["health"]])
     w.writerow(["Exposure Score", brand["exposure_score"]])
     w.writerow(["Contract Completion %", brand["contract_completion_pct"]])
@@ -1275,6 +1395,7 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
     logo_info = kpi.get("logo_screentime") or {}
     stand_info = kpi.get("stand_visitors") or {}
     social_info = kpi.get("social_mentions") or {}
+    event_period = _format_event_period(brand.get("event_start_date"), brand.get("event_end_date"))
     filename = f"{_report_slug(brand['name'], brand['id'])}-report.pdf"
 
     try:
@@ -1282,7 +1403,7 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
     except ImportError:
         lines = [
             f"SPONSURF // BRAND EXECUTIVE BRIEF - {brand['name']}",
-            f"Tier: {brand['tier']} | Health: {brand['health']} | Generated: {data['generated_at']}",
+            f"Tier: {brand['tier']} | Health: {brand['health']} | Event Period: {event_period} | Generated: {data['generated_at']}",
             f"Exposure Score: {brand['exposure_score']}/100 | Completion: {brand['contract_completion_pct']}%",
             f"Formula: {formula.get('formula_text', '')}",
             (
@@ -1363,6 +1484,7 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
     dr0.text((M + 26, y + 46), _truncate(brand["name"], 42), font=f_title, fill=(255, 255, 255))
     meta_line = (
         f"Tier: {brand['tier'].upper()}   |   Health: {brand['health'].replace('_', ' ').upper()}   |   "
+        f"Event Period: {event_period}   |   "
         f"Generated: {data['generated_at'][:19].replace('T', ' ')} UTC"
     )
     dr0.text((M + 26, y + 92), meta_line, font=f_small, fill=(203, 213, 225))

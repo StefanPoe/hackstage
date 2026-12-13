@@ -105,6 +105,8 @@ class BrandCreate(BaseModel):
     tier: str = "partner"
     keywords: list[str] = Field(default_factory=list)
     obligations: list[ContractObligationInput] = Field(default_factory=list)
+    event_start_date: Optional[str] = None
+    event_end_date: Optional[str] = None
 
 
 class BrandUpdate(BaseModel):
@@ -112,6 +114,8 @@ class BrandUpdate(BaseModel):
     tier: Optional[str] = None
     keywords: Optional[list[str]] = None
     obligations: Optional[list[ContractObligationInput]] = None
+    event_start_date: Optional[str] = None
+    event_end_date: Optional[str] = None
 
 
 class BrandProgress(BaseModel):
@@ -120,6 +124,8 @@ class BrandProgress(BaseModel):
     tier: str = "partner"
     logo_url: Optional[str] = None
     keywords: list[str] = Field(default_factory=list)
+    event_start_date: Optional[str] = None
+    event_end_date: Optional[str] = None
     exposure_score: float = 0.0
     logo_screentime_sec: float = 0.0
     audio_shoutouts: int = 0

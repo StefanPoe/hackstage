@@ -70,7 +70,14 @@ async def list_brands() -> list[dict]:
 async def create_brand(payload: BrandCreate) -> dict:
     engine.bind_loop()
     try:
-        brand = engine.create_brand(payload.name, payload.tier, payload.keywords, payload.obligations)
+        brand = engine.create_brand(
+            payload.name,
+            payload.tier,
+            payload.keywords,
+            payload.obligations,
+            event_start_date=payload.event_start_date,
+            event_end_date=payload.event_end_date,
+        )
     except engine.StatusError as exc:
         raise _http(exc)
     await broadcaster.broadcast(
@@ -84,13 +91,17 @@ async def create_brand(payload: BrandCreate) -> dict:
 async def update_brand(brand_id: str, payload: BrandUpdate) -> dict:
     engine.bind_loop()
     try:
-        brand = engine.update_brand(
-            brand_id,
-            name=payload.name,
-            tier=payload.tier,
-            keywords=payload.keywords,
-            obligations=payload.obligations,
-        )
+        update_kwargs: dict[str, object] = {
+            "name": payload.name,
+            "tier": payload.tier,
+            "keywords": payload.keywords,
+            "obligations": payload.obligations,
+        }
+        if "event_start_date" in payload.model_fields_set:
+            update_kwargs["event_start_date"] = payload.event_start_date
+        if "event_end_date" in payload.model_fields_set:
+            update_kwargs["event_end_date"] = payload.event_end_date
+        brand = engine.update_brand(brand_id, **update_kwargs)  # type: ignore[arg-type]
     except engine.StatusError as exc:
         raise _http(exc)
     await broadcaster.broadcast(

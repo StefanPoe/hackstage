@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { BrandCctvMonitor } from "../components/BrandCctvMonitor";
-import { KpiBreakdownDrawer, type KpiKey } from "./StatusPage";
+import { EventPeriodBadge, KpiBreakdownDrawer, type KpiKey } from "./StatusPage";
 import type { BrandHealth, BrandMiniDash } from "../types/contracts";
 
 const HEALTH_STYLE: Record<BrandHealth, string> = {
@@ -243,7 +243,13 @@ export function BrandMiniDashPage() {
               )}
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-xl font-semibold tracking-tight text-zinc-100">{brand.name}</h1>
-                <div className="font-mono text-[11px] text-zinc-500">{brand.tier}</div>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[11px] text-zinc-500">{brand.tier}</span>
+                  <EventPeriodBadge
+                    startDate={brand.event_start_date}
+                    endDate={brand.event_end_date}
+                  />
+                </div>
               </div>
               <span
                 className={`rounded border px-2 py-1 font-mono text-[11px] ${HEALTH_STYLE[brand.health]}`}

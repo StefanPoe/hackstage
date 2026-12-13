@@ -99,6 +99,8 @@ export interface BrandCreatePayload {
   tier: string;
   keywords: string[];
   obligations: ContractObligationInput[];
+  event_start_date?: string | null;
+  event_end_date?: string | null;
 }
 
 export interface BrandKpiBreakdown {
@@ -143,6 +145,8 @@ export interface BrandProgress {
   tier: string;
   logo_url?: string | null;
   keywords: string[];
+  event_start_date?: string | null;
+  event_end_date?: string | null;
   exposure_score: number;
   logo_screentime_sec: number;
   audio_shoutouts: number;
