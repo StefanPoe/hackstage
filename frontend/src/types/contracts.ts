@@ -127,6 +127,16 @@ export interface BrandKpiBreakdown {
       total_mentions: number;
     }>;
   };
+  audio_shoutouts?: {
+    total_shoutouts: number;
+    recent_quotes: Array<{
+      quote: string;
+      source_title: string;
+      timestamp_label?: string | null;
+      deep_link_url?: string | null;
+      confidence?: number;
+    }>;
+  };
   exposure_formula: {
     logo_points: number;
     stand_points: number;

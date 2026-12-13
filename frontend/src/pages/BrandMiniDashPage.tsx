@@ -37,15 +37,6 @@ function Empty({ text }: { text: string }) {
   return <div className="px-4 py-6 text-center text-xs text-zinc-500">{text}</div>;
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2">
-      <div className="font-mono text-lg font-semibold text-zinc-100 tabular-nums">{value}</div>
-      <div className="mt-1 font-mono text-[11px] text-zinc-500">{label}</div>
-    </div>
-  );
-}
-
 function ExpandableMetric({
   label,
   value,
@@ -299,7 +290,12 @@ export function BrandMiniDashPage() {
                 open={openKpi === "logo"}
                 onToggle={() => toggleKpi("logo")}
               />
-              <Metric label="Audio shoutouts" value={String(brand.audio_shoutouts)} />
+              <ExpandableMetric
+                label="Audio shoutouts"
+                value={String(brand.audio_shoutouts)}
+                open={openKpi === "audio"}
+                onToggle={() => toggleKpi("audio")}
+              />
               <ExpandableMetric
                 label="Stand visitors"
                 value={String(brand.stand_people_count)}

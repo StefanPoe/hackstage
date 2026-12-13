@@ -415,7 +415,97 @@ def _compute_kpi_breakdown(
         "platforms": platforms,
     }
 
-    # 4. Transparent composite Exposure Score (0.0 .. 100.0)
+    # 4. Audio shoutouts (recent quotes from detection_events + youtube_captions livestream_timestamps)
+    recent_quotes_raw: list[tuple[str, dict[str, Any]]] = []
+    seen_shoutouts: set[tuple[str, str]] = set()
+    for r in conn.execute(
+        """
+        SELECT d.source_id,
+               COALESCE(m.name, d.source_id) AS source_name,
+               d.confidence,
+               d.metadata_json,
+               d.created_at
+        FROM detection_events d
+        LEFT JOIN media_sources m ON m.id = d.source_id
+        WHERE d.brand_id = ? AND d.kind = 'audio_shoutout'
+        ORDER BY d.created_at DESC, d.rowid DESC
+        LIMIT 25
+        """,
+        (brand_id,),
+    ).fetchall():
+        try:
+            meta = json.loads(r["metadata_json"] or "{}")
+            if not isinstance(meta, dict):
+                meta = {}
+        except Exception:
+            meta = {}
+        quote_text = str(meta.get("quote") or "").strip()
+        source_title = str(
+            meta.get("livestream_title")
+            or meta.get("source_title")
+            or r["source_name"]
+            or r["source_id"]
+            or ""
+        ).strip()
+        timestamp_label = str(meta.get("timestamp_label") or "").strip()
+        deep_link_url = str(meta.get("livestream_url") or meta.get("deep_link_url") or "").strip()
+        dedup_key = (timestamp_label, source_title)
+        if dedup_key in seen_shoutouts:
+            continue
+        seen_shoutouts.add(dedup_key)
+        recent_quotes_raw.append(
+            (
+                str(r["created_at"] or ""),
+                {
+                    "quote": quote_text,
+                    "source_title": source_title,
+                    "timestamp_label": timestamp_label,
+                    "deep_link_url": deep_link_url,
+                    "confidence": round(float(r["confidence"] or 0.0), 3),
+                },
+            )
+        )
+
+    for r in conn.execute(
+        """
+        SELECT livestream_title,
+               livestream_url,
+               timestamp_label,
+               confidence,
+               created_at
+        FROM livestream_timestamps
+        WHERE brand_id = ? AND method = 'youtube_captions'
+        ORDER BY created_at DESC, rowid DESC
+        LIMIT 25
+        """,
+        (brand_id,),
+    ).fetchall():
+        source_title = str(r["livestream_title"] or "").strip()
+        timestamp_label = str(r["timestamp_label"] or "").strip()
+        dedup_key = (timestamp_label, source_title)
+        if dedup_key in seen_shoutouts:
+            continue
+        seen_shoutouts.add(dedup_key)
+        recent_quotes_raw.append(
+            (
+                str(r["created_at"] or ""),
+                {
+                    "quote": "",
+                    "source_title": source_title,
+                    "timestamp_label": timestamp_label,
+                    "deep_link_url": str(r["livestream_url"] or "").strip(),
+                    "confidence": round(float(r["confidence"] or 0.0), 3),
+                },
+            )
+        )
+
+    recent_quotes_raw.sort(key=lambda item: item[0], reverse=True)
+    audio_shoutouts = {
+        "total_shoutouts": int(round(audio_cnt)),
+        "recent_quotes": [item[1] for item in recent_quotes_raw[:10]],
+    }
+
+    # 5. Transparent composite Exposure Score (0.0 .. 100.0)
     logo_points = round(min(30.0, logo_sec * 0.25) + min(5.0, len(cameras) * 2.5), 2)
     stand_points = round(
         min(25.0, counted_visitors * (1.8 + min(avg_dwell_sec, 30.0) * 0.06))
@@ -454,6 +544,7 @@ def _compute_kpi_breakdown(
         "logo_screentime": logo_screentime,
         "stand_visitors": stand_visitors,
         "social_mentions": social_mentions,
+        "audio_shoutouts": audio_shoutouts,
         "exposure_formula": exposure_formula,
     }
 

@@ -180,8 +180,8 @@ function getMethodBadge(method: string): { label: string; className: string } {
   switch (method) {
     case "youtube_captions":
       return {
-        label: "Captions",
-        className: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
+        label: "Shoutout · Transcript",
+        className: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
       };
     case "thumbnail_cv":
       return {

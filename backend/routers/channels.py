@@ -492,7 +492,7 @@ async def _persist_scan_results(
                 (ls_id, bid, channel_id, item.get("source_id") or source_id, title, url, sec, label, method, conf, now),
             )
             saved_ls_ids.append(ls_id)
-            det_kind = "audio_shoutout" if method in ("audio", "transcript", "whisper") else "logo_screentime"
+            det_kind = "audio_shoutout" if method in ("audio", "transcript", "whisper", "youtube_captions") else "logo_screentime"
             det_val = 1.0 if det_kind == "audio_shoutout" else float(item.get("duration_sec") or 5.0)
             detections_to_record.append(
                 {
@@ -501,7 +501,15 @@ async def _persist_scan_results(
                     "value": det_val,
                     "confidence": conf,
                     "evidence_url": item.get("screenshot_url"),
-                    "metadata": {"channel_id": channel_id, "livestream_timestamp_id": ls_id, "timestamp_sec": sec},
+                    "metadata": {
+                        "channel_id": channel_id,
+                        "livestream_timestamp_id": ls_id,
+                        "timestamp_sec": sec,
+                        "timestamp_label": label,
+                        "livestream_title": title,
+                        "livestream_url": url,
+                        "quote": str(item.get("quote") or ""),
+                    },
                 }
             )
 

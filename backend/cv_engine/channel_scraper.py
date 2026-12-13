@@ -61,6 +61,7 @@ _DEFAULT_EVIDENCE_DIR = Path(__file__).resolve().parent.parent / "data" / "evide
 HTTP_TIMEOUT_SEC = 4.0
 _MAX_HTML_BYTES = 262_144
 _MAX_YT_HTML_BYTES = 1_572_864
+_MAX_CAPTION_BYTES = 1_048_576
 _MAX_IMG_BYTES = 2_097_152
 _USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -80,7 +81,7 @@ _COLOR_TEXT_SUBTLE = (120, 117, 112)
 _COLOR_TAG_ACCENT = (165, 161, 204)
 
 _MAX_FEED_VIDEOS = 6
-_MAX_CAPTION_HITS_PER_BRAND = 5
+_MAX_CAPTION_HITS_PER_BRAND = 8
 _CAPTION_DEDUP_WINDOW_SEC = 15
 DEFAULT_APIFY_PROXY_URL = "https://sponsurf-apify-proxy.stefanpoenaru111.workers.dev"
 
@@ -656,6 +657,39 @@ def _extract_yt_player_response(raw_html: str) -> Optional[dict[str, Any]]:
         return None
 
 
+def _fetch_youtube_innertube_player(video_id: str) -> Optional[dict[str, Any]]:
+    """Fetch player metadata and caption tracks via YouTube's Android Innertube player endpoint."""
+    vid = str(video_id or "").strip()
+    if not vid:
+        return None
+    body = json.dumps(
+        {
+            "context": {"client": {"clientName": "ANDROID", "clientVersion": "20.10.38"}},
+            "videoId": vid,
+        }
+    ).encode("utf-8")
+    req = Request(
+        "https://www.youtube.com/youtubei/v1/player",
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 14)",
+        },
+    )
+    try:
+        with urlopen(req, timeout=6.0) as resp:
+            raw = resp.read(_MAX_YT_HTML_BYTES)
+        data = json.loads(raw.decode("utf-8", errors="replace"))
+        return data if isinstance(data, dict) else None
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
+        logger.debug("Innertube player fetch failed for %s: %s", vid, exc)
+        return None
+    except Exception as exc:
+        logger.debug("Innertube player unexpected error for %s: %s", vid, exc)
+        return None
+
+
 def _select_caption_track_url(player_response: dict[str, Any]) -> Optional[str]:
     """Select the best English/auto caption track URL from ``ytInitialPlayerResponse``."""
     try:
@@ -808,7 +842,9 @@ def _scan_youtube_video(
 ) -> tuple[list[dict[str, Any]], int]:
     """Scan a single YouTube video/livestream URL for captions, chapters, text, and thumbnail CV."""
     entries: list[dict[str, Any]] = []
-    matched_brands: set[str] = set()
+    caption_brands: set[str] = set()
+    text_brands: set[str] = set()
+    visual_brands: set[str] = set()
     items_scanned = 0
     title = video_title
     fetched_text_parts: list[str] = []
@@ -818,6 +854,29 @@ def _scan_youtube_video(
     raw_html = ""
     og_img: Optional[str] = None
     vid = _youtube_video_id(video_url)
+    caption_payload = ""
+
+    if not offline and vid:
+        innertube_resp = _fetch_youtube_innertube_player(vid)
+        if innertube_resp:
+            it_details = innertube_resp.get("videoDetails") or {}
+            if isinstance(it_details, dict):
+                it_title = str(it_details.get("title") or "").strip()
+                if it_title:
+                    if not title or title == "Festival Livestream" or title == "YouTube Video":
+                        title = it_title
+                    fetched_text_parts.append(it_title)
+                it_desc = str(it_details.get("shortDescription") or "").strip()
+                if it_desc:
+                    fetched_text_parts.append(it_desc)
+
+            it_caption_url = _select_caption_track_url(innertube_resp)
+            if it_caption_url:
+                caption_payload = _fetch_text(
+                    it_caption_url,
+                    timeout=HTTP_TIMEOUT_SEC,
+                    max_bytes=_MAX_CAPTION_BYTES,
+                )
 
     if not offline and video_url.startswith(("http://", "https://")):
         raw_html = _fetch_text(video_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_YT_HTML_BYTES)
@@ -843,40 +902,53 @@ def _scan_youtube_video(
                     if not vid and vid_details.get("videoId"):
                         vid = str(vid_details["videoId"]).strip()
 
-                caption_url = _select_caption_track_url(player_resp)
-                if caption_url:
-                    caption_payload = _fetch_text(caption_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_HTML_BYTES)
-                    if caption_payload:
-                        items_scanned += 1
-                        segments = _parse_caption_segments(caption_payload)
-                        caption_counts: dict[str, int] = {}
-                        last_sec_by_brand: dict[str, int] = {}
-                        for seg_sec, seg_text in segments:
-                            for m in detector.match_brands_in_text(seg_text, brands):
-                                bid = m["brand_id"]
-                                if bid not in brand_by_id:
-                                    continue
-                                if caption_counts.get(bid, 0) >= _MAX_CAPTION_HITS_PER_BRAND:
-                                    continue
-                                prev_sec = last_sec_by_brand.get(bid)
-                                if prev_sec is not None and abs(seg_sec - prev_sec) < _CAPTION_DEDUP_WINDOW_SEC:
-                                    continue
-                                caption_counts[bid] = caption_counts.get(bid, 0) + 1
-                                last_sec_by_brand[bid] = seg_sec
-                                matched_brands.add(bid)
-                                entries.append(
-                                    {
-                                        "brand": brand_by_id[bid],
-                                        "sec": seg_sec,
-                                        "method": "youtube_captions",
-                                        "confidence": round(float(m["score"]), 3),
-                                        "title": title,
-                                        "url": video_url,
-                                    }
-                                )
+                if not caption_payload:
+                    caption_url = _select_caption_track_url(player_resp)
+                    if caption_url:
+                        caption_payload = _fetch_text(
+                            caption_url,
+                            timeout=HTTP_TIMEOUT_SEC,
+                            max_bytes=_MAX_CAPTION_BYTES,
+                        )
 
             if visible_text:
                 fetched_text_parts.append(visible_text[:8000])
+
+    if caption_payload:
+        items_scanned += 1
+        segments = _parse_caption_segments(caption_payload)
+        caption_counts: dict[str, int] = {}
+        last_sec_by_brand: dict[str, int] = {}
+        for idx, (seg_sec, seg_text) in enumerate(segments):
+            window_candidates: list[str] = [seg_text]
+            if idx + 1 < len(segments):
+                next_sec, next_text = segments[idx + 1]
+                if abs(next_sec - seg_sec) <= 6 and next_text:
+                    window_candidates.append(f"{seg_text} {next_text}".strip())
+            for window_text in window_candidates:
+                for m in detector.match_brands_in_text(window_text, brands):
+                    bid = m["brand_id"]
+                    if bid not in brand_by_id:
+                        continue
+                    if caption_counts.get(bid, 0) >= _MAX_CAPTION_HITS_PER_BRAND:
+                        continue
+                    prev_sec = last_sec_by_brand.get(bid)
+                    if prev_sec is not None and abs(seg_sec - prev_sec) < _CAPTION_DEDUP_WINDOW_SEC:
+                        continue
+                    caption_counts[bid] = caption_counts.get(bid, 0) + 1
+                    last_sec_by_brand[bid] = seg_sec
+                    caption_brands.add(bid)
+                    entries.append(
+                        {
+                            "brand": brand_by_id[bid],
+                            "sec": seg_sec,
+                            "method": "youtube_captions",
+                            "confidence": round(float(m["score"]), 3),
+                            "title": title,
+                            "url": video_url,
+                            "quote": window_text[:180],
+                        }
+                    )
 
     # Parse description/sample chapter timestamps (MM:SS or HH:MM:SS)
     combined_text = "\n".join(p for p in (*fetched_text_parts, sample_text) if p and p.strip())
@@ -891,7 +963,7 @@ def _scan_youtube_video(
             if key in chapter_seen:
                 continue
             chapter_seen.add(key)
-            matched_brands.add(bid)
+            text_brands.add(bid)
             entries.append(
                 {
                     "brand": brand_by_id[bid],
@@ -906,14 +978,14 @@ def _scan_youtube_video(
         # General text matching for brands not yet matched via captions/chapters
         for m in detector.match_brands_in_text(combined_text, brands):
             bid = m["brand_id"]
-            if bid in matched_brands or bid not in brand_by_id:
+            if bid in caption_brands or bid in text_brands or bid not in brand_by_id:
                 continue
             sec = _extract_timestamp_for_term(
                 combined_text,
                 m["term"],
                 _stable_offset(f"{source_id}:{bid}", len(entries)),
             )
-            matched_brands.add(bid)
+            text_brands.add(bid)
             entries.append(
                 {
                     "brand": brand_by_id[bid],
@@ -938,7 +1010,6 @@ def _scan_youtube_video(
         elif og_img:
             thumb_specs = [(og_img, 0)]
 
-        cv_matched_brands: set[str] = set()
         for thumb_url, approx_sec in thumb_specs:
             thumb_bytes = _fetch_bytes(thumb_url, max_bytes=_MAX_IMG_BYTES, timeout=HTTP_TIMEOUT_SEC)
             if not thumb_bytes:
@@ -957,12 +1028,9 @@ def _scan_youtube_video(
                 continue
             for det in frame_res.get("detections", []):
                 bid = det.get("brand_id")
-                if not bid or bid not in brand_by_id or bid in cv_matched_brands:
+                if not bid or bid not in brand_by_id or bid in visual_brands:
                     continue
-                if bid in matched_brands:
-                    continue
-                cv_matched_brands.add(bid)
-                matched_brands.add(bid)
+                visual_brands.add(bid)
                 sec = approx_sec if approx_sec > 0 else _stable_offset(f"{source_id}:{bid}", len(entries))
                 entries.append(
                     {
@@ -1005,6 +1073,8 @@ def _scan_youtube(
 
     discovered_videos: list[dict[str, Any]] = []
     if not offline and base_url.startswith(("http://", "https://")) and not _youtube_video_id(base_url):
+        channel_base = re.sub(r"/(?:videos|streams|live|featured|shorts)$", "", base_url.rstrip("/"))
+        seen_vids: set[str] = set()
         channel_id = _extract_youtube_channel_id("", base_url)
         if not channel_id:
             channel_html = _fetch_text(base_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_YT_HTML_BYTES)
@@ -1012,23 +1082,29 @@ def _scan_youtube(
                 items_scanned += 1
                 channel_id = _extract_youtube_channel_id(channel_html, base_url)
         if channel_id:
-            discovered_videos = _fetch_youtube_feed_videos(channel_id, limit=_MAX_FEED_VIDEOS)
+            for vid_item in _fetch_youtube_feed_videos(channel_id, limit=_MAX_FEED_VIDEOS):
+                vid = vid_item.get("video_id") or _youtube_video_id(vid_item.get("url", "")) or ""
+                if vid and vid not in seen_vids:
+                    seen_vids.add(vid)
+                    discovered_videos.append(vid_item)
+
+        tabs_to_check = ["streams", "live"]
         if not discovered_videos:
-            seen_vids: set[str] = set()
-            for tab in ("videos", "streams"):
-                if len(discovered_videos) >= 5:
-                    break
-                tab_url = f"{base_url.rstrip('/')}/{tab}"
-                tab_html = _fetch_text(tab_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_YT_HTML_BYTES)
-                if tab_html:
-                    items_scanned += 1
-                    for vid_item in _extract_youtube_watch_links(tab_html, limit=5):
-                        vid = vid_item.get("video_id") or ""
-                        if vid and vid not in seen_vids:
-                            seen_vids.add(vid)
-                            discovered_videos.append(vid_item)
-                            if len(discovered_videos) >= 5:
-                                break
+            tabs_to_check.append("videos")
+        for tab in tabs_to_check:
+            if len(discovered_videos) >= 8:
+                break
+            tab_url = f"{channel_base}/{tab}"
+            tab_html = _fetch_text(tab_url, timeout=HTTP_TIMEOUT_SEC, max_bytes=_MAX_YT_HTML_BYTES)
+            if tab_html:
+                items_scanned += 1
+                for vid_item in _extract_youtube_watch_links(tab_html, limit=8):
+                    vid = vid_item.get("video_id") or ""
+                    if vid and vid not in seen_vids:
+                        seen_vids.add(vid)
+                        discovered_videos.append(vid_item)
+                        if len(discovered_videos) >= 8:
+                            break
 
     if discovered_videos:
         for idx, vid_info in enumerate(discovered_videos):
@@ -1086,32 +1162,41 @@ def _scan_youtube(
         entry_title = entry.get("title") or stream_title
         deeplink = build_youtube_deeplink(entry_url, sec)
         ts_label = format_timestamp(sec)
-        timestamps.append(
-            {
-                "brand_id": b["id"],
-                "brand_name": b["name"],
-                "livestream_title": entry_title,
-                "livestream_url": deeplink,
-                "timestamp_sec": sec,
-                "timestamp_label": ts_label,
-                "method": entry["method"],
-                "confidence": entry["confidence"],
-            }
-        )
+        ts_entry: dict[str, Any] = {
+            "brand_id": b["id"],
+            "brand_name": b["name"],
+            "livestream_title": entry_title,
+            "livestream_url": deeplink,
+            "timestamp_sec": sec,
+            "timestamp_label": ts_label,
+            "method": entry["method"],
+            "confidence": entry["confidence"],
+        }
+        if entry.get("quote"):
+            ts_entry["quote"] = entry["quote"]
+        timestamps.append(ts_entry)
+
+        is_caption = entry["method"] == "youtube_captions"
+        det_kind = "audio_shoutout" if is_caption else "logo_screentime"
+        det_val = 1.0 if is_caption else 15.0
+        det_meta: dict[str, Any] = {
+            "timestamp_sec": sec,
+            "timestamp_label": ts_label,
+            "livestream_url": deeplink,
+            "livestream_title": entry_title,
+            "method": entry["method"],
+        }
+        if entry.get("quote"):
+            det_meta["quote"] = entry["quote"]
         detections.append(
             detector.build_detection(
                 b,
-                "logo_screentime",
-                15.0,
+                det_kind,
+                det_val,
                 entry["confidence"],
                 source_id,
                 evidence_url=None,
-                metadata={
-                    "timestamp_sec": sec,
-                    "timestamp_label": ts_label,
-                    "livestream_url": deeplink,
-                    "method": entry["method"],
-                },
+                metadata=det_meta,
             )
         )
 

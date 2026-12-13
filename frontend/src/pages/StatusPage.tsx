@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ExternalLink,
   FileDown,
   ImagePlus,
   Pencil,
@@ -191,7 +192,7 @@ export function EventPeriodBadge({
   );
 }
 
-export type KpiKey = "logo" | "stand" | "social" | "exposure";
+export type KpiKey = "logo" | "audio" | "stand" | "social" | "exposure";
 
 export function KpiBreakdownDrawer({
   openKey,
@@ -241,6 +242,67 @@ export function KpiBreakdownDrawer({
                     style={{ width: `${Math.min(100, Math.max(0, cam.share_pct))}%` }}
                   />
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (openKey === "audio") {
+    const audio = bd.audio_shoutouts;
+    const totalShoutouts = audio?.total_shoutouts ?? brand.audio_shoutouts;
+    const quotes = audio?.recent_quotes ?? [];
+    return (
+      <div className="space-y-2 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+        <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+          <span>YouTube Spoken Shoutouts</span>
+          <span className="text-zinc-100 tabular-nums">
+            Total {totalShoutouts}
+          </span>
+        </div>
+        {quotes.length === 0 ? (
+          <div className="font-mono text-[11px] text-zinc-500">
+            No spoken shoutouts detected yet — scan a YouTube channel or livestream in Channels &amp; Scrapers
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {quotes.map((q, idx) => (
+              <div
+                key={`${q.source_title}-${q.timestamp_label ?? idx}`}
+                className="space-y-1.5 border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[11px] font-medium text-zinc-200">
+                      {q.source_title}
+                    </span>
+                    {typeof q.confidence === "number" && (
+                      <span className="shrink-0 font-mono text-[10px] text-emerald-300 tabular-nums">
+                        {Math.round(q.confidence * 100)}%
+                      </span>
+                    )}
+                  </div>
+                  {q.deep_link_url ? (
+                    <a
+                      href={q.deep_link_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#726E97] px-2 py-0.5 font-mono text-[11px] text-white tabular-nums transition-colors hover:bg-[#807CA6]"
+                    >
+                      {q.timestamp_label ?? "Watch"}
+                      <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                    </a>
+                  ) : q.timestamp_label ? (
+                    <span className="shrink-0 border border-[#2F2D2A] bg-[#151412] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
+                      {q.timestamp_label}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="text-[11px] italic text-zinc-300">
+                  &ldquo;{q.quote}&rdquo;
+                </p>
               </div>
             ))}
           </div>
@@ -369,15 +431,6 @@ export function KpiBreakdownDrawer({
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2">
-      <div className="font-mono text-[11px] text-zinc-500">{label}</div>
-      <div className="mt-1 font-mono text-sm font-semibold text-zinc-100 tabular-nums">{value}</div>
-    </div>
-  );
-}
-
 function ExpandableMetric({
   label,
   value,
@@ -489,7 +542,12 @@ function BrandCard({
             open={openKpi === "logo"}
             onToggle={() => toggleKpi("logo")}
           />
-          <Metric label="Shoutouts" value={String(brand.audio_shoutouts)} />
+          <ExpandableMetric
+            label="Shoutouts"
+            value={String(brand.audio_shoutouts)}
+            open={openKpi === "audio"}
+            onToggle={() => toggleKpi("audio")}
+          />
           <ExpandableMetric
             label="Stand Visitors"
             value={String(brand.stand_people_count)}
