@@ -101,6 +101,42 @@ export interface BrandCreatePayload {
   obligations: ContractObligationInput[];
 }
 
+export interface BrandKpiBreakdown {
+  logo_screentime: {
+    total_sec: number;
+    cameras: Array<{
+      source_id: string;
+      source_name: string;
+      screentime_sec: number;
+      share_pct: number;
+    }>;
+  };
+  stand_visitors: {
+    counted_visitors: number;
+    uncounted_passersby: number;
+    total_entered: number;
+    conversion_pct: number;
+    avg_dwell_sec: number;
+  };
+  social_mentions: {
+    total_mentions: number;
+    platforms: Array<{
+      platform: string;
+      total_mentions: number;
+    }>;
+  };
+  exposure_formula: {
+    logo_points: number;
+    stand_points: number;
+    social_points: number;
+    audio_points: number;
+    kpi_score: number;
+    completion_pct: number;
+    total_score: number;
+    formula_text: string;
+  };
+}
+
 export interface BrandProgress {
   id: string;
   name: string;
@@ -115,6 +151,7 @@ export interface BrandProgress {
   contract_completion_pct: number;
   health: BrandHealth;
   obligations: ContractObligation[];
+  kpi_breakdown?: BrandKpiBreakdown | null;
 }
 
 export interface FeedbackEntry {

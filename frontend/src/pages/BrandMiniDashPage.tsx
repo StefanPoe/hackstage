@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Camera, ExternalLink, Radar, RefreshCw, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Camera,
+  ChevronDown,
+  ExternalLink,
+  FileDown,
+  Radar,
+  RefreshCw,
+  X,
+} from "lucide-react";
 import { BrandCctvMonitor } from "../components/BrandCctvMonitor";
+import { KpiBreakdownDrawer, type KpiKey } from "./StatusPage";
 import type { BrandHealth, BrandMiniDash } from "../types/contracts";
 
 const HEALTH_STYLE: Record<BrandHealth, string> = {
@@ -33,6 +43,42 @@ function Metric({ label, value }: { label: string; value: string }) {
       <div className="font-mono text-lg font-semibold text-zinc-100 tabular-nums">{value}</div>
       <div className="mt-1 font-mono text-[11px] text-zinc-500">{label}</div>
     </div>
+  );
+}
+
+function ExpandableMetric({
+  label,
+  value,
+  open,
+  onToggle,
+}: {
+  label: string;
+  value: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className={`rounded border px-3 py-2 text-left transition-colors ${
+        open
+          ? "border-[#7F557D] bg-[#242320]"
+          : "border-[#2F2D2A] bg-[#151412] hover:border-[#3F3D38] hover:bg-[#1A1917]"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="font-mono text-lg font-semibold text-zinc-100 tabular-nums">{value}</div>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform ${
+            open ? "rotate-180 text-zinc-100" : ""
+          }`}
+          strokeWidth={1.5}
+        />
+      </div>
+      <div className="mt-1 font-mono text-[11px] text-zinc-500">{label}</div>
+    </button>
   );
 }
 
@@ -73,6 +119,11 @@ export function BrandMiniDashPage() {
   const [scanning, setScanning] = useState(false);
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
+  const [openKpi, setOpenKpi] = useState<KpiKey | null>(null);
+
+  function toggleKpi(key: KpiKey) {
+    setOpenKpi((prev) => (prev === key ? null : key));
+  }
 
   const markImageFailed = useCallback((url: string) => {
     setFailedImages((prev) => {
@@ -115,6 +166,26 @@ export function BrandMiniDashPage() {
           <ArrowLeft className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Back to Main Dash
         </Link>
         <div className="flex flex-wrap gap-2">
+          {brand && (
+            <>
+              <a
+                href={`/api/status/brands/${brand.id}/report.pdf`}
+                download
+                className="inline-flex items-center gap-1.5 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+              >
+                <FileDown className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
+                Report PDF
+              </a>
+              <a
+                href={`/api/status/brands/${brand.id}/report.csv`}
+                download
+                className="inline-flex items-center gap-1.5 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+              >
+                <FileDown className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
+                Report CSV
+              </a>
+            </>
+          )}
           <button
             type="button"
             disabled={scanning}
@@ -179,12 +250,30 @@ export function BrandMiniDashPage() {
               >
                 {brand.health.replace("_", " ")}
               </span>
-              <div className="text-right">
+              <button
+                type="button"
+                onClick={() => toggleKpi("exposure")}
+                aria-expanded={openKpi === "exposure"}
+                className={`rounded border px-3 py-1.5 text-right transition-colors ${
+                  openKpi === "exposure"
+                    ? "border-[#7F557D] bg-[#151412]"
+                    : "border-transparent hover:border-[#2F2D2A] hover:bg-[#151412]"
+                }`}
+                title="View exposure score formula breakdown"
+              >
                 <div className="font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
                   {brand.exposure_score.toFixed(1)}
                 </div>
-                <div className="font-mono text-[11px] text-zinc-500">Exposure score</div>
-              </div>
+                <div className="flex items-center justify-end gap-1 font-mono text-[11px] text-zinc-500">
+                  <span>Exposure score</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${
+                      openKpi === "exposure" ? "rotate-180 text-zinc-100" : ""
+                    }`}
+                    strokeWidth={1.5}
+                  />
+                </div>
+              </button>
             </div>
 
             <div className="mt-4">
@@ -198,11 +287,32 @@ export function BrandMiniDashPage() {
             </div>
 
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Metric label="Logo screentime" value={`${brand.logo_screentime_sec.toFixed(0)}s`} />
+              <ExpandableMetric
+                label="Logo screentime"
+                value={`${brand.logo_screentime_sec.toFixed(0)}s`}
+                open={openKpi === "logo"}
+                onToggle={() => toggleKpi("logo")}
+              />
               <Metric label="Audio shoutouts" value={String(brand.audio_shoutouts)} />
-              <Metric label="Stand people" value={String(brand.stand_people_count)} />
-              <Metric label="Social mentions" value={String(brand.social_mentions)} />
+              <ExpandableMetric
+                label="Stand visitors"
+                value={String(brand.stand_people_count)}
+                open={openKpi === "stand"}
+                onToggle={() => toggleKpi("stand")}
+              />
+              <ExpandableMetric
+                label="Social mentions"
+                value={String(brand.social_mentions)}
+                open={openKpi === "social"}
+                onToggle={() => toggleKpi("social")}
+              />
             </div>
+
+            {openKpi && (
+              <div className="mt-3">
+                <KpiBreakdownDrawer openKey={openKpi} brand={brand} />
+              </div>
+            )}
           </div>
 
           <BrandCctvMonitor

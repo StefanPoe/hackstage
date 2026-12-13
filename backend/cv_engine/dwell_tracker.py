@@ -327,6 +327,9 @@ class DwellTracker:
                 "tracks": {},
                 "counted_attendees_total": 0,
                 "next_track_id": 1,
+                "entered_track_ids": set(),
+                "counted_track_ids": set(),
+                "track_max_dwell": {},
             }
             self._sources[source_id] = state
         return state
@@ -335,6 +338,35 @@ class DwellTracker:
         """Clear all active tracks and counted attendee totals for source_id."""
         with self._lock:
             self._sources.pop(source_id, None)
+
+    def get_source_stats(self, source_id: str) -> dict[str, Any]:
+        """Return cumulative visitor pool and average dwell stats for source_id."""
+        with self._lock:
+            state = self._sources.get(source_id)
+            if state is None:
+                return {
+                    "total_entered": 0,
+                    "counted_visitors": 0,
+                    "uncounted_passersby": 0,
+                    "avg_dwell_sec": 0.0,
+                }
+            entered: set[int] = state["entered_track_ids"]
+            counted: set[int] = state["counted_track_ids"]
+            max_dwell: dict[int, float] = state["track_max_dwell"]
+            total_entered = len(entered)
+            counted_visitors = len(counted)
+            uncounted_passersby = max(0, total_entered - counted_visitors)
+            avg_dwell_sec = (
+                round(sum(max_dwell.values()) / len(max_dwell), 1)
+                if max_dwell
+                else 0.0
+            )
+            return {
+                "total_entered": total_entered,
+                "counted_visitors": counted_visitors,
+                "uncounted_passersby": uncounted_passersby,
+                "avg_dwell_sec": avg_dwell_sec,
+            }
 
     def _match_stage(
         self,
@@ -494,6 +526,10 @@ class DwellTracker:
                         tr["dwell_sec"] += dt
                         tr["last_in_zone_ts"] = now
                         in_perimeter_count += 1
+                        state["entered_track_ids"].add(tid)
+                        prev_max = state["track_max_dwell"].get(tid, 0.0)
+                        if tr["dwell_sec"] > prev_max:
+                            state["track_max_dwell"][tid] = float(tr["dwell_sec"])
                     elif (
                         tr["last_in_zone_ts"] is not None
                         and (now - tr["last_in_zone_ts"]) > self._exit_grace_sec
@@ -508,6 +544,7 @@ class DwellTracker:
                         tr["counted"] = True
                         just_counted = True
                         state["counted_attendees_total"] += 1
+                        state["counted_track_ids"].add(tid)
                         newly_counted += 1
 
                     person_state = (

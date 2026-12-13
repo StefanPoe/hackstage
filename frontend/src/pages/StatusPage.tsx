@@ -2,29 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
-  AlertTriangle,
   ArrowLeft,
-  BellRing,
   Check,
+  ChevronDown,
+  FileDown,
   ImagePlus,
   Pencil,
   Plus,
   RefreshCw,
-  Send,
   ShieldCheck,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import type {
-  AlertNotification,
-  AlertSeverity,
   BrandCreatePayload,
   BrandHealth,
+  BrandKpiBreakdown,
   BrandProgress,
   ContractObligationInput,
   DetectionKind,
-  FeedbackEntry,
 } from "../types/contracts";
 
 /* ------------------------------------------------------------------ */
@@ -68,12 +64,6 @@ const HEALTH_STYLE: Record<BrandHealth, { label: string; cls: string; dot: strin
   },
 };
 
-const SEVERITY_STYLE: Record<AlertSeverity, { label: string; cls: string }> = {
-  info: { label: "Info", cls: "border-[#2F2D2A] bg-[#151412] text-zinc-400" },
-  warning: { label: "Warning", cls: "border-amber-500/40 bg-amber-500/15 text-amber-300" },
-  critical: { label: "Critical", cls: "border-rose-500/40 bg-rose-500/15 text-rose-300" },
-};
-
 const inputCls =
   "w-full rounded-md border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#7F557D] focus:outline-none";
 
@@ -108,12 +98,6 @@ function jsonInit(method: string, body: unknown): RequestInit {
 
 function fmtNum(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
-}
-
-function fmtTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "--:--:--";
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 function pct(current: number, target: number): number {
@@ -176,12 +160,226 @@ function BrandAvatar({ brand }: { brand: BrandProgress }) {
   );
 }
 
+export type KpiKey = "logo" | "stand" | "social" | "exposure";
+
+export function KpiBreakdownDrawer({
+  openKey,
+  brand,
+}: {
+  openKey: KpiKey | null;
+  brand: BrandProgress;
+}) {
+  if (!openKey) return null;
+  const bd: BrandKpiBreakdown | null | undefined = brand.kpi_breakdown;
+
+  if (!bd) {
+    return (
+      <div className="rounded-none border border-[#2F2D2A] bg-[#151412] px-3 py-2 font-mono text-[11px] text-zinc-500">
+        Detailed KPI breakdown unavailable for this brand yet.
+      </div>
+    );
+  }
+
+  if (openKey === "logo") {
+    const cams = bd.logo_screentime.cameras;
+    return (
+      <div className="space-y-2 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+        <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+          <span>Logo Screentime by Camera</span>
+          <span className="text-zinc-100 tabular-nums">
+            Total {fmtNum(bd.logo_screentime.total_sec)}s
+          </span>
+        </div>
+        {cams.length === 0 ? (
+          <div className="font-mono text-[11px] text-zinc-500">
+            No camera screentime recorded yet.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {cams.map((cam) => (
+              <div key={cam.source_id} className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="truncate text-zinc-200">{cam.source_name}</span>
+                  <span className="shrink-0 font-mono text-zinc-400 tabular-nums">
+                    {fmtNum(cam.screentime_sec)}s · {cam.share_pct.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="h-1.5 overflow-hidden bg-[#1E1D1B]">
+                  <div
+                    className="h-full bg-[#726E97]"
+                    style={{ width: `${Math.min(100, Math.max(0, cam.share_pct))}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (openKey === "stand") {
+    const s = bd.stand_visitors;
+    const total = Math.max(0, s.total_entered);
+    const countedPct = total > 0 ? Math.min(100, (s.counted_visitors / total) * 100) : 0;
+    const uncountedPct = total > 0 ? Math.max(0, 100 - countedPct) : 0;
+    return (
+      <div className="space-y-2.5 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+        <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+          <span>Stand Visitors Statistical Pool</span>
+          <span className="text-zinc-100 tabular-nums">
+            Avg dwell {fmtNum(s.avg_dwell_sec)}s · {s.conversion_pct.toFixed(1)}% conv.
+          </span>
+        </div>
+        <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+          <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+            <div className="text-zinc-500">Counted attendees</div>
+            <div className="mt-0.5 text-sm font-semibold text-emerald-300 tabular-nums">
+              {s.counted_visitors}
+            </div>
+          </div>
+          <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+            <div className="text-zinc-500">Passersby (not counted)</div>
+            <div className="mt-0.5 text-sm font-semibold text-zinc-300 tabular-nums">
+              {s.uncounted_passersby}
+            </div>
+          </div>
+          <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+            <div className="text-zinc-500">Total perimeter pool</div>
+            <div className="mt-0.5 text-sm font-semibold text-zinc-100 tabular-nums">
+              {s.total_entered}
+            </div>
+          </div>
+        </div>
+        <div className="space-y-1">
+          <div className="flex h-2 w-full overflow-hidden bg-[#1E1D1B]">
+            <div className="h-full bg-emerald-500" style={{ width: `${countedPct}%` }} />
+            <div className="h-full bg-slate-500" style={{ width: `${uncountedPct}%` }} />
+          </div>
+          <div className="flex justify-between font-mono text-[10px] text-zinc-500">
+            <span className="text-emerald-400">Counted ({countedPct.toFixed(0)}%)</span>
+            <span className="text-slate-400">Walked through ({uncountedPct.toFixed(0)}%)</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (openKey === "social") {
+    const platforms = bd.social_mentions.platforms;
+    return (
+      <div className="space-y-2 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+        <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+          <span>Social Mentions by Platform</span>
+          <span className="text-zinc-100 tabular-nums">
+            Total {bd.social_mentions.total_mentions}
+          </span>
+        </div>
+        {platforms.length === 0 ? (
+          <div className="font-mono text-[11px] text-zinc-500">
+            No social platform mentions recorded yet.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {platforms.map((p) => (
+              <div
+                key={p.platform}
+                className="flex items-center justify-between border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5 font-mono text-[11px]"
+              >
+                <span className="capitalize text-zinc-300">{p.platform}</span>
+                <span className="font-semibold text-zinc-100 tabular-nums">
+                  {p.total_mentions}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const f = bd.exposure_formula;
+  return (
+    <div className="space-y-2.5 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+      <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+        <span>Exposure Score Formula</span>
+        <span className="text-zinc-100 tabular-nums">Total {fmtNum(f.total_score)} / 100</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2 font-mono text-[11px] sm:grid-cols-4">
+        <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+          <div className="text-zinc-500">Logo</div>
+          <div className="mt-0.5 font-semibold text-zinc-100 tabular-nums">
+            {fmtNum(f.logo_points)} <span className="text-zinc-500">/35</span>
+          </div>
+        </div>
+        <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+          <div className="text-zinc-500">Stand Dwell &amp; Pool</div>
+          <div className="mt-0.5 font-semibold text-zinc-100 tabular-nums">
+            {fmtNum(f.stand_points)} <span className="text-zinc-500">/35</span>
+          </div>
+        </div>
+        <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+          <div className="text-zinc-500">Social Platforms</div>
+          <div className="mt-0.5 font-semibold text-zinc-100 tabular-nums">
+            {fmtNum(f.social_points)} <span className="text-zinc-500">/25</span>
+          </div>
+        </div>
+        <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+          <div className="text-zinc-500">Audio</div>
+          <div className="mt-0.5 font-semibold text-zinc-100 tabular-nums">
+            {fmtNum(f.audio_points)} <span className="text-zinc-500">/5</span>
+          </div>
+        </div>
+      </div>
+      <div className="border-t border-[#2F2D2A] pt-2 font-mono text-[11px] text-zinc-400">
+        {f.formula_text}
+      </div>
+    </div>
+  );
+}
+
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2">
       <div className="font-mono text-[11px] text-zinc-500">{label}</div>
       <div className="mt-1 font-mono text-sm font-semibold text-zinc-100 tabular-nums">{value}</div>
     </div>
+  );
+}
+
+function ExpandableMetric({
+  label,
+  value,
+  open,
+  onToggle,
+}: {
+  label: string;
+  value: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className={`rounded border px-3 py-2 text-left transition-colors ${
+        open
+          ? "border-[#7F557D] bg-[#242320]"
+          : "border-[#2F2D2A] bg-[#151412] hover:border-[#3F3D38] hover:bg-[#1A1917]"
+      }`}
+    >
+      <div className="flex items-center justify-between gap-1 font-mono text-[11px] text-zinc-500">
+        <span className="truncate">{label}</span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${
+            open ? "rotate-180 text-zinc-100" : ""
+          }`}
+          strokeWidth={1.5}
+        />
+      </div>
+      <div className="mt-1 font-mono text-sm font-semibold text-zinc-100 tabular-nums">{value}</div>
+    </button>
   );
 }
 
@@ -195,7 +393,12 @@ function BrandCard({
   onDelete: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [openKpi, setOpenKpi] = useState<KpiKey | null>(null);
   const health = HEALTH_STYLE[brand.health];
+
+  function toggleKpi(key: KpiKey) {
+    setOpenKpi((prev) => (prev === key ? null : key));
+  }
 
   return (
     <article className="flex flex-col overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
@@ -217,21 +420,56 @@ function BrandCard({
             </div>
           </div>
         </div>
-        <div className="shrink-0 text-right">
-          <div className="font-mono text-[11px] text-zinc-500">Exposure</div>
+        <button
+          type="button"
+          onClick={() => toggleKpi("exposure")}
+          aria-expanded={openKpi === "exposure"}
+          className={`shrink-0 rounded border px-2.5 py-1.5 text-right transition-colors ${
+            openKpi === "exposure"
+              ? "border-[#7F557D] bg-[#151412]"
+              : "border-transparent hover:border-[#2F2D2A] hover:bg-[#151412]"
+          }`}
+          title="View exposure score formula breakdown"
+        >
+          <div className="flex items-center justify-end gap-1 font-mono text-[11px] text-zinc-500">
+            <span>Exposure</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${
+                openKpi === "exposure" ? "rotate-180 text-zinc-100" : ""
+              }`}
+              strokeWidth={1.5}
+            />
+          </div>
           <div className="font-mono text-2xl font-semibold leading-none text-zinc-100 tabular-nums">
             {Math.round(brand.exposure_score)}
           </div>
-        </div>
+        </button>
       </div>
 
       <div className="space-y-3 p-4">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Metric label="Logo sec" value={fmtNum(brand.logo_screentime_sec)} />
+          <ExpandableMetric
+            label="Logo Screentime"
+            value={`${fmtNum(brand.logo_screentime_sec)}s`}
+            open={openKpi === "logo"}
+            onToggle={() => toggleKpi("logo")}
+          />
           <Metric label="Shoutouts" value={String(brand.audio_shoutouts)} />
-          <Metric label="Stand ppl" value={String(brand.stand_people_count)} />
-          <Metric label="Social" value={String(brand.social_mentions)} />
+          <ExpandableMetric
+            label="Stand Visitors"
+            value={String(brand.stand_people_count)}
+            open={openKpi === "stand"}
+            onToggle={() => toggleKpi("stand")}
+          />
+          <ExpandableMetric
+            label="Social Mentions"
+            value={String(brand.social_mentions)}
+            open={openKpi === "social"}
+            onToggle={() => toggleKpi("social")}
+          />
         </div>
+
+        <KpiBreakdownDrawer openKey={openKpi} brand={brand} />
 
         <div>
           <div className="mb-1 flex items-center justify-between font-mono text-[11px] text-zinc-400">
@@ -306,6 +544,25 @@ function BrandCard({
           </>
         ) : (
           <>
+            <div className="mr-auto flex items-center gap-1.5">
+              <span className="font-mono text-[11px] text-zinc-500">Report:</span>
+              <a
+                href={`/api/status/brands/${brand.id}/report.pdf`}
+                download
+                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+              >
+                <FileDown className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
+                PDF
+              </a>
+              <a
+                href={`/api/status/brands/${brand.id}/report.csv`}
+                download
+                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+              >
+                <FileDown className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
+                CSV
+              </a>
+            </div>
             <button
               type="button"
               onClick={onEdit}
@@ -629,31 +886,17 @@ function BrandModal({
 
 export function StatusPage() {
   const [brands, setBrands] = useState<BrandProgress[]>([]);
-  const [feedback, setFeedback] = useState<FeedbackEntry[]>([]);
-  const [alerts, setAlerts] = useState<AlertNotification[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [wsOnline, setWsOnline] = useState(false);
   const [modal, setModal] = useState<{ brand: BrandProgress | null } | null>(null);
-  const [note, setNote] = useState("");
-  const [noteBrand, setNoteBrand] = useState("");
-  const [noteBusy, setNoteBusy] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [checkMsg, setCheckMsg] = useState<string | null>(null);
-  const [showAcked, setShowAcked] = useState(false);
   const mounted = useRef(true);
 
   const refresh = useCallback(async () => {
     try {
-      const [b, f, a] = await Promise.all([
-        api<BrandProgress[]>("/api/status/brands"),
-        api<FeedbackEntry[]>("/api/status/feedback?limit=100"),
-        api<AlertNotification[]>("/api/status/alerts?limit=100"),
-      ]);
+      const b = await api<BrandProgress[]>("/api/status/brands");
       if (!mounted.current) return;
       setBrands(b);
-      setFeedback(f);
-      setAlerts(a);
       setApiError(null);
     } catch (e) {
       if (mounted.current) setApiError(errMsg(e));
@@ -709,22 +952,6 @@ export function StatusPage() {
                 : [...prev, brand],
             );
           }
-        } else if (msg.type === "status.feedback") {
-          const entry = payload.entry as FeedbackEntry | undefined;
-          if (entry) {
-            setFeedback((prev) =>
-              prev.some((f) => f.id === entry.id) ? prev : [entry, ...prev].slice(0, 200),
-            );
-          }
-        } else if (msg.type === "status.alert") {
-          const alert = payload.alert as AlertNotification | undefined;
-          if (alert) {
-            setAlerts((prev) =>
-              prev.some((a) => a.id === alert.id)
-                ? prev.map((a) => (a.id === alert.id ? alert : a))
-                : [alert, ...prev].slice(0, 200),
-            );
-          }
         }
       };
       ws.onclose = () => {
@@ -762,75 +989,18 @@ export function StatusPage() {
     }
   }
 
-  async function submitNote(e: FormEvent) {
-    e.preventDefault();
-    const message = note.trim();
-    if (!message) return;
-    setNoteBusy(true);
-    try {
-      const entry = await api<FeedbackEntry>(
-        "/api/status/feedback",
-        jsonInit("POST", {
-          brand_id: noteBrand || null,
-          source_module: "status",
-          category: "note",
-          message,
-        }),
-      );
-      setFeedback((prev) => (prev.some((f) => f.id === entry.id) ? prev : [entry, ...prev]));
-      setNote("");
-      setApiError(null);
-    } catch (err) {
-      setApiError(errMsg(err));
-    } finally {
-      setNoteBusy(false);
-    }
-  }
-
-  async function runCheck() {
-    setChecking(true);
-    setCheckMsg(null);
-    try {
-      const created = await api<AlertNotification[]>("/api/status/alerts/evaluate", {
-        method: "POST",
-      });
-      setAlerts((prev) => {
-        const known = new Set(prev.map((a) => a.id));
-        return [...created.filter((a) => !known.has(a.id)), ...prev];
-      });
-      setCheckMsg(
-        brands.length === 0
-          ? "Add a brand first - nothing to evaluate yet."
-          : created.length > 0
-            ? `${created.length} new alert${created.length === 1 ? "" : "s"} generated.`
-            : "All obligations on pace - no new alerts.",
-      );
-      void refresh();
-    } catch (e) {
-      setCheckMsg(errMsg(e));
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  async function ack(id: string) {
-    try {
-      const updated = await api<AlertNotification>(`/api/status/alerts/${id}/ack`, {
-        method: "PATCH",
-      });
-      setAlerts((prev) => prev.map((a) => (a.id === id ? updated : a)));
-    } catch (e) {
-      setApiError(errMsg(e));
-    }
-  }
-
-  const openAlerts = useMemo(() => alerts.filter((a) => !a.acknowledged), [alerts]);
-  const visibleAlerts = showAcked ? alerts : openAlerts;
   const avgCompletion = useMemo(
     () =>
       brands.length === 0
         ? null
         : brands.reduce((s, b) => s + b.contract_completion_pct, 0) / brands.length,
+    [brands],
+  );
+  const avgExposure = useMemo(
+    () =>
+      brands.length === 0
+        ? null
+        : brands.reduce((s, b) => s + b.exposure_score, 0) / brands.length,
     [brands],
   );
   const atRisk = brands.filter((b) => b.health === "at_risk" || b.health === "behind").length;
@@ -842,8 +1012,12 @@ export function StatusPage() {
       value: avgCompletion === null ? "--" : `${Math.round(avgCompletion)}%`,
       dot: "bg-[#7F557D]",
     },
+    {
+      label: "Avg exposure score",
+      value: avgExposure === null ? "--" : String(Math.round(avgExposure)),
+      dot: "bg-[#726E97]",
+    },
     { label: "Brands needing attention", value: String(atRisk), dot: "bg-zinc-400" },
-    { label: "Open alerts", value: String(openAlerts.length), dot: "bg-zinc-400" },
   ];
 
   return (
@@ -857,7 +1031,7 @@ export function StatusPage() {
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-zinc-100">Brands</h1>
             <p className="text-xs text-zinc-400">
-              Brand obligations, live feedback, and AI alert engine.
+              Brand obligations, KPI breakdowns, and sponsor reports.
             </p>
           </div>
         </div>
@@ -959,166 +1133,6 @@ export function StatusPage() {
           </div>
         )}
       </Panel>
-
-      {/* logs */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel
-          title="Live Feedback Log"
-          icon={<Send className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />}
-          right={
-            <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{feedback.length} entries</span>
-          }
-        >
-          <form
-            onSubmit={(e) => void submitNote(e)}
-            className="flex flex-wrap gap-2 border-b border-[#2F2D2A] px-4 py-3"
-          >
-            <select
-              className={`${inputCls} w-auto`}
-              value={noteBrand}
-              onChange={(e) => setNoteBrand(e.target.value)}
-              aria-label="Brand for note"
-            >
-              <option value="">General</option>
-              {brands.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-            <input
-              className={`${inputCls} min-w-0 flex-1`}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Log a manual floor note…"
-            />
-            <button
-              type="submit"
-              disabled={noteBusy || !note.trim()}
-              className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
-            >
-              <Plus className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
-              Add
-            </button>
-          </form>
-          <div className="max-h-96 divide-y divide-[#2F2D2A] overflow-y-auto">
-            {feedback.length === 0 ? (
-              <div className="px-4 py-8 text-center text-xs text-zinc-500">
-                No feedback yet. Detections and notes will stream in here live.
-              </div>
-            ) : (
-              feedback.map((f) => (
-                <div key={f.id} className="flex gap-3 px-4 py-3 text-xs">
-                  <span className="shrink-0 font-mono text-[11px] text-zinc-500 tabular-nums">
-                    {fmtTime(f.created_at)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
-                        {f.source_module}
-                      </span>
-                      <span className="font-mono text-[11px] text-zinc-500">{f.category}</span>
-                      {f.brand_name && (
-                        <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-100">
-                          {f.brand_name}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-zinc-100">{f.message}</p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Panel>
-
-        <Panel
-          title="Alert & AI Suggestions Log"
-          icon={<BellRing className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />}
-          right={
-            <button
-              type="button"
-              onClick={() => void runCheck()}
-              disabled={checking}
-              className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-60"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
-              {checking ? "Checking…" : "Run AI Check"}
-            </button>
-          }
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-[#2F2D2A] px-4 py-2 text-[11px] text-zinc-400 tabular-nums">
-            <span>{checkMsg ?? `${openAlerts.length} open alert${openAlerts.length === 1 ? "" : "s"}`}</span>
-            <label className="flex cursor-pointer items-center gap-2 font-mono text-[11px] text-zinc-400">
-              <input
-                type="checkbox"
-                checked={showAcked}
-                onChange={(e) => setShowAcked(e.target.checked)}
-                className="accent-[#7F557D]"
-              />
-              Show acknowledged
-            </label>
-          </div>
-          <div className="max-h-96 divide-y divide-[#2F2D2A] overflow-y-auto">
-            {visibleAlerts.length === 0 ? (
-              <div className="px-4 py-8 text-center text-xs text-zinc-500">
-                No open alerts. Run an AI check to compare progress against contract pace.
-              </div>
-            ) : (
-              visibleAlerts.map((a) => {
-                const sev = SEVERITY_STYLE[a.severity];
-                return (
-                  <div key={a.id} className={`px-4 py-3 text-xs ${a.acknowledged ? "opacity-55" : ""}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`rounded border px-2 py-1 font-mono text-[11px] ${sev.cls}`}
-                          >
-                            {sev.label}
-                          </span>
-                          <span className="font-medium text-zinc-100">{a.title}</span>
-                          {a.brand_name && (
-                            <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-100">
-                              {a.brand_name}
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-1 text-zinc-400">{a.message}</p>
-                      </div>
-                      <span className="shrink-0 font-mono text-[11px] text-zinc-500 tabular-nums">
-                        {fmtTime(a.created_at)}
-                      </span>
-                    </div>
-                    {a.suggestion && (
-                      <div className="mt-2 flex gap-2 rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-zinc-100">
-                        <Sparkles className="mt-1 h-3.5 w-3.5 shrink-0 text-zinc-400" strokeWidth={1.5} />
-                        <span>{a.suggestion}</span>
-                      </div>
-                    )}
-                    {!a.acknowledged && (
-                      <div className="mt-2 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => void ack(a.id)}
-                          className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
-                        >
-                          <Check className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
-                          Acknowledge
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-          <div className="mt-auto flex items-center gap-2 border-t border-[#2F2D2A] bg-[#151412] px-4 py-2 font-mono text-[11px] text-zinc-500">
-            <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.5} />
-            Suggestions are generated from CV detections vs. contract pace.
-          </div>
-        </Panel>
-      </div>
 
       {modal && (
         <BrandModal

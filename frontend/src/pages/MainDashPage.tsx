@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowUpRight, Camera, Radar, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, Camera, Radar, ScrollText, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { VenueMapSection } from "../components/VenueMapSection";
 import type { BrandHealth, BrandSummaryTile, DashboardSummary } from "../types/contracts";
 
@@ -115,19 +115,34 @@ export function MainDashPage() {
               Live status and partner brand metrics across Computer Vision, Channels &amp; Scrapers, and Brands.
             </p>
           </div>
-          <Link
-            to="/learning"
-            className="inline-flex shrink-0 items-center gap-2 self-start rounded-none border border-[#2F2D2A] bg-[#2A2926] px-3 py-2 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
-            title="Review uncertain detections and train SPONSURF"
-          >
-            <SlidersHorizontal className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-            <span>Self-Improvement</span>
-            {(summary?.pending_reviews_count ?? 0) > 0 && (
-              <span className="rounded-none bg-[#7F557D] px-2 py-1 text-[11px] font-semibold text-white tabular-nums">
-                {summary?.pending_reviews_count}
-              </span>
-            )}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <Link
+              to="/logs"
+              className="inline-flex shrink-0 items-center gap-2 rounded-none border border-[#2F2D2A] bg-[#2A2926] px-3 py-2 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+              title="View live system feedback and alert logs"
+            >
+              <ScrollText className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+              <span>Logs</span>
+              {(summary?.open_alerts ?? 0) > 0 && (
+                <span className="rounded-none bg-[#7F557D] px-2 py-1 text-[11px] font-semibold text-white tabular-nums">
+                  {summary?.open_alerts}
+                </span>
+              )}
+            </Link>
+            <Link
+              to="/learning"
+              className="inline-flex shrink-0 items-center gap-2 rounded-none border border-[#2F2D2A] bg-[#2A2926] px-3 py-2 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+              title="Review uncertain detections and train SPONSURF"
+            >
+              <SlidersHorizontal className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+              <span>Self-Improvement</span>
+              {(summary?.pending_reviews_count ?? 0) > 0 && (
+                <span className="rounded-none bg-[#7F557D] px-2 py-1 text-[11px] font-semibold text-white tabular-nums">
+                  {summary?.pending_reviews_count}
+                </span>
+              )}
+            </Link>
+          </div>
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">

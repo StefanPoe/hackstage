@@ -128,6 +128,7 @@ class BrandProgress(BaseModel):
     contract_completion_pct: float = 0.0
     health: BrandHealth = "on_track"
     obligations: list[ContractObligation] = Field(default_factory=list)
+    kpi_breakdown: Optional[dict[str, Any]] = None
 
 
 class FeedbackEntry(BaseModel):

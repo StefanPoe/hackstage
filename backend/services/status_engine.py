@@ -11,8 +11,11 @@ feedback log and alerts in sync and pushes ``status.*`` events to ``/ws/events``
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 import json
 import os
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -20,6 +23,11 @@ from typing import Any, Optional
 
 from database import get_connection, init_db
 from ws_manager import broadcaster
+
+try:
+    from cv_engine.dwell_tracker import tracker as dwell_tracker
+except ImportError:  # pragma: no cover
+    dwell_tracker = None  # type: ignore[assignment]
 
 DETECTION_KINDS = ("logo_screentime", "audio_shoutout", "stand_people", "social_mention")
 
@@ -180,6 +188,187 @@ def _compute_health(completion_pct: float, has_obligations: bool, created_at: Op
     return "on_track"
 
 
+def _compute_kpi_breakdown(
+    conn: sqlite3.Connection,
+    brand_id: str,
+    logo_sec: float,
+    audio_cnt: int,
+    stand_cnt: int,
+    social_cnt: int,
+    completion_pct: float,
+    has_obligations: bool,
+) -> dict[str, Any]:
+    # 1. Logo screentime by camera
+    cam_rows = conn.execute(
+        """
+        SELECT d.source_id,
+               COALESCE(m.name, d.source_id) AS source_name,
+               COALESCE(SUM(d.value), 0.0) AS screentime_sec
+        FROM detection_events d
+        LEFT JOIN media_sources m ON m.id = d.source_id
+        WHERE d.brand_id = ? AND d.kind = 'logo_screentime'
+        GROUP BY d.source_id
+        ORDER BY screentime_sec DESC, d.source_id ASC
+        """,
+        (brand_id,),
+    ).fetchall()
+    cameras = [
+        {
+            "source_id": r["source_id"],
+            "source_name": r["source_name"] or r["source_id"],
+            "screentime_sec": round(float(r["screentime_sec"]), 1),
+            "share_pct": (
+                round(float(r["screentime_sec"]) / logo_sec * 100.0, 1)
+                if logo_sec > 0
+                else 0.0
+            ),
+        }
+        for r in cam_rows
+    ]
+    logo_screentime = {
+        "total_sec": round(float(logo_sec), 1),
+        "cameras": cameras,
+    }
+
+    # 2. Stand visitors statistical pool (live dwell tracker + persisted stand_people)
+    source_ids: set[str] = set()
+    for r in conn.execute(
+        "SELECT source_id FROM brand_sources WHERE brand_id = ?", (brand_id,)
+    ).fetchall():
+        if r["source_id"]:
+            source_ids.add(r["source_id"])
+    for r in conn.execute(
+        "SELECT source_id FROM venue_cameras WHERE brand_id = ? AND source_id IS NOT NULL AND source_id != ''",
+        (brand_id,),
+    ).fetchall():
+        source_ids.add(r["source_id"])
+    for r in conn.execute(
+        "SELECT DISTINCT source_id FROM detection_events WHERE brand_id = ? AND kind = 'stand_people'",
+        (brand_id,),
+    ).fetchall():
+        if r["source_id"]:
+            source_ids.add(r["source_id"])
+
+    live_counted = 0
+    live_uncounted = 0
+    live_entered = 0
+    weighted_dwell_sum = 0.0
+    weighted_dwell_weight = 0
+    if dwell_tracker is not None:
+        for sid in source_ids:
+            stats = dwell_tracker.get_source_stats(sid)
+            c = int(stats.get("counted_visitors", 0))
+            u = int(stats.get("uncounted_passersby", 0))
+            e = int(stats.get("total_entered", 0))
+            avg_d = float(stats.get("avg_dwell_sec", 0.0))
+            live_counted += c
+            live_uncounted += u
+            live_entered += e
+            if e > 0:
+                weighted_dwell_sum += avg_d * e
+                weighted_dwell_weight += e
+
+    counted_visitors = max(int(round(stand_cnt)), live_counted)
+    uncounted_passersby = live_uncounted
+    total_entered = max(counted_visitors + uncounted_passersby, live_entered)
+    conversion_pct = (
+        round(counted_visitors / total_entered * 100.0, 1)
+        if total_entered > 0
+        else 0.0
+    )
+    avg_dwell_sec = (
+        round(weighted_dwell_sum / weighted_dwell_weight, 1)
+        if weighted_dwell_weight > 0
+        else 0.0
+    )
+    stand_visitors = {
+        "counted_visitors": counted_visitors,
+        "uncounted_passersby": uncounted_passersby,
+        "total_entered": total_entered,
+        "conversion_pct": conversion_pct,
+        "avg_dwell_sec": avg_dwell_sec,
+    }
+
+    # 3. Social mentions across social_captures, livestream_timestamps, and detection_events
+    platform_counts = {"Instagram": 0, "TikTok": 0, "YouTube": 0}
+    ls_row = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM livestream_timestamps WHERE brand_id = ?",
+        (brand_id,),
+    ).fetchone()
+    platform_counts["YouTube"] += int(ls_row["cnt"]) if ls_row else 0
+
+    for r in conn.execute(
+        "SELECT platform, post_url FROM social_captures WHERE brand_id = ?",
+        (brand_id,),
+    ).fetchall():
+        plat = (r["platform"] or "").lower()
+        url = (r["post_url"] or "").lower()
+        if "tiktok" in plat or "tiktok.com" in url:
+            platform_counts["TikTok"] += 1
+        elif "youtube" in plat or "youtube.com" in url or "youtu.be" in url:
+            platform_counts["YouTube"] += 1
+        else:
+            platform_counts["Instagram"] += 1
+
+    captures_total = sum(platform_counts.values())
+    social_int = int(round(social_cnt))
+    if social_int > captures_total:
+        platform_counts["Instagram"] += social_int - captures_total
+
+    platforms = [
+        {"platform": "Instagram", "total_mentions": platform_counts["Instagram"]},
+        {"platform": "TikTok", "total_mentions": platform_counts["TikTok"]},
+        {"platform": "YouTube", "total_mentions": platform_counts["YouTube"]},
+    ]
+    total_social_mentions = sum(p["total_mentions"] for p in platforms)
+    social_mentions = {
+        "total_mentions": total_social_mentions,
+        "platforms": platforms,
+    }
+
+    # 4. Transparent composite Exposure Score (0.0 .. 100.0)
+    logo_points = round(min(30.0, logo_sec * 0.25) + min(5.0, len(cameras) * 2.5), 2)
+    stand_points = round(
+        min(25.0, counted_visitors * (1.8 + min(avg_dwell_sec, 30.0) * 0.06))
+        + min(10.0, uncounted_passersby * 0.4),
+        2,
+    )
+    active_platforms = sum(1 for p in platforms if p["total_mentions"] > 0)
+    social_points = round(
+        min(20.0, total_social_mentions * 2.5) + min(5.0, active_platforms * 1.7), 2
+    )
+    audio_points = round(min(5.0, audio_cnt * 2.5), 2)
+    kpi_score = round(
+        min(100.0, logo_points + stand_points + social_points + audio_points), 1
+    )
+    total_score = (
+        round(min(100.0, 0.7 * kpi_score + 0.3 * completion_pct), 1)
+        if has_obligations
+        else kpi_score
+    )
+    formula_text = (
+        "Score = Logo(35) + Stand Dwell & Pool(35) + Social Platforms(25) + Audio(5)"
+        + (" blended 70/30 with Obligations" if has_obligations else "")
+    )
+    exposure_formula = {
+        "logo_points": logo_points,
+        "stand_points": stand_points,
+        "social_points": social_points,
+        "audio_points": audio_points,
+        "kpi_score": kpi_score,
+        "completion_pct": round(completion_pct, 1),
+        "total_score": total_score,
+        "formula_text": formula_text,
+    }
+
+    return {
+        "logo_screentime": logo_screentime,
+        "stand_visitors": stand_visitors,
+        "social_mentions": social_mentions,
+        "exposure_formula": exposure_formula,
+    }
+
+
 def _build_brand(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     brand_id = row["id"]
     sums = {k: 0.0 for k in DETECTION_KINDS}
@@ -197,23 +386,27 @@ def _build_brand(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
         ).fetchall()
     ]
 
-    # Exposure: weighted progress per kind. Uses the contract target when one
-    # exists, otherwise a saturating benchmark so un-contracted exposure still counts.
-    exposure = 0.0
-    for kind, (_label, _unit, weight, bench) in KIND_META.items():
-        targets = [o for o in obligations if o["metric_kind"] == kind]
-        if targets:
-            ratio = sum(_ratio(o["current_value"], o["target_value"]) for o in targets) / len(targets)
-        else:
-            ratio = _ratio(sums[kind], bench)
-        exposure += weight * ratio
-    exposure_score = round(max(0.0, min(100.0, exposure * 100.0)), 1)
-
     if obligations:
         completion = sum(_ratio(o["current_value"], o["target_value"]) for o in obligations) / len(obligations) * 100.0
     else:
         completion = 0.0
     completion = round(max(0.0, min(100.0, completion)), 1)
+
+    audio_cnt = int(round(sums["audio_shoutout"]))
+    stand_cnt = int(round(sums["stand_people"]))
+    social_cnt = int(round(sums["social_mention"]))
+
+    kpi_breakdown = _compute_kpi_breakdown(
+        conn,
+        brand_id,
+        sums["logo_screentime"],
+        audio_cnt,
+        stand_cnt,
+        social_cnt,
+        completion,
+        bool(obligations),
+    )
+    exposure_score = kpi_breakdown["exposure_formula"]["total_score"]
 
     return {
         "id": brand_id,
@@ -223,12 +416,13 @@ def _build_brand(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
         "keywords": _json_loads(row["keywords_json"], []),
         "exposure_score": exposure_score,
         "logo_screentime_sec": round(sums["logo_screentime"], 1),
-        "audio_shoutouts": int(round(sums["audio_shoutout"])),
-        "stand_people_count": int(round(sums["stand_people"])),
-        "social_mentions": int(round(sums["social_mention"])),
+        "audio_shoutouts": audio_cnt,
+        "stand_people_count": stand_cnt,
+        "social_mentions": social_cnt,
         "contract_completion_pct": completion,
         "health": _compute_health(completion, bool(obligations), row["created_at"]),
         "obligations": obligations,
+        "kpi_breakdown": kpi_breakdown,
     }
 
 
@@ -826,3 +1020,509 @@ def module_summary() -> dict[str, Any]:
         }
     finally:
         conn.close()
+
+
+# --------------------------------------------------------------------------- #
+# Brand Executive Reports (CSV & PDF)
+# --------------------------------------------------------------------------- #
+
+def _report_slug(name: str, fallback: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
+    return slug or fallback
+
+
+def _fetch_brand_report_data(brand_id: str) -> Optional[dict[str, Any]]:
+    init_db()
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT * FROM brands WHERE id = ?", (brand_id,)).fetchone()
+        if row is None:
+            return None
+        brand = _build_brand(conn, row)
+        timestamps = [
+            {
+                "id": r["id"],
+                "livestream_title": r["livestream_title"],
+                "livestream_url": r["livestream_url"],
+                "timestamp_sec": int(r["timestamp_sec"] or 0),
+                "timestamp_label": r["timestamp_label"],
+                "method": r["method"],
+                "confidence": round(float(r["confidence"] or 0.0), 3),
+                "created_at": _iso(r["created_at"]),
+            }
+            for r in conn.execute(
+                "SELECT * FROM livestream_timestamps WHERE brand_id = ? ORDER BY rowid DESC",
+                (brand_id,),
+            ).fetchall()
+        ]
+        captures = [
+            {
+                "id": r["id"],
+                "platform": r["platform"],
+                "content_type": r["content_type"],
+                "author_handle": r["author_handle"],
+                "post_url": r["post_url"] or "",
+                "caption": r["caption"] or "",
+                "hashtag_or_location": r["hashtag_or_location"] or "",
+                "confidence": round(float(r["confidence"] or 0.0), 3),
+                "captured_at": _iso(r["captured_at"]),
+            }
+            for r in conn.execute(
+                "SELECT * FROM social_captures WHERE brand_id = ? ORDER BY rowid DESC",
+                (brand_id,),
+            ).fetchall()
+        ]
+        return {
+            "brand": brand,
+            "livestream_timestamps": timestamps,
+            "social_captures": captures,
+            "generated_at": _now_iso(),
+        }
+    finally:
+        conn.close()
+
+
+def build_brand_report_csv(brand_id: str) -> Optional[tuple[str, str]]:
+    """Build a multi-section UTF-8 CSV executive report for ``brand_id``."""
+    data = _fetch_brand_report_data(brand_id)
+    if data is None:
+        return None
+
+    brand = data["brand"]
+    kpi = brand.get("kpi_breakdown") or {}
+    formula = kpi.get("exposure_formula") or {}
+    logo_info = kpi.get("logo_screentime") or {}
+    stand_info = kpi.get("stand_visitors") or {}
+    social_info = kpi.get("social_mentions") or {}
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+
+    # 1. Brand Summary
+    w.writerow(["[Brand Summary]"])
+    w.writerow(["Field", "Value"])
+    w.writerow(["Brand ID", brand["id"]])
+    w.writerow(["Brand Name", brand["name"]])
+    w.writerow(["Tier", brand["tier"]])
+    w.writerow(["Health", brand["health"]])
+    w.writerow(["Exposure Score", brand["exposure_score"]])
+    w.writerow(["Contract Completion %", brand["contract_completion_pct"]])
+    w.writerow(["Logo Screentime (sec)", brand["logo_screentime_sec"]])
+    w.writerow(["Audio Shoutouts", brand["audio_shoutouts"]])
+    w.writerow(["Stand Visitors", brand["stand_people_count"]])
+    w.writerow(["Social Mentions", brand["social_mentions"]])
+    w.writerow(["Generated At (UTC)", data["generated_at"]])
+    w.writerow([])
+
+    # 2. Exposure Score Formula Breakdown
+    w.writerow(["[Exposure Score Formula Breakdown]"])
+    w.writerow(["Component", "Points / Value", "Max / Note"])
+    w.writerow(["Formula", formula.get("formula_text", ""), "0.0 - 100.0"])
+    w.writerow(["Logo Points", formula.get("logo_points", 0.0), "35.0"])
+    w.writerow(["Stand Dwell & Pool Points", formula.get("stand_points", 0.0), "35.0"])
+    w.writerow(["Social Platforms Points", formula.get("social_points", 0.0), "25.0"])
+    w.writerow(["Audio Points", formula.get("audio_points", 0.0), "5.0"])
+    w.writerow(["KPI Score", formula.get("kpi_score", 0.0), "100.0"])
+    w.writerow(["Contract Completion %", formula.get("completion_pct", 0.0), "100.0"])
+    w.writerow(["Total Exposure Score", formula.get("total_score", 0.0), "100.0"])
+    w.writerow([])
+
+    # 3. Logo Screentime by Camera %
+    w.writerow(["[Logo Screentime by Camera %]"])
+    w.writerow(["Source ID", "Camera / Source Name", "Screentime (sec)", "Share (%)"])
+    for cam in logo_info.get("cameras") or []:
+        w.writerow([cam["source_id"], cam["source_name"], cam["screentime_sec"], cam["share_pct"]])
+    w.writerow([])
+
+    # 4. Stand Visitors Statistical Pool
+    w.writerow(["[Stand Visitors Statistical Pool]"])
+    w.writerow(["Metric", "Value"])
+    w.writerow(["Counted Visitors", stand_info.get("counted_visitors", 0)])
+    w.writerow(["Uncounted Passersby", stand_info.get("uncounted_passersby", 0)])
+    w.writerow(["Total Entered", stand_info.get("total_entered", 0)])
+    w.writerow(["Conversion (%)", stand_info.get("conversion_pct", 0.0)])
+    w.writerow(["Avg Dwell (sec)", stand_info.get("avg_dwell_sec", 0.0)])
+    w.writerow([])
+
+    # 5. Social Mentions by Platform
+    w.writerow(["[Social Mentions by Platform]"])
+    w.writerow(["Platform", "Total Mentions"])
+    for plat in social_info.get("platforms") or []:
+        w.writerow([plat["platform"], plat["total_mentions"]])
+    w.writerow(["Total", social_info.get("total_mentions", 0)])
+    w.writerow([])
+
+    # 6. Contract Obligations
+    w.writerow(["[Contract Obligations]"])
+    w.writerow(["Label", "Metric Kind", "Current Value", "Target Value", "Unit", "Progress (%)"])
+    for ob in brand.get("obligations") or []:
+        pct = round(_ratio(ob["current_value"], ob["target_value"]) * 100.0, 1)
+        w.writerow([ob["label"], ob["metric_kind"], ob["current_value"], ob["target_value"], ob["unit"], pct])
+    w.writerow([])
+
+    # 7. Livestream Timestamps
+    w.writerow(["[Livestream Timestamps]"])
+    w.writerow(["Title", "Timestamp", "Method", "Confidence", "URL", "Created At"])
+    for ts in data["livestream_timestamps"]:
+        w.writerow([
+            ts["livestream_title"],
+            ts["timestamp_label"],
+            ts["method"],
+            ts["confidence"],
+            ts["livestream_url"],
+            ts["created_at"],
+        ])
+    w.writerow([])
+
+    # 8. Social Captures
+    w.writerow(["[Social Captures]"])
+    w.writerow(["Platform", "Content Type", "Author", "Hashtag / Location", "Confidence", "Caption", "Post URL", "Captured At"])
+    for cap in data["social_captures"]:
+        w.writerow([
+            cap["platform"],
+            cap["content_type"],
+            cap["author_handle"],
+            cap["hashtag_or_location"],
+            cap["confidence"],
+            cap["caption"],
+            cap["post_url"],
+            cap["captured_at"],
+        ])
+
+    filename = f"{_report_slug(brand['name'], brand['id'])}-report.csv"
+    return filename, buf.getvalue()
+
+
+def _minimal_pdf_bytes(lines: list[str]) -> bytes:
+    """Pure-Python minimal PDF 1.4 fallback when Pillow is unavailable."""
+    def _esc(text: str) -> str:
+        ascii_text = text.encode("latin-1", "replace").decode("latin-1")
+        return ascii_text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    stream_lines = ["BT", "/F1 10 Tf", "48 790 Td", "14 TL"]
+    for idx, line in enumerate(lines[:52]):
+        cmd = f"({_esc(line)}) Tj" if idx == 0 else f"T* ({_esc(line)}) Tj"
+        stream_lines.append(cmd)
+    stream_lines.append("ET")
+    stream_bytes = "\n".join(stream_lines).encode("latin-1")
+
+    objects: list[bytes] = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+        b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+        (
+            f"4 0 obj\n<< /Length {len(stream_bytes)} >>\nstream\n".encode("latin-1")
+            + stream_bytes
+            + b"\nendstream\nendobj\n"
+        ),
+        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    ]
+
+    out = bytearray(b"%PDF-1.4\n")
+    offsets: list[int] = [0]
+    for obj in objects:
+        offsets.append(len(out))
+        out.extend(obj)
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(offsets)}\n".encode("latin-1"))
+    out.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        out.extend(f"{off:010d} 00000 n \n".encode("latin-1"))
+    out.extend(
+        (
+            f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\n"
+            f"startxref\n{xref_pos}\n%%EOF\n"
+        ).encode("latin-1")
+    )
+    return bytes(out)
+
+
+def _load_pdf_font(ImageFont: Any, size: int, bold: bool = False) -> Any:
+    candidates = (
+        [
+            "/System/Library/Fonts/Helvetica.ttc",
+            "/Library/Fonts/Arial Bold.ttf" if bold else "/Library/Fonts/Arial.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        ]
+    )
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size=size)
+            except Exception:
+                continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _truncate(text: str, max_chars: int) -> str:
+    s = " ".join(str(text or "").split())
+    return s if len(s) <= max_chars else s[: max_chars - 3] + "..."
+
+
+def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
+    """Render a clean, high-contrast SPONSURF Brand Executive Brief PDF (1240x1754 A4 portrait)."""
+    data = _fetch_brand_report_data(brand_id)
+    if data is None:
+        return None
+
+    brand = data["brand"]
+    kpi = brand.get("kpi_breakdown") or {}
+    formula = kpi.get("exposure_formula") or {}
+    logo_info = kpi.get("logo_screentime") or {}
+    stand_info = kpi.get("stand_visitors") or {}
+    social_info = kpi.get("social_mentions") or {}
+    filename = f"{_report_slug(brand['name'], brand['id'])}-report.pdf"
+
+    try:
+        from PIL import Image, ImageDraw, ImageFont  # type: ignore
+    except ImportError:
+        lines = [
+            f"SPONSURF // BRAND EXECUTIVE BRIEF - {brand['name']}",
+            f"Tier: {brand['tier']} | Health: {brand['health']} | Generated: {data['generated_at']}",
+            f"Exposure Score: {brand['exposure_score']}/100 | Completion: {brand['contract_completion_pct']}%",
+            f"Formula: {formula.get('formula_text', '')}",
+            (
+                f"Points -> Logo: {formula.get('logo_points', 0)}/35, "
+                f"Stand: {formula.get('stand_points', 0)}/35, "
+                f"Social: {formula.get('social_points', 0)}/25, "
+                f"Audio: {formula.get('audio_points', 0)}/5"
+            ),
+            f"Logo Screentime: {logo_info.get('total_sec', 0)}s across {len(logo_info.get('cameras') or [])} source(s)",
+            (
+                f"Stand Visitors: {stand_info.get('counted_visitors', 0)} counted, "
+                f"{stand_info.get('uncounted_passersby', 0)} passersby, "
+                f"{stand_info.get('conversion_pct', 0)}% conv, "
+                f"{stand_info.get('avg_dwell_sec', 0)}s avg dwell"
+            ),
+            "Social Mentions: " + ", ".join(
+                f"{p['platform']}={p['total_mentions']}" for p in (social_info.get("platforms") or [])
+            ),
+            f"Obligations ({len(brand.get('obligations') or [])}):",
+        ]
+        for ob in brand.get("obligations") or []:
+            lines.append(f"  - {ob['label']}: {ob['current_value']}/{ob['target_value']} {ob['unit']}")
+        return filename, _minimal_pdf_bytes(lines)
+
+    W, H = 1240, 1754
+    M = 56
+    CW = W - 2 * M
+
+    BG = (255, 255, 255)
+    NAVY = (15, 23, 42)
+    ACCENT = (30, 64, 175)
+    EMERALD = (5, 150, 105)
+    AMBER = (217, 119, 6)
+    ROSE = (225, 29, 72)
+    MUTED = (71, 85, 105)
+    BORDER = (203, 213, 225)
+    CARD_BG = (248, 250, 252)
+    BAR_BG = (226, 232, 240)
+
+    f_tag = _load_pdf_font(ImageFont, 18, bold=True)
+    f_title = _load_pdf_font(ImageFont, 34, bold=True)
+    f_sub = _load_pdf_font(ImageFont, 18, bold=False)
+    f_h2 = _load_pdf_font(ImageFont, 22, bold=True)
+    f_kpi = _load_pdf_font(ImageFont, 32, bold=True)
+    f_body = _load_pdf_font(ImageFont, 17, bold=False)
+    f_bold = _load_pdf_font(ImageFont, 17, bold=True)
+    f_small = _load_pdf_font(ImageFont, 15, bold=False)
+
+    pages: list[Any] = []
+
+    def _new_page() -> tuple[Any, Any, int]:
+        im = Image.new("RGB", (W, H), BG)
+        dr = ImageDraw.Draw(im)
+        pages.append(im)
+        return im, dr, M
+
+    def _ensure_space(dr_ref: list[Any], y: int, needed: int) -> int:
+        if y + needed <= H - M:
+            return y
+        _im, new_dr, new_y = _new_page()
+        dr_ref[0] = new_dr
+        new_dr.text((M, new_y), f"SPONSURF // {brand['name']} (cont.)", font=f_small, fill=MUTED)
+        return new_y + 34
+
+    def _section_header(dr_ref: list[Any], y: int, title: str) -> int:
+        y = _ensure_space(dr_ref, y, 56)
+        dr = dr_ref[0]
+        dr.text((M, y), title, font=f_h2, fill=NAVY)
+        dr.line([(M, y + 30), (W - M, y + 30)], fill=ACCENT, width=2)
+        return y + 42
+
+    _im0, dr0, y = _new_page()
+    dr_ref = [dr0]
+
+    # Top executive banner
+    dr0.rounded_rectangle([M, y, W - M, y + 124], radius=12, fill=NAVY)
+    dr0.text((M + 26, y + 18), "SPONSURF // BRAND EXECUTIVE BRIEF", font=f_tag, fill=(147, 197, 253))
+    dr0.text((M + 26, y + 46), _truncate(brand["name"], 42), font=f_title, fill=(255, 255, 255))
+    meta_line = (
+        f"Tier: {brand['tier'].upper()}   |   Health: {brand['health'].replace('_', ' ').upper()}   |   "
+        f"Generated: {data['generated_at'][:19].replace('T', ' ')} UTC"
+    )
+    dr0.text((M + 26, y + 92), meta_line, font=f_small, fill=(203, 213, 225))
+    y += 146
+
+    # 4 KPI Summary Cards
+    card_gap = 16
+    card_w = (CW - 3 * card_gap) // 4
+    health_color = {
+        "completed": EMERALD,
+        "on_track": ACCENT,
+        "at_risk": AMBER,
+        "behind": ROSE,
+    }.get(brand["health"], NAVY)
+    cards = [
+        ("EXPOSURE SCORE", f"{brand['exposure_score']:.1f}", "out of 100.0", ACCENT),
+        ("CONTRACT COMPLETION", f"{brand['contract_completion_pct']:.1f}%", f"{len(brand.get('obligations') or [])} obligation(s)", health_color),
+        ("LOGO SCREENTIME", f"{brand['logo_screentime_sec']:.1f}s", f"{len(logo_info.get('cameras') or [])} active camera(s)", NAVY),
+        ("STAND / SOCIAL / AUDIO", f"{stand_info.get('counted_visitors', 0)} / {social_info.get('total_mentions', 0)} / {brand['audio_shoutouts']}", "visitors / mentions / audio", NAVY),
+    ]
+    for idx, (lbl, val, sub, col) in enumerate(cards):
+        cx = M + idx * (card_w + card_gap)
+        dr0.rounded_rectangle([cx, y, cx + card_w, y + 106], radius=10, fill=CARD_BG, outline=BORDER, width=1)
+        dr0.text((cx + 16, y + 14), lbl, font=f_small, fill=MUTED)
+        dr0.text((cx + 16, y + 40), val, font=f_kpi, fill=col)
+        dr0.text((cx + 16, y + 80), sub, font=f_small, fill=MUTED)
+    y += 128
+
+    # Exposure Score Formula Breakdown
+    y = _section_header(dr_ref, y, "Exposure Score Formula Breakdown")
+    dr = dr_ref[0]
+    dr.text((M, y), _truncate(formula.get("formula_text", ""), 105), font=f_body, fill=MUTED)
+    y += 28
+    formula_rows = [
+        ("Logo Screentime & Cameras", float(formula.get("logo_points", 0.0)), 35.0),
+        ("Stand Dwell & Visitor Pool", float(formula.get("stand_points", 0.0)), 35.0),
+        ("Social Platforms & Mentions", float(formula.get("social_points", 0.0)), 25.0),
+        ("Audio Shoutouts", float(formula.get("audio_points", 0.0)), 5.0),
+    ]
+    for label, pts, max_pts in formula_rows:
+        y = _ensure_space(dr_ref, y, 30)
+        dr = dr_ref[0]
+        dr.text((M, y), label, font=f_body, fill=NAVY)
+        bar_x, bar_w = M + 310, 560
+        dr.rounded_rectangle([bar_x, y + 4, bar_x + bar_w, y + 18], radius=6, fill=BAR_BG)
+        fill_w = int(bar_w * max(0.0, min(1.0, pts / max_pts))) if max_pts > 0 else 0
+        if fill_w > 0:
+            dr.rounded_rectangle([bar_x, y + 4, bar_x + fill_w, y + 18], radius=6, fill=ACCENT)
+        dr.text((bar_x + bar_w + 20, y), f"{pts:.2f} / {max_pts:.1f} pts", font=f_bold, fill=NAVY)
+        y += 28
+    dr.text(
+        (M, y + 4),
+        f"KPI Score: {formula.get('kpi_score', 0.0):.1f}   |   Obligations: {formula.get('completion_pct', 0.0):.1f}%   |   Final Exposure Score: {formula.get('total_score', 0.0):.1f}",
+        font=f_bold,
+        fill=ACCENT,
+    )
+    y += 38
+
+    # Logo Screentime by Camera %
+    y = _section_header(dr_ref, y, "Logo Screentime by Camera")
+    cams = logo_info.get("cameras") or []
+    if not cams:
+        dr_ref[0].text((M, y), "No camera logo screentime detections recorded yet.", font=f_body, fill=MUTED)
+        y += 28
+    else:
+        for cam in cams[:8]:
+            y = _ensure_space(dr_ref, y, 26)
+            dr = dr_ref[0]
+            dr.text((M, y), _truncate(f"{cam['source_name']} ({cam['source_id']})", 56), font=f_body, fill=NAVY)
+            dr.text((M + 680, y), f"{cam['screentime_sec']:.1f} sec", font=f_bold, fill=NAVY)
+            dr.text((M + 860, y), f"{cam['share_pct']:.1f}%", font=f_body, fill=ACCENT)
+            y += 26
+    y += 12
+
+    # Stand Visitors Statistical Pool & Social Mentions by Platform
+    y = _section_header(dr_ref, y, "Stand Visitors Pool & Social Mentions by Platform")
+    y = _ensure_space(dr_ref, y, 100)
+    dr = dr_ref[0]
+    half_w = (CW - 20) // 2
+    dr.rounded_rectangle([M, y, M + half_w, y + 92], radius=8, fill=CARD_BG, outline=BORDER, width=1)
+    dr.text((M + 16, y + 12), "STAND VISITORS STATISTICAL POOL", font=f_small, fill=MUTED)
+    dr.text(
+        (M + 16, y + 36),
+        f"Counted: {stand_info.get('counted_visitors', 0)}   |   Passersby: {stand_info.get('uncounted_passersby', 0)}   |   Entered: {stand_info.get('total_entered', 0)}",
+        font=f_bold,
+        fill=NAVY,
+    )
+    dr.text(
+        (M + 16, y + 62),
+        f"Conversion: {stand_info.get('conversion_pct', 0.0):.1f}%   |   Avg Dwell: {stand_info.get('avg_dwell_sec', 0.0):.1f}s",
+        font=f_body,
+        fill=ACCENT,
+    )
+
+    sx = M + half_w + 20
+    dr.rounded_rectangle([sx, y, sx + half_w, y + 92], radius=8, fill=CARD_BG, outline=BORDER, width=1)
+    dr.text((sx + 16, y + 12), "SOCIAL MENTIONS BY PLATFORM", font=f_small, fill=MUTED)
+    plat_line = "   |   ".join(
+        f"{p['platform']}: {p['total_mentions']}" for p in (social_info.get("platforms") or [])
+    )
+    dr.text((sx + 16, y + 36), plat_line or "None", font=f_bold, fill=NAVY)
+    dr.text((sx + 16, y + 62), f"Total Cross-Platform Mentions: {social_info.get('total_mentions', 0)}", font=f_body, fill=ACCENT)
+    y += 114
+
+    # Contract Obligations
+    y = _section_header(dr_ref, y, "Contract Obligations")
+    obs = brand.get("obligations") or []
+    if not obs:
+        dr_ref[0].text((M, y), "No contract obligations configured for this brand.", font=f_body, fill=MUTED)
+        y += 28
+    else:
+        for ob in obs:
+            y = _ensure_space(dr_ref, y, 28)
+            dr = dr_ref[0]
+            pct = round(_ratio(ob["current_value"], ob["target_value"]) * 100.0, 1)
+            dr.text((M, y), _truncate(ob["label"], 46), font=f_bold, fill=NAVY)
+            dr.text((M + 520, y), f"{_fmt_num(ob['current_value'])} / {_fmt_num(ob['target_value'])} {ob['unit']}", font=f_body, fill=MUTED)
+            dr.text((M + 860, y), f"{pct:.1f}%", font=f_bold, fill=EMERALD if pct >= 100.0 else ACCENT)
+            y += 26
+    y += 12
+
+    # Livestream Timestamps
+    y = _section_header(dr_ref, y, f"Livestream Timestamps ({len(data['livestream_timestamps'])})")
+    if not data["livestream_timestamps"]:
+        dr_ref[0].text((M, y), "No livestream timestamps recorded.", font=f_body, fill=MUTED)
+        y += 28
+    else:
+        for ts in data["livestream_timestamps"][:10]:
+            y = _ensure_space(dr_ref, y, 26)
+            dr = dr_ref[0]
+            dr.text((M, y), f"[{ts['timestamp_label']}]  {_truncate(ts['livestream_title'], 62)}", font=f_body, fill=NAVY)
+            dr.text((M + 860, y), f"{ts['method']} ({int(round(ts['confidence'] * 100))}%)", font=f_small, fill=MUTED)
+            y += 24
+    y += 12
+
+    # Social Captures
+    y = _section_header(dr_ref, y, f"Social Captures ({len(data['social_captures'])})")
+    if not data["social_captures"]:
+        dr_ref[0].text((M, y), "No social captures recorded.", font=f_body, fill=MUTED)
+        y += 28
+    else:
+        for cap in data["social_captures"][:10]:
+            y = _ensure_space(dr_ref, y, 26)
+            dr = dr_ref[0]
+            tag = f" ({cap['hashtag_or_location']})" if cap["hashtag_or_location"] else ""
+            dr.text(
+                (M, y),
+                _truncate(f"[{cap['platform']}] {cap['author_handle']}{tag}: {cap['caption']}", 84),
+                font=f_body,
+                fill=NAVY,
+            )
+            dr.text((M + 940, y), f"{int(round(cap['confidence'] * 100))}%", font=f_small, fill=MUTED)
+            y += 24
+
+    pdf_buf = io.BytesIO()
+    pages[0].save(
+        pdf_buf,
+        format="PDF",
+        resolution=150.0,
+        save_all=len(pages) > 1,
+        append_images=pages[1:],
+    )
+    return filename, pdf_buf.getvalue()

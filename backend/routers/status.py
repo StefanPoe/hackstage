@@ -2,7 +2,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, Response, UploadFile
 
 import database
 from schemas import (
@@ -143,6 +143,34 @@ async def upload_brand_logo(brand_id: str, file: UploadFile = File(...)) -> dict
         "status.brand_updated", {"action": "logo", "brand_id": brand_id, "brand": brand}
     )
     return brand
+
+
+@router.get("/brands/{brand_id}/report.csv")
+async def download_brand_report_csv(brand_id: str) -> Response:
+    engine.bind_loop()
+    result = engine.build_brand_report_csv(brand_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Brand not found")
+    filename, csv_text = result
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/brands/{brand_id}/report.pdf")
+async def download_brand_report_pdf(brand_id: str) -> Response:
+    engine.bind_loop()
+    result = engine.build_brand_report_pdf(brand_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Brand not found")
+    filename, pdf_bytes = result
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ----------------------------- feedback ----------------------------------- #
