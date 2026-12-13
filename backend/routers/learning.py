@@ -101,6 +101,28 @@ def _resolve_logo_file(url: Optional[str]) -> Optional[Path]:
     return None
 
 
+def _media_url_exists(url: Optional[str]) -> bool:
+    if not url:
+        return False
+    if url.startswith("/media/evidence/"):
+        return _resolve_evidence_file(url) is not None
+    if url.startswith("/media/logos/"):
+        return _resolve_logo_file(url) is not None
+    return True
+
+
+def _resolve_existing_media_url(
+    url: Optional[str],
+    fallback_url: Optional[str] = None,
+) -> Optional[str]:
+    """Return url if its underlying media file exists (or is non-local), else fallback_url if it exists, else None."""
+    if _media_url_exists(url):
+        return url
+    if fallback_url and _media_url_exists(fallback_url):
+        return fallback_url
+    return None
+
+
 def compute_dhash(image_path: Path) -> str:
     """Compute a 64-bit difference hash (dHash) as a 16-character lowercase hex string.
 
@@ -228,6 +250,8 @@ def _render_simulated_crop(brand_name: str, logo_url: Optional[str], dest_path: 
 def _row_to_review(row: sqlite3.Row) -> PendingReview:
     raw_bbox = _json_loads(row["bbox_json"], [])
     bbox = [float(x) for x in raw_bbox] if isinstance(raw_bbox, list) else []
+    crop_url = _resolve_existing_media_url(row["crop_url"])
+    evidence_url = _resolve_existing_media_url(row["evidence_url"], fallback_url=crop_url)
     return PendingReview(
         id=row["id"],
         source_id=row["source_id"],
@@ -240,8 +264,8 @@ def _row_to_review(row: sqlite3.Row) -> PendingReview:
         method=row["method"] or "orb",
         matched_text=row["matched_text"],
         bbox=bbox,
-        crop_url=row["crop_url"],
-        evidence_url=row["evidence_url"],
+        crop_url=crop_url,
+        evidence_url=evidence_url,
         status=row["status"] or "pending",
         resolved_brand_id=row["resolved_brand_id"],
         created_at=_iso(row["created_at"]),

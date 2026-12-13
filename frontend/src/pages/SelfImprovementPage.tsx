@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Check, FlaskConical, RefreshCw, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, FlaskConical, ImageOff, RefreshCw, Trash2, X } from "lucide-react";
 import type {
   BrandLearningRule,
   BrandProgress,
@@ -46,21 +46,53 @@ function pct(c: number): number {
   return Math.max(0, Math.min(100, v));
 }
 
-function Thumb({ src, label, onOpen }: { src?: string | null; label: string; onOpen: (u: string) => void }) {
+function Thumb({
+  src,
+  label,
+  fallbackSrc,
+  failedImages,
+  onImageError,
+  onOpen,
+  emptyLabel = "No image",
+}: {
+  src?: string | null;
+  label: string;
+  fallbackSrc?: string | null;
+  failedImages: Set<string>;
+  onImageError: (url: string) => void;
+  onOpen: (u: string) => void;
+  emptyLabel?: string;
+}) {
+  const primaryOk = Boolean(src) && !failedImages.has(src as string);
+  const fallbackOk = !primaryOk && Boolean(fallbackSrc) && !failedImages.has(fallbackSrc as string);
+  const displaySrc = primaryOk ? (src as string) : fallbackOk ? (fallbackSrc as string) : null;
+
   return (
     <div className="min-w-0 flex-1">
       <div className="mb-1 font-mono text-[11px] text-zinc-500">{label}</div>
-      {src ? (
+      {displaySrc ? (
         <button
           type="button"
-          onClick={() => onOpen(src)}
-          className="block h-28 w-full overflow-hidden rounded-md border border-[#2F2D2A] bg-[#151412] transition-colors hover:border-[#726E97]"
+          onClick={() => onOpen(displaySrc)}
+          className="relative block h-28 w-full overflow-hidden rounded-md border border-[#2F2D2A] bg-[#151412] transition-colors hover:border-[#726E97]"
         >
-          <img src={src} alt={label} className="h-full w-full object-contain" />
+          <img
+            src={displaySrc}
+            alt={label}
+            draggable={false}
+            onError={() => onImageError(displaySrc)}
+            className="h-full w-full select-none object-contain"
+          />
+          {fallbackOk && (
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-[#151412]/85 px-1.5 py-0.5 text-center font-mono text-[10px] text-zinc-400">
+              Zoomed crop
+            </span>
+          )}
         </button>
       ) : (
-        <div className="flex h-28 items-center justify-center rounded-md border border-dashed border-[#2F2D2A] bg-[#151412] font-mono text-[11px] text-zinc-500">
-          No image
+        <div className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-[#2F2D2A] bg-[#151412] px-2 text-center font-mono text-[11px] text-zinc-500">
+          <ImageOff className="h-4 w-4 text-zinc-500" strokeWidth={1.5} />
+          <span>{emptyLabel}</span>
         </div>
       )}
     </div>
@@ -73,6 +105,8 @@ interface CardSnapshotProps {
   brandId: string;
   onBrandChange: (brandId: string) => void;
   onOpen: (u: string) => void;
+  failedImages: Set<string>;
+  onImageError: (url: string) => void;
   disabled: boolean;
   stampDir: "left" | "right" | null;
   stampOpacity: number;
@@ -84,6 +118,8 @@ function ReviewCardSnapshot({
   brandId,
   onBrandChange,
   onOpen,
+  failedImages,
+  onImageError,
   disabled,
   stampDir,
   stampOpacity,
@@ -106,8 +142,23 @@ function ReviewCardSnapshot({
       </div>
       <div className="space-y-3 p-4">
         <div className="relative flex gap-3">
-          <Thumb src={review.crop_url} label="Crop" onOpen={onOpen} />
-          <Thumb src={review.evidence_url} label="Evidence" onOpen={onOpen} />
+          <Thumb
+            src={review.crop_url}
+            label="Crop"
+            failedImages={failedImages}
+            onImageError={onImageError}
+            onOpen={onOpen}
+            emptyLabel="Crop unavailable"
+          />
+          <Thumb
+            src={review.evidence_url}
+            label="Evidence"
+            fallbackSrc={review.crop_url}
+            failedImages={failedImages}
+            onImageError={onImageError}
+            onOpen={onOpen}
+            emptyLabel="Full frame archived"
+          />
 
           {stampDir === "right" && (
             <div
@@ -180,12 +231,32 @@ export function SelfImprovementPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [brandOverrides, setBrandOverrides] = useState<Record<string, string>>({});
+  const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [exitingDir, setExitingDir] = useState<"left" | "right" | null>(null);
   const [deckBusy, setDeckBusy] = useState(false);
-  const pointerStartRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const pointerStartRef = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    lastX: number;
+    lastTime: number;
+    vx: number;
+  } | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const pendingDragRef = useRef<{ x: number; y: number } | null>(null);
+  const pendingOptimisticIdsRef = useRef<Set<string>>(new Set());
   const didDragRef = useRef(false);
+
+  const markImageFailed = useCallback((url: string) => {
+    setFailedImages((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -196,7 +267,7 @@ export function SelfImprovementPage() {
         api<BrandLearningRule[]>("/api/learning/rules"),
       ]);
       setSummary(s);
-      setPending(p);
+      setPending(p.filter((item) => !pendingOptimisticIdsRef.current.has(item.id)));
       setHistory(h.filter((x) => x.status !== "pending"));
       setRules(r);
       setError(null);
@@ -232,6 +303,14 @@ export function SelfImprovementPage() {
     return () => ws?.close();
   }, [load]);
 
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+      }
+    };
+  }, []);
+
   const simulate = async () => {
     try {
       await api("/api/learning/reviews/simulate", jsonPost());
@@ -257,35 +336,42 @@ export function SelfImprovementPage() {
       if (!top || deckBusy || exitingDir !== null) return;
 
       const selectedBrandId = brandOverrides[top.id] ?? top.brand_id;
+      pendingOptimisticIdsRef.current.add(top.id);
       setDeckBusy(true);
       setIsDragging(false);
       setExitingDir(dir);
       pointerStartRef.current = null;
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      pendingDragRef.current = null;
+
+      const apiPromise =
+        dir === "right"
+          ? api<{ message?: string }>(
+              `/api/learning/reviews/${top.id}/accept`,
+              jsonPost({ brand_id: selectedBrandId }),
+            )
+          : api<{ message?: string }>(`/api/learning/reviews/${top.id}/deny`, jsonPost());
+
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 260);
+      });
+
+      setPending((prev) => prev.filter((r) => r.id !== top.id));
+      setExitingDir(null);
+      setDragOffset({ x: 0, y: 0 });
+      setDeckBusy(false);
 
       try {
-        const apiPromise =
-          dir === "right"
-            ? api<{ message?: string }>(
-                `/api/learning/reviews/${top.id}/accept`,
-                jsonPost({ brand_id: selectedBrandId }),
-              )
-            : api<{ message?: string }>(`/api/learning/reviews/${top.id}/deny`, jsonPost());
-
-        const animPromise = new Promise<void>((resolve) => {
-          window.setTimeout(resolve, 200);
-        });
-
-        await Promise.all([apiPromise, animPromise]);
-        setPending((prev) => prev.filter((r) => r.id !== top.id));
-        setExitingDir(null);
-        setDragOffset({ x: 0, y: 0 });
-        setDeckBusy(false);
+        await apiPromise;
+        pendingOptimisticIdsRef.current.delete(top.id);
         void load();
       } catch (e) {
+        pendingOptimisticIdsRef.current.delete(top.id);
         setError(e instanceof Error ? e.message : "Review action failed");
-        setExitingDir(null);
-        setDragOffset({ x: 0, y: 0 });
-        setDeckBusy(false);
+        void load();
       }
     },
     [pending, deckBusy, exitingDir, brandOverrides, load],
@@ -420,16 +506,27 @@ export function SelfImprovementPage() {
                 .map((r, index) => {
                   const isTop = index === 0;
                   const cardBrandId = brandOverrides[r.id] ?? r.brand_id;
+                  const swipeProgress = exitingDir ? 1 : Math.min(1, Math.abs(dragOffset.x) / 140);
 
                   if (!isTop) {
-                    const bgStyle =
-                      index === 1
-                        ? "scale-[0.96] translate-y-[12px] opacity-85 z-20"
-                        : "scale-[0.92] translate-y-[24px] opacity-65 z-10";
+                    const scale = index === 1 ? 0.95 + 0.05 * swipeProgress : 0.9 + 0.05 * swipeProgress;
+                    const translateY = index === 1 ? 14 * (1 - swipeProgress) : 28 - 14 * swipeProgress;
+                    const opacity = index === 1 ? 0.8 + 0.2 * swipeProgress : 0.5 + 0.3 * swipeProgress;
+                    const bgTransitionClass =
+                      isDragging && !exitingDir
+                        ? "transition-none will-change-transform"
+                        : "transition-[transform,opacity] duration-200 ease-out";
+
                     return (
                       <div
                         key={r.id}
-                        className={`pointer-events-none absolute inset-x-0 top-0 transition-all duration-200 ease-out ${bgStyle}`}
+                        style={{
+                          transform: `translate3d(0, ${translateY}px, 0) scale(${scale})`,
+                          opacity,
+                        }}
+                        className={`pointer-events-none absolute inset-x-0 top-0 ${
+                          index === 1 ? "z-20" : "z-10"
+                        } ${bgTransitionClass}`}
                       >
                         <ReviewCardSnapshot
                           review={r}
@@ -437,6 +534,8 @@ export function SelfImprovementPage() {
                           brandId={cardBrandId}
                           onBrandChange={() => undefined}
                           onOpen={() => undefined}
+                          failedImages={failedImages}
+                          onImageError={markImageFailed}
                           disabled
                           stampDir={null}
                           stampOpacity={0}
@@ -453,12 +552,19 @@ export function SelfImprovementPage() {
                         : null;
                   const stampOpacity = exitingDir ? 1 : Math.min(1, Math.abs(dragOffset.x) / 90);
 
+                  const exitY = dragOffset.y * 0.35 + 48;
                   const topTransform =
                     exitingDir === "right"
-                      ? "translate3d(540px, 0, 0) rotate(22deg)"
+                      ? `translate3d(680px, ${exitY}px, 0) rotate(24deg)`
                       : exitingDir === "left"
-                        ? "translate3d(-540px, 0, 0) rotate(-22deg)"
+                        ? `translate3d(-680px, ${exitY}px, 0) rotate(-24deg)`
                         : `translate3d(${dragOffset.x}px, ${dragOffset.y * 0.25}px, 0) rotate(${dragOffset.x * 0.045}deg)`;
+
+                  const topTransitionClass = exitingDir
+                    ? "transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+                    : isDragging
+                      ? "transition-none will-change-transform"
+                      : "transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]";
 
                   return (
                     <div
@@ -466,7 +572,15 @@ export function SelfImprovementPage() {
                       onPointerDown={(e) => {
                         if (deckBusy || exitingDir !== null) return;
                         if ((e.target as HTMLElement).closest("select")) return;
-                        pointerStartRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+                        const now = performance.now();
+                        pointerStartRef.current = {
+                          id: e.pointerId,
+                          x: e.clientX,
+                          y: e.clientY,
+                          lastX: e.clientX,
+                          lastTime: now,
+                          vx: 0,
+                        };
                         didDragRef.current = false;
                         setIsDragging(true);
                       }}
@@ -475,6 +589,14 @@ export function SelfImprovementPage() {
                         if (!start || start.id !== e.pointerId || deckBusy || exitingDir !== null) return;
                         const dx = e.clientX - start.x;
                         const dy = e.clientY - start.y;
+                        const now = performance.now();
+                        const dt = now - start.lastTime;
+                        if (dt > 0) {
+                          const instVx = (e.clientX - start.lastX) / dt;
+                          start.vx = dt > 80 ? instVx : start.vx * 0.35 + instVx * 0.65;
+                          start.lastX = e.clientX;
+                          start.lastTime = now;
+                        }
                         if (!didDragRef.current && Math.hypot(dx, dy) > 5) {
                           didDragRef.current = true;
                           try {
@@ -484,14 +606,29 @@ export function SelfImprovementPage() {
                           }
                         }
                         if (didDragRef.current) {
-                          setDragOffset({ x: dx, y: dy });
+                          pendingDragRef.current = { x: dx, y: dy };
+                          if (rafIdRef.current === null) {
+                            rafIdRef.current = window.requestAnimationFrame(() => {
+                              rafIdRef.current = null;
+                              if (pendingDragRef.current) {
+                                setDragOffset(pendingDragRef.current);
+                              }
+                            });
+                          }
                         }
                       }}
                       onPointerUp={(e) => {
                         const start = pointerStartRef.current;
                         if (!start || start.id !== e.pointerId) return;
                         const dx = e.clientX - start.x;
+                        const dy = e.clientY - start.y;
+                        const vx = performance.now() - start.lastTime > 90 ? 0 : start.vx;
                         pointerStartRef.current = null;
+                        if (rafIdRef.current !== null) {
+                          window.cancelAnimationFrame(rafIdRef.current);
+                          rafIdRef.current = null;
+                        }
+                        pendingDragRef.current = null;
                         setIsDragging(false);
                         try {
                           if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -501,9 +638,14 @@ export function SelfImprovementPage() {
                           /* ignore */
                         }
 
-                        if (didDragRef.current && dx >= 110) {
+                        const isRightSwipe = dx >= 110 || (vx > 0.45 && dx > 45);
+                        const isLeftSwipe = dx <= -110 || (vx < -0.45 && dx < -45);
+
+                        if (didDragRef.current && isRightSwipe) {
+                          setDragOffset({ x: dx, y: dy });
                           void triggerSwipe("right");
-                        } else if (didDragRef.current && dx <= -110) {
+                        } else if (didDragRef.current && isLeftSwipe) {
+                          setDragOffset({ x: dx, y: dy });
                           void triggerSwipe("left");
                         } else {
                           setDragOffset({ x: 0, y: 0 });
@@ -516,6 +658,11 @@ export function SelfImprovementPage() {
                         const start = pointerStartRef.current;
                         if (!start || start.id !== e.pointerId) return;
                         pointerStartRef.current = null;
+                        if (rafIdRef.current !== null) {
+                          window.cancelAnimationFrame(rafIdRef.current);
+                          rafIdRef.current = null;
+                        }
+                        pendingDragRef.current = null;
                         didDragRef.current = false;
                         setIsDragging(false);
                         setDragOffset({ x: 0, y: 0 });
@@ -530,9 +677,7 @@ export function SelfImprovementPage() {
                         transform: topTransform,
                         opacity: exitingDir ? 0 : 1,
                       }}
-                      className={`absolute inset-x-0 top-0 z-30 touch-none select-none cursor-grab active:cursor-grabbing ${
-                        isDragging && !exitingDir ? "" : "transition-all duration-200 ease-out"
-                      }`}
+                      className={`absolute inset-x-0 top-0 z-30 touch-none select-none cursor-grab active:cursor-grabbing ${topTransitionClass}`}
                     >
                       <ReviewCardSnapshot
                         review={r}
@@ -540,6 +685,8 @@ export function SelfImprovementPage() {
                         brandId={cardBrandId}
                         onBrandChange={(nextId) => setBrandOverrides((prev) => ({ ...prev, [r.id]: nextId }))}
                         onOpen={setLightbox}
+                        failedImages={failedImages}
+                        onImageError={markImageFailed}
                         disabled={deckBusy || exitingDir !== null}
                         stampDir={stampDir}
                         stampOpacity={stampOpacity}

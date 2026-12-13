@@ -581,7 +581,39 @@ def _match_brands_in_text(text: str, brands: list[dict[str, Any]]) -> list[dict[
 def _prune_old_evidence(max_files: int = 120) -> None:
     try:
         database.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
-        # Never prune social capture screenshots (capture_*) or active-learning review crops (crop_*)
+
+        # Protect any evidence or crop filenames still referenced by pending active-learning reviews
+        protected_names: set[str] = set()
+        if database.DB_PATH.exists():
+            conn = None
+            try:
+                conn = database.get_connection()
+                rows = conn.execute(
+                    """
+                    SELECT DISTINCT evidence_url, crop_url
+                    FROM pending_reviews
+                    WHERE status = 'pending'
+                      AND (evidence_url IS NOT NULL OR crop_url IS NOT NULL)
+                    """
+                ).fetchall()
+                for row in rows:
+                    for col in ("evidence_url", "crop_url"):
+                        url_val = row[col]
+                        if url_val:
+                            name = Path(str(url_val)).name
+                            if name and name not in (".", ".."):
+                                protected_names.add(name)
+            except Exception:
+                pass
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+        # Never prune social capture screenshots (capture_*), review crops (crop_*),
+        # or files referenced by pending Self-Improvement reviews
         files = sorted(
             [
                 p
@@ -589,6 +621,7 @@ def _prune_old_evidence(max_files: int = 120) -> None:
                 if p.is_file()
                 and not p.name.startswith("capture_")
                 and not p.name.startswith("crop_")
+                and p.name not in protected_names
             ],
             key=lambda p: p.stat().st_mtime,
             reverse=True,
