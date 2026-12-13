@@ -1162,8 +1162,56 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       {/* Captured Evidence: Scoped to Selected Platform */}
       <div className="pt-2">
         {platform === "youtube" ? (
-          /* Livestream Timestamps (Full-Width) */
-          <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
+          <div className="space-y-4">
+            {visibleChannels
+              .filter((ch) => ch.identifier.toLowerCase().endsWith(".mp4"))
+              .map((ch) => (
+                <div
+                  key={`yt-player-${ch.id}`}
+                  className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#3D3D41]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded bg-[#FF5757]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#FF5757]">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF5757]" />
+                        LIVE
+                      </span>
+                      <Youtube className="h-4 w-4 shrink-0 text-[#FF5757]" strokeWidth={1.5} />
+                      <span className="truncate text-xs font-semibold text-[#F8F8F8]">
+                        {ch.display_name || "Main Stage — Official YouTube Livestream"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleScanOne(ch)}
+                      disabled={scanningId === ch.id || scanningAll}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 ${scanningId === ch.id ? "animate-spin" : ""}`}
+                        strokeWidth={1.75}
+                      />
+                      {scanningId === ch.id ? "Scanning..." : "Scan Stream"}
+                    </button>
+                  </div>
+                  <div className="bg-[#222222] p-4">
+                    <div className="mx-auto max-w-3xl overflow-hidden rounded border border-white/[0.08] bg-black">
+                      <video
+                        src={ch.identifier}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        controls
+                        className="aspect-video w-full object-cover"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+            {/* Livestream Timestamps (Full-Width) */}
+            <div className="space-y-4 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="inline-flex items-center gap-2 font-mono text-xs font-medium text-[#F8F8F8] tabular-nums">
@@ -1257,6 +1305,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 })}
               </div>
             )}
+          </div>
           </div>
         ) : (
           /* Social Captures (Full-Width) */

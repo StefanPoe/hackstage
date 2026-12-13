@@ -271,6 +271,7 @@ def init_db() -> None:
         _ensure_column(conn, "media_sources", "min_dwell_sec", "INTEGER NOT NULL DEFAULT 5")
         _ensure_column(conn, "media_sources", "description", "TEXT NOT NULL DEFAULT ''")
         _seed_default_demo_cctvs(conn)
+        _seed_default_youtube_livestream(conn)
         conn.commit()
     finally:
         conn.close()
@@ -298,3 +299,18 @@ def _seed_default_demo_cctvs(conn: sqlite3.Connection) -> None:
                 "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
                 (matched_brand_id, source_id),
             )
+
+
+def _seed_default_youtube_livestream(conn: sqlite3.Connection) -> None:
+    """Seed the bundled Main Stage video as a default looping YouTube livestream channel."""
+    if not (DEMO_CCTV_DIR / "main_stage_brands.mp4").is_file():
+        return
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO event_channels
+          (id, platform, identifier, display_name, content_types_json, status)
+        VALUES
+          ('ch_main_stage_yt_live', 'youtube', '/media/demo_cctv/main_stage_brands.mp4',
+           'Main Stage — Official YouTube Livestream', '["livestream"]', 'active')
+        """
+    )

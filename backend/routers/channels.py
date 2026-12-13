@@ -389,11 +389,91 @@ def _normalize_scraper_result(result: Any) -> dict[str, Any]:
     }
 
 
+def _scan_local_demo_livestream(
+    channel_dict: dict[str, Any],
+    brands: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Sample frames from a bundled demo livestream MP4 and return brand timestamps."""
+    from pathlib import Path
+    from database import DEMO_CCTV_DIR
+
+    identifier = str(channel_dict.get("identifier") or "")
+    channel_id = str(channel_dict.get("id") or "ch_main_stage_yt_live")
+    title = str(channel_dict.get("display_name") or "Main Stage — Official YouTube Livestream")
+    video_path = DEMO_CCTV_DIR / Path(identifier).name
+    if not video_path.is_file():
+        return _normalize_scraper_result({"message": f"Demo livestream not found: {video_path.name}"})
+
+    try:
+        import cv2
+        from cv_engine import detector  # type: ignore[import-not-found]
+    except Exception as exc:
+        return _normalize_scraper_result({"message": f"CV detector unavailable: {exc}"})
+
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        return _normalize_scraper_result({"message": f"Could not open video: {video_path.name}"})
+
+    hits: list[dict[str, Any]] = []
+    frames_checked = 0
+    last_hit_sec: dict[str, int] = {}
+    try:
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+        if fps <= 0:
+            fps = 25.0
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        step = max(1, int(round(fps * 2.0)))
+        frame_indices = list(range(0, max(1, total_frames), step))[:20]
+
+        for idx in frame_indices:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                continue
+            frames_checked += 1
+            sec = int(round(idx / fps))
+            res = detector.analyze_frame(frame, brands, source_id=channel_id, save_evidence=False)
+            for det in res.get("detections") or []:
+                bid = str(det.get("brand_id") or "")
+                if not bid:
+                    continue
+                if bid in last_hit_sec and abs(sec - last_hit_sec[bid]) < 3:
+                    continue
+                last_hit_sec[bid] = sec
+                hits.append(
+                    {
+                        "brand_id": bid,
+                        "livestream_title": title,
+                        "livestream_url": f"{identifier}#t={sec}",
+                        "timestamp_sec": sec,
+                        "timestamp_label": f"{sec // 60:02d}:{sec % 60:02d}",
+                        "method": "visual_logo",
+                        "confidence": float(det.get("confidence") or 0.85),
+                    }
+                )
+    finally:
+        cap.release()
+
+    return _normalize_scraper_result(
+        {
+            "social_captures": [],
+            "livestream_timestamps": hits,
+            "items_scanned": frames_checked,
+            "scraper_message": f"Scanned {frames_checked} frames from {video_path.name}; found {len(hits)} brand timestamps.",
+        }
+    )
+
+
 async def _run_scraper(
     channel_dict: dict[str, Any],
     brands: list[dict[str, Any]],
     sample_text: Optional[str],
 ) -> tuple[dict[str, Any], bool]:
+    platform = str(channel_dict.get("platform") or "").lower()
+    identifier = str(channel_dict.get("identifier") or "")
+    if platform == "youtube" and identifier.startswith("/media/demo_cctv/"):
+        return _scan_local_demo_livestream(channel_dict, brands), False
+
     try:
         from cv_engine import channel_scraper  # type: ignore[import-not-found]
 
