@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 import re
 import sqlite3
 import uuid
 from datetime import date, datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, Body, File, Form, HTTPException, Query, UploadFile
@@ -42,6 +44,106 @@ DEFAULT_CONTENT_TYPES: dict[ChannelPlatform, list[str]] = {
 
 class ChannelScanRequest(BaseModel):
     sample_text: Optional[str] = None
+
+
+class ScraperConfigUpdate(BaseModel):
+    apify_token: Optional[str] = None
+    apify_proxy_url: Optional[str] = None
+    clear_token: bool = False
+    clear_proxy: bool = False
+
+
+_BACKEND_DOTENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+
+
+def _read_backend_dotenv() -> dict[str, str]:
+    values: dict[str, str] = {}
+    try:
+        if not _BACKEND_DOTENV_PATH.is_file():
+            return values
+        for raw_line in _BACKEND_DOTENV_PATH.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key:
+                values[key] = val
+    except OSError:
+        return values
+    return values
+
+
+def _load_apify_settings(conn: sqlite3.Connection) -> dict[str, Optional[str]]:
+    saved_token: Optional[str] = None
+    saved_proxy: Optional[str] = None
+    try:
+        rows = conn.execute(
+            "SELECT key, value FROM app_settings WHERE key IN ('apify_token', 'apify_proxy_url')"
+        ).fetchall()
+        for row in rows:
+            val = str(row["value"] or "").strip() or None
+            if row["key"] == "apify_token":
+                saved_token = val
+            elif row["key"] == "apify_proxy_url":
+                saved_proxy = val
+    except sqlite3.Error:
+        pass
+
+    dotenv_vals = _read_backend_dotenv()
+    env_token = (os.environ.get("APIFY_API_TOKEN") or dotenv_vals.get("APIFY_API_TOKEN") or "").strip() or None
+    env_proxy = (
+        os.environ.get("SPONSURF_APIFY_PROXY_URL") or dotenv_vals.get("SPONSURF_APIFY_PROXY_URL") or ""
+    ).strip() or None
+
+    return {
+        "apify_token": saved_token or env_token,
+        "apify_proxy_url": saved_proxy or env_proxy,
+        "saved_token": saved_token,
+        "saved_proxy": saved_proxy,
+        "env_token": env_token,
+        "env_proxy": env_proxy,
+    }
+
+
+def _mask_token(token: Optional[str]) -> Optional[str]:
+    if not token:
+        return None
+    clean = token.strip()
+    if not clean:
+        return None
+    if len(clean) <= 10:
+        if len(clean) <= 4:
+            return "****"
+        return f"{clean[:2]}...{clean[-2:]}"
+    return f"{clean[:6]}...{clean[-4:]}"
+
+
+def _build_scraper_config(conn: sqlite3.Connection) -> dict[str, Any]:
+    settings = _load_apify_settings(conn)
+    token = settings["apify_token"]
+    proxy_url = settings["apify_proxy_url"]
+    saved_token = settings["saved_token"]
+    env_token = settings["env_token"]
+
+    if proxy_url and not saved_token:
+        apify_source = "proxy"
+    elif saved_token:
+        apify_source = "saved"
+    elif env_token:
+        apify_source = "env"
+    elif proxy_url:
+        apify_source = "proxy"
+    else:
+        apify_source = "none"
+
+    return {
+        "apify_configured": bool(token or proxy_url),
+        "apify_source": apify_source,
+        "proxy_url": proxy_url,
+        "token_preview": _mask_token(token),
+    }
 
 
 def _now_iso() -> str:
@@ -524,12 +626,67 @@ async def _scan_single_channel(channel_id: str, sample_text: Optional[str] = Non
             raise HTTPException(status_code=404, detail="Channel not found")
         channel = _row_to_channel(row)
         brands = _load_brands(conn)
+        apify_settings = _load_apify_settings(conn)
     finally:
         conn.close()
 
     channel_dict = channel.model_dump()
+    if apify_settings["apify_token"]:
+        channel_dict["_apify_token"] = apify_settings["apify_token"]
+    if apify_settings["apify_proxy_url"]:
+        channel_dict["_apify_proxy_url"] = apify_settings["apify_proxy_url"]
     scraped, used_fallback = await _run_scraper(channel_dict, brands, sample_text)
     return await _persist_scan_results(channel, brands, scraped, used_fallback)
+
+
+@router.get("/api/channels/scraper-config")
+async def get_scraper_config() -> dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    try:
+        return _build_scraper_config(conn)
+    finally:
+        conn.close()
+
+
+@router.put("/api/channels/scraper-config")
+async def update_scraper_config(payload: ScraperConfigUpdate) -> dict[str, Any]:
+    init_db()
+    now = _now_iso()
+    conn = get_connection()
+    try:
+        if payload.clear_token:
+            conn.execute("DELETE FROM app_settings WHERE key = 'apify_token'")
+        elif payload.apify_token is not None:
+            clean_token = payload.apify_token.strip()
+            if clean_token:
+                conn.execute(
+                    """
+                    INSERT INTO app_settings (key, value, updated_at)
+                    VALUES ('apify_token', ?, ?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                    """,
+                    (clean_token, now),
+                )
+
+        if payload.clear_proxy:
+            conn.execute("DELETE FROM app_settings WHERE key = 'apify_proxy_url'")
+        elif payload.apify_proxy_url is not None:
+            clean_proxy = payload.apify_proxy_url.strip()
+            if clean_proxy:
+                conn.execute(
+                    """
+                    INSERT INTO app_settings (key, value, updated_at)
+                    VALUES ('apify_proxy_url', ?, ?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                    """,
+                    (clean_proxy, now),
+                )
+
+        conn.commit()
+        return _build_scraper_config(conn)
+    finally:
+        conn.close()
 
 
 @router.get("/api/channels", response_model=list[EventChannel])
@@ -720,6 +877,7 @@ async def analyze_post_endpoint(
             raise HTTPException(status_code=404, detail="Channel not found")
         channel = _row_to_channel(row)
         brands = _load_brands(conn)
+        apify_settings = _load_apify_settings(conn)
     finally:
         conn.close()
 
@@ -730,6 +888,10 @@ async def analyze_post_endpoint(
             img_bytes = raw_bytes
 
     channel_dict = channel.model_dump()
+    if apify_settings["apify_token"]:
+        channel_dict["_apify_token"] = apify_settings["apify_token"]
+    if apify_settings["apify_proxy_url"]:
+        channel_dict["_apify_proxy_url"] = apify_settings["apify_proxy_url"]
     scraped, used_fallback = await _run_analyze_single_post(
         channel_dict,
         brands,

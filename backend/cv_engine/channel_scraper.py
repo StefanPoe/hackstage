@@ -32,7 +32,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Iterable, Optional
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 logger = logging.getLogger("sponsurf.cv_engine.channel_scraper")
@@ -1135,7 +1135,326 @@ def _scan_youtube(
     }
 
 
-_MAX_SOCIAL_CANDIDATES = 8
+_MAX_SOCIAL_CANDIDATES = 16
+_APIFY_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+
+
+def _read_backend_env_file() -> dict[str, str]:
+    """Parse ``backend/.env`` with a simple ``KEY=VALUE`` line parser."""
+    if not _APIFY_ENV_PATH.is_file():
+        return {}
+    parsed: dict[str, str] = {}
+    try:
+        content = _APIFY_ENV_PATH.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        if "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        if key:
+            parsed[key] = val
+    return parsed
+
+
+def _resolve_apify_config(channel: Optional[dict[str, Any]] = None) -> tuple[str, str]:
+    """Resolve ``(token, proxy_url)`` from channel dict, environment, or ``backend/.env``."""
+    ch = channel if isinstance(channel, dict) else {}
+    env_file = _read_backend_env_file()
+
+    proxy_url = str(
+        ch.get("_apify_proxy_url")
+        or os.environ.get("SPONSURF_APIFY_PROXY_URL")
+        or env_file.get("SPONSURF_APIFY_PROXY_URL")
+        or ""
+    ).strip()
+    token = str(
+        ch.get("_apify_token")
+        or os.environ.get("APIFY_API_TOKEN")
+        or env_file.get("APIFY_API_TOKEN")
+        or ""
+    ).strip()
+    return token, proxy_url
+
+
+def get_apify_status(channel: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """Return Apify configuration status without exposing any secret token."""
+    ch = channel if isinstance(channel, dict) else {}
+    token, proxy_url = _resolve_apify_config(ch)
+    if proxy_url:
+        source = "proxy"
+    elif str(ch.get("_apify_token") or "").strip():
+        source = "saved"
+    elif str(os.environ.get("APIFY_API_TOKEN") or "").strip():
+        source = "env"
+    elif token:
+        source = "saved"
+    else:
+        source = "none"
+    return {
+        "apify_configured": bool(token or proxy_url),
+        "apify_source": source,
+    }
+
+
+def _call_apify_actor(
+    actor_id: str,
+    actor_input: dict[str, Any],
+    token: str = "",
+    proxy_url: str = "",
+    timeout_sec: float = 45.0,
+) -> list[dict[str, Any]]:
+    """Run an Apify actor synchronously via proxy or REST API, returning dataset items."""
+    clean_proxy = str(proxy_url or "").strip()
+    clean_token = str(token or "").strip()
+    if clean_proxy:
+        target_url = clean_proxy
+        payload: dict[str, Any] = {"actor_id": actor_id, "input": actor_input}
+    elif clean_token:
+        safe_actor = quote(str(actor_id).strip(), safe="~")
+        safe_token = quote(clean_token, safe="")
+        target_url = (
+            f"https://api.apify.com/v2/acts/{safe_actor}"
+            f"/run-sync-get-dataset-items?token={safe_token}&timeout=40"
+        )
+        payload = actor_input
+    else:
+        return []
+
+    body = json.dumps(payload).encode("utf-8")
+    req = Request(
+        target_url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": _USER_AGENT,
+        },
+    )
+    try:
+        with urlopen(req, timeout=timeout_sec) as resp:
+            raw = resp.read(10_485_760)
+        data = json.loads(raw.decode("utf-8", errors="replace"))
+    except HTTPError as exc:
+        logger.debug("Apify actor %s HTTP error: %s", actor_id, exc.code)
+        return []
+    except Exception as exc:
+        logger.debug("Apify actor %s failed: %s", actor_id, type(exc).__name__)
+        return []
+
+    if isinstance(data, list):
+        return [item for item in data if isinstance(item, dict)]
+    if isinstance(data, dict) and isinstance(data.get("items"), list):
+        return [item for item in data["items"] if isinstance(item, dict)]
+    return []
+
+
+def _normalize_apify_instagram_item(
+    item: dict[str, Any],
+    default_author_handle: str,
+    tag_or_loc: Optional[str] = None,
+) -> dict[str, Any]:
+    """Normalize an Apify Instagram scraper item into a candidate post dict."""
+    item_url = str(item.get("url") or "").strip()
+    short_code = str(item.get("shortCode") or item.get("shortcode") or "").strip()
+    if not item_url and short_code:
+        item_url = f"https://www.instagram.com/p/{short_code}/"
+
+    cap_parts: list[str] = []
+    base_cap = str(item.get("caption") or "").strip()
+    if base_cap:
+        cap_parts.append(base_cap)
+    hashtags_raw = item.get("hashtags")
+    if isinstance(hashtags_raw, list):
+        tags_str = " ".join(
+            f"#{str(h).strip().lstrip('#')}" for h in hashtags_raw if str(h or "").strip()
+        )
+        if tags_str:
+            cap_parts.append(tags_str)
+    elif isinstance(hashtags_raw, str) and hashtags_raw.strip():
+        cap_parts.append(hashtags_raw.strip())
+    loc_name = str(item.get("locationName") or "").strip()
+    if loc_name:
+        cap_parts.append(loc_name)
+    full_caption = "\n".join(cap_parts).strip()
+
+    ts_raw = item.get("timestamp")
+    post_date = (
+        parse_iso_date(ts_raw)
+        or _parse_epoch_date(ts_raw)
+        or extract_post_date("", full_caption, extra_dict=item)
+    )
+
+    product_type = str(item.get("productType") or "").strip().lower()
+    item_type = str(item.get("type") or "").strip()
+    if product_type == "clips" or "/reel/" in item_url.lower():
+        content_type = "reel"
+    elif item_type == "Video":
+        content_type = "video"
+    else:
+        content_type = "post"
+
+    owner = str(item.get("ownerUsername") or "").strip().lstrip("@")
+    cand_author = f"@{owner}" if owner else default_author_handle
+
+    img_url = str(item.get("displayUrl") or "").strip() or None
+    if not img_url and isinstance(item.get("images"), list) and item["images"]:
+        first_img = item["images"][0]
+        if isinstance(first_img, str) and first_img.strip():
+            img_url = first_img.strip()
+        elif isinstance(first_img, dict) and first_img.get("url"):
+            img_url = str(first_img["url"]).strip() or None
+
+    return {
+        "url": item_url,
+        "caption": full_caption,
+        "author_handle": cand_author,
+        "content_type": content_type,
+        "post_date": post_date,
+        "raw_html": "",
+        "img_url": img_url,
+        "img_bytes": None,
+        "extra_dict": item,
+        "hashtag_or_location": tag_or_loc,
+    }
+
+
+def _normalize_apify_tiktok_item(
+    item: dict[str, Any],
+    default_author_handle: str,
+    tag_or_loc: Optional[str] = None,
+) -> dict[str, Any]:
+    """Normalize an Apify TikTok scraper item into a candidate post dict."""
+    item_url = str(item.get("webVideoUrl") or item.get("url") or "").strip()
+    caption = str(item.get("text") or item.get("desc") or "").strip()
+    post_date = (
+        parse_iso_date(item.get("createTimeISO"))
+        or _parse_epoch_date(item.get("createTime"))
+        or extract_post_date("", caption, extra_dict=item)
+    )
+
+    author_meta = item.get("authorMeta") if isinstance(item.get("authorMeta"), dict) else {}
+    tt_name = str(author_meta.get("name") or author_meta.get("nickName") or "").strip().lstrip("@")
+    cand_author = f"@{tt_name}" if tt_name else default_author_handle
+
+    video_meta = item.get("videoMeta") if isinstance(item.get("videoMeta"), dict) else {}
+    img_url = str(video_meta.get("coverUrl") or "").strip() or None
+    if not img_url and isinstance(item.get("covers"), list) and item["covers"]:
+        first_cover = str(item["covers"][0] or "").strip()
+        if first_cover:
+            img_url = first_cover
+
+    return {
+        "url": item_url,
+        "caption": caption,
+        "author_handle": cand_author,
+        "content_type": "tiktok",
+        "post_date": post_date,
+        "raw_html": "",
+        "img_url": img_url,
+        "img_bytes": None,
+        "extra_dict": item,
+        "hashtag_or_location": tag_or_loc,
+    }
+
+
+def _collect_apify_candidates(
+    platform: str,
+    raw_handle: str,
+    author_handle: str,
+    tag_or_loc: Optional[str],
+    start_date: Optional[date],
+    end_date: Optional[date],
+    token: str = "",
+    proxy_url: str = "",
+) -> tuple[list[dict[str, Any]], int]:
+    """Collect real Instagram/TikTok/hashtag/location candidates via Apify actors."""
+    candidates: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+
+    def _add_candidate(cand: dict[str, Any]) -> None:
+        if len(candidates) >= _MAX_SOCIAL_CANDIDATES:
+            return
+        u = str(cand.get("url") or "").strip()
+        if u and u in seen_urls:
+            return
+        if u:
+            seen_urls.add(u)
+        candidates.append(cand)
+
+    if platform == "instagram":
+        clean_handle = raw_handle.lstrip("@").strip()
+        if clean_handle and clean_handle != "organizer":
+            ig_input: dict[str, Any] = {
+                "directUrls": [f"https://www.instagram.com/{clean_handle}/"],
+                "resultsType": "posts",
+                "resultsLimit": 12,
+            }
+            if start_date is not None:
+                ig_input["onlyPostsNewerThan"] = start_date.isoformat()
+            for item in _call_apify_actor("apify~instagram-scraper", ig_input, token=token, proxy_url=proxy_url):
+                _add_candidate(_normalize_apify_instagram_item(item, author_handle, tag_or_loc))
+
+    elif platform == "tiktok":
+        clean_handle = raw_handle.lstrip("@").strip()
+        if clean_handle and clean_handle != "organizer":
+            tt_input: dict[str, Any] = {
+                "profiles": [clean_handle],
+                "resultsPerPage": 12,
+            }
+            if start_date is not None:
+                tt_input["oldestPostDateUnified"] = start_date.isoformat()
+            for item in _call_apify_actor("clockworks~tiktok-scraper", tt_input, token=token, proxy_url=proxy_url):
+                _add_candidate(_normalize_apify_tiktok_item(item, author_handle, tag_or_loc))
+
+    elif platform == "hashtag":
+        clean_tag = (tag_or_loc or raw_handle or "").lstrip("#@").strip()
+        if clean_tag:
+            ig_tag_input: dict[str, Any] = {"hashtags": [clean_tag], "resultsLimit": 10}
+            for item in _call_apify_actor(
+                "apify~instagram-hashtag-scraper", ig_tag_input, token=token, proxy_url=proxy_url
+            ):
+                _add_candidate(_normalize_apify_instagram_item(item, author_handle, tag_or_loc))
+
+            tt_tag_input: dict[str, Any] = {"hashtags": [clean_tag], "resultsPerPage": 6}
+            for item in _call_apify_actor("clockworks~tiktok-scraper", tt_tag_input, token=token, proxy_url=proxy_url):
+                _add_candidate(_normalize_apify_tiktok_item(item, author_handle, tag_or_loc))
+
+    elif platform == "location":
+        location_str = (tag_or_loc or raw_handle or "").strip()
+        if location_str:
+            loc_input: dict[str, Any] = {
+                "search": location_str,
+                "searchType": "place",
+                "searchLimit": 3,
+                "resultsType": "posts",
+                "resultsLimit": 12,
+            }
+            for item in _call_apify_actor("apify~instagram-scraper", loc_input, token=token, proxy_url=proxy_url):
+                _add_candidate(_normalize_apify_instagram_item(item, author_handle, tag_or_loc))
+
+    downloaded = 0
+    for cand in candidates:
+        if downloaded >= 10:
+            break
+        img_url = cand.get("img_url")
+        if img_url and cand.get("img_bytes") is None:
+            raw_img = _fetch_bytes(str(img_url), max_bytes=_MAX_IMG_BYTES, timeout=4.0)
+            if raw_img:
+                cand["img_bytes"] = raw_img
+                downloaded += 1
+
+    return candidates, len(candidates)
 
 
 def _is_direct_post_url(platform: str, url: str) -> bool:
@@ -1769,17 +2088,33 @@ def _scan_social_or_tag(
             }
         ]
     else:
-        candidates, items_scanned = _collect_social_candidates(
-            platform=platform,
-            base_url=base_url,
-            raw_handle=raw_handle,
-            author_handle=author_handle,
-            tag_or_loc=tag_or_loc,
-            default_content_type=content_type,
-            brands=brands,
-            start_date=start_date,
-            end_date=end_date,
-        )
+        candidates = []
+        is_direct = bool(base_url and _is_direct_post_url(platform, base_url))
+        token, proxy_url = _resolve_apify_config(channel)
+        if not is_direct and (token or proxy_url):
+            candidates, items_scanned = _collect_apify_candidates(
+                platform=platform,
+                raw_handle=raw_handle,
+                author_handle=author_handle,
+                tag_or_loc=tag_or_loc,
+                start_date=start_date,
+                end_date=end_date,
+                token=token,
+                proxy_url=proxy_url,
+            )
+        if not candidates:
+            candidates, fallback_scanned = _collect_social_candidates(
+                platform=platform,
+                base_url=base_url,
+                raw_handle=raw_handle,
+                author_handle=author_handle,
+                tag_or_loc=tag_or_loc,
+                default_content_type=content_type,
+                brands=brands,
+                start_date=start_date,
+                end_date=end_date,
+            )
+            items_scanned += fallback_scanned
         if not candidates and sample_text.strip():
             candidates = [
                 {

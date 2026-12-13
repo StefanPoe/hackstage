@@ -12,6 +12,7 @@ import {
   Plus,
   Radar,
   RefreshCw,
+  Settings,
   Trash2,
   Upload,
   X,
@@ -102,6 +103,13 @@ function isDateRangePlatform(platform: ChannelPlatform): boolean {
     platform === "hashtag" ||
     platform === "location"
   );
+}
+
+interface ScraperConfig {
+  apify_configured: boolean;
+  apify_source: "proxy" | "env" | "saved" | "none";
+  proxy_url: string | null;
+  token_preview: string | null;
 }
 
 interface ChannelScanResponse {
@@ -209,6 +217,12 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
 
+  const [scraperConfig, setScraperConfig] = useState<ScraperConfig | null>(null);
+  const [configDrawerOpen, setConfigDrawerOpen] = useState(false);
+  const [apifyTokenInput, setApifyTokenInput] = useState("");
+  const [apifyProxyInput, setApifyProxyInput] = useState("");
+  const [savingConfig, setSavingConfig] = useState(false);
+
   const markImageFailed = useCallback((url: string) => {
     setFailedImages((prev) => {
       if (prev.has(url)) return prev;
@@ -222,14 +236,16 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
 
   const loadAll = useCallback(async () => {
     try {
-      const [chRes, scRes, tsRes] = await Promise.all([
+      const [chRes, scRes, tsRes, cfgRes] = await Promise.all([
         fetch("/api/channels"),
         fetch("/api/channels/social-captures?limit=100"),
         fetch("/api/channels/livestream-timestamps?limit=100"),
+        fetch("/api/channels/scraper-config"),
       ]);
       if (chRes.ok) setChannels((await chRes.json()) as EventChannel[]);
       if (scRes.ok) setCaptures((await scRes.json()) as SocialCapture[]);
       if (tsRes.ok) setTimestamps((await tsRes.json()) as LivestreamTimestamp[]);
+      if (cfgRes.ok) setScraperConfig((await cfgRes.json()) as ScraperConfig);
       setFailedImages(new Set());
     } catch {
       setErrorBanner("Could not reach channel scraper API.");
@@ -239,6 +255,82 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const handleToggleConfigDrawer = () => {
+    setConfigDrawerOpen((prev) => {
+      const next = !prev;
+      if (next && scraperConfig?.proxy_url && !apifyProxyInput) {
+        setApifyProxyInput(scraperConfig.proxy_url);
+      }
+      return next;
+    });
+  };
+
+  const handleSaveScraperConfig = async (e: FormEvent) => {
+    e.preventDefault();
+    setSavingConfig(true);
+    setErrorBanner(null);
+    setStatusBanner(null);
+    try {
+      const res = await fetch("/api/channels/scraper-config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apify_token: apifyTokenInput.trim() || null,
+          apify_proxy_url: apifyProxyInput.trim() || null,
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        throw new Error(err.detail ?? "Failed to save scraper config");
+      }
+      const updated = (await res.json()) as ScraperConfig;
+      setScraperConfig(updated);
+      setApifyTokenInput("");
+      setApifyProxyInput(updated.proxy_url ?? "");
+      setConfigDrawerOpen(false);
+      setStatusBanner(
+        updated.apify_configured
+          ? `Scraper engine updated: Apify Live Active (${updated.apify_source}).`
+          : "Scraper engine set to Zero-Key Mode."
+      );
+      await loadAll();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Failed to save scraper config");
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleClearScraperConfig = async () => {
+    setSavingConfig(true);
+    setErrorBanner(null);
+    setStatusBanner(null);
+    try {
+      const res = await fetch("/api/channels/scraper-config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clear_token: true,
+          clear_proxy: true,
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { detail?: string };
+        throw new Error(err.detail ?? "Failed to clear scraper config");
+      }
+      const updated = (await res.json()) as ScraperConfig;
+      setScraperConfig(updated);
+      setApifyTokenInput("");
+      setApifyProxyInput("");
+      setStatusBanner("Cleared saved Apify credentials.");
+      await loadAll();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : "Failed to clear scraper config");
+    } finally {
+      setSavingConfig(false);
+    }
+  };
 
   const handleAddChannel = async (e: FormEvent) => {
     e.preventDefault();
@@ -532,6 +624,92 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           <RefreshCw className={`h-3.5 w-3.5 ${scanningAll ? "animate-spin" : ""}`} strokeWidth={1.5} />
           {scanningAll ? "Scanning All..." : "Scan All Channels"}
         </button>
+      </div>
+
+      {/* Scraper Engine Bar */}
+      <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+              Scraper Engine
+            </span>
+            {scraperConfig?.apify_configured ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Apify Live Active ({scraperConfig.apify_source})
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2F2D2A] bg-[#242320] px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
+                Zero-Key Mode (Public RSS + Direct URL/CV)
+              </span>
+            )}
+            {scraperConfig?.token_preview && (
+              <span className="font-mono text-[11px] text-zinc-500">
+                {scraperConfig.token_preview}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleToggleConfigDrawer}
+            className="inline-flex items-center gap-1.5 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
+          >
+            <Settings className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Configure Apify
+          </button>
+        </div>
+
+        {configDrawerOpen && (
+          <form
+            onSubmit={(e) => void handleSaveScraperConfig(e)}
+            className="grid grid-cols-1 gap-3 border-t border-[#2F2D2A] pt-3 md:grid-cols-12"
+          >
+            <div className="md:col-span-5">
+              <label className="mb-1 block text-[11px] font-medium text-zinc-400">
+                Apify API Token
+              </label>
+              <input
+                type="password"
+                value={apifyTokenInput}
+                onChange={(e) => setApifyTokenInput(e.target.value)}
+                placeholder="apify_api_..."
+                autoComplete="off"
+                className="w-full rounded-md border border-[#2F2D2A] bg-[#242320] px-3 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+              />
+            </div>
+            <div className="md:col-span-4">
+              <label className="mb-1 block text-[11px] font-medium text-zinc-400">
+                Apify Proxy URL <span className="text-zinc-500">(optional)</span>
+              </label>
+              <input
+                type="url"
+                value={apifyProxyInput}
+                onChange={(e) => setApifyProxyInput(e.target.value)}
+                placeholder="https://...workers.dev"
+                className="w-full rounded-md border border-[#2F2D2A] bg-[#242320] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+              />
+            </div>
+            <div className="flex items-end gap-2 md:col-span-3">
+              <button
+                type="submit"
+                disabled={savingConfig || (!apifyTokenInput.trim() && !apifyProxyInput.trim())}
+                className="inline-flex flex-1 items-center justify-center rounded-none bg-[#726E97] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
+              >
+                {savingConfig ? "Saving..." : "Save Config"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleClearScraperConfig()}
+                disabled={savingConfig}
+                className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-[#363430] hover:text-rose-300 disabled:opacity-50"
+              >
+                Clear
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* Add Channel Form */}
