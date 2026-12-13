@@ -29,7 +29,7 @@ import type {
 } from "../types/contracts";
 import { LiveVideoMonitor } from "../components/LiveVideoMonitor";
 
-type InputTab = "live" | "archive" | "sources";
+type InputTab = "live" | "archive";
 
 interface CvStatusResponse {
   module: string;
@@ -735,7 +735,7 @@ export function ComputerVisionPage() {
         </div>
       </section>
 
-      {/* 3-Tab CV Console */}
+      {/* 2-Tab CV Console */}
       <section className="overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
         {/* Tab Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
@@ -748,7 +748,6 @@ export function ComputerVisionPage() {
                   label: "Archive Footage & Upload",
                   icon: Upload,
                 },
-                { id: "sources", label: "Active Sources", icon: Monitor },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -766,11 +765,6 @@ export function ComputerVisionPage() {
                 >
                   <Icon className="h-4 w-4" strokeWidth={1.5} />
                   {tab.label}
-                  {tab.id === "sources" && (
-                    <span className="rounded border border-[#2F2D2A] bg-[#151412] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 tabular-nums">
-                      {cctvSources.length}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -785,73 +779,80 @@ export function ComputerVisionPage() {
 
         {/* TAB 1: Live CCTV & Webcam */}
         {activeTab === "live" && (
-          <div className="space-y-4 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                <span className="text-xs font-medium text-zinc-100">
-                  Live webcam &amp; CCTV monitor
-                </span>
+          <div className="grid grid-cols-1 divide-y divide-[#2F2D2A] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+            {/* Left Sidebar: Camera Config & Attribution */}
+            <div className="space-y-4 p-4 lg:col-span-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                  <span className="text-xs font-medium text-zinc-100">
+                    Live webcam &amp; CCTV monitor
+                  </span>
+                </div>
                 <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
                   1.5s auto-scan
                 </span>
               </div>
 
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                    Camera label
+                  </label>
+                  <input
+                    type="text"
+                    value={cameraLabel}
+                    onChange={(e) => setCameraLabel(e.target.value)}
+                    placeholder="Main Stage Webcam"
+                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                    Stand crowd attribution (optional)
+                  </label>
+                  <select
+                    value={cameraStandBrandId}
+                    onChange={(e) => setCameraStandBrandId(e.target.value)}
+                    className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                  >
+                    <option value="">Auto-detect logos only</option>
+                    {brands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        Count stand crowd for: {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={openAddCameraModal}
-                className="inline-flex items-center gap-1.5 rounded-none bg-[#726E97] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
               >
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add New Camera
               </button>
             </div>
 
-            {/* Camera Config Inputs */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                  Camera label
-                </label>
-                <input
-                  type="text"
-                  value={cameraLabel}
-                  onChange={(e) => setCameraLabel(e.target.value)}
-                  placeholder="Main Stage Webcam"
-                  className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+            {/* Right: Compact LiveVideoMonitor Preview */}
+            <div className="p-4 lg:col-span-8">
+              <div className="mx-auto max-w-2xl">
+                <LiveVideoMonitor
+                  mode="webcam"
+                  source={webcamSourceObj}
+                  brandId={cameraStandBrandId || undefined}
+                  brandName={selectedWebcamBrandName}
+                  onDetection={() => void fetchAll()}
+                  onSourceUpdated={(upd) =>
+                    setSources((prev) =>
+                      prev.map((s) => (s.id === upd.id ? upd : s)),
+                    )
+                  }
                 />
               </div>
-              <div>
-                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
-                  Stand crowd attribution (optional)
-                </label>
-                <select
-                  value={cameraStandBrandId}
-                  onChange={(e) => setCameraStandBrandId(e.target.value)}
-                  className="w-full rounded border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
-                >
-                  <option value="">Auto-detect logos only</option>
-                  {brands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      Count stand crowd for: {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
-
-            <LiveVideoMonitor
-              mode="webcam"
-              source={webcamSourceObj}
-              brandId={cameraStandBrandId || undefined}
-              brandName={selectedWebcamBrandName}
-              onDetection={() => void fetchAll()}
-              onSourceUpdated={(upd) =>
-                setSources((prev) =>
-                  prev.map((s) => (s.id === upd.id ? upd : s)),
-                )
-              }
-            />
           </div>
         )}
 
@@ -1023,30 +1024,31 @@ export function ComputerVisionPage() {
           </div>
         )}
 
-        {/* TAB 3: Active Sources — CCTV Fleet Control Room */}
-        {activeTab === "sources" && (
-          <div>
-            {/* Fleet Control Room Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F2D2A] bg-[#151412] px-4 py-3">
-              <div className="flex items-center gap-2">
-                <Monitor className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                <span className="text-xs font-medium text-zinc-100">
-                  CCTV Fleet Control Room
-                </span>
-                <span className="rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
-                  {liveCctvCount} live / {cctvSources.length} total
-                </span>
-              </div>
+      </section>
 
-              <button
-                type="button"
-                onClick={openAddCameraModal}
-                className="inline-flex items-center gap-1.5 rounded-none bg-[#726E97] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
-              >
-                <Plus className="h-4 w-4" strokeWidth={1.5} />
-                Add New Camera
-              </button>
-            </div>
+      {/* Active Sources — CCTV Fleet Control Room (Always Visible) */}
+      <section className="overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#726E97] bg-[#1E1D1B]">
+        {/* Fleet Control Room Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Monitor className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+            <span className="text-xs font-medium text-zinc-100">
+              Active Sources — CCTV Fleet Control Room
+            </span>
+            <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
+              {liveCctvCount} live / {cctvSources.length} total
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={openAddCameraModal}
+            className="inline-flex items-center gap-1.5 rounded-none bg-[#726E97] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.5} />
+            Add New Camera
+          </button>
+        </div>
 
             {cctvSources.length === 0 ? (
               <div className="px-4 py-12 text-center">
@@ -1393,8 +1395,6 @@ export function ComputerVisionPage() {
                 </div>
               </div>
             )}
-          </div>
-        )}
       </section>
 
       {/* Live Detection Stream Table */}
