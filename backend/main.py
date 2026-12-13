@@ -39,6 +39,7 @@ app.add_middleware(
         "http://localhost:4173",
         "http://127.0.0.1:4173",
     ],
+    allow_origin_regex=r"https://.*\.trycloudflare\.com",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -175,7 +176,7 @@ async def websocket_events(websocket: WebSocket) -> None:
 FRONTEND_DIST_DIR = (Path(__file__).resolve().parent.parent / "frontend" / "dist").resolve()
 
 if (FRONTEND_DIST_DIR / "index.html").is_file():
-    @app.get("/{full_path:path}")
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
     async def serve_spa(full_path: str) -> FileResponse:
         if full_path.startswith(("api/", "media/", "ws/")) or full_path in ("api", "media", "ws"):
             raise HTTPException(status_code=404, detail="Not found")
