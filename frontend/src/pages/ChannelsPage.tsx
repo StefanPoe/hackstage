@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowLeft, Camera, Radar, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Radar } from "lucide-react";
 import { ChannelScraperPanel } from "../components/ChannelScraperPanel";
 
 export function ChannelsPage() {
@@ -27,23 +27,6 @@ export function ChannelsPage() {
               locations with proof screenshots and livestream timestamps.
             </p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/cv"
-            className="inline-flex items-center gap-2 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6]"
-          >
-            <Camera className="h-4 w-4 text-white" strokeWidth={1.5} />
-            Computer Vision
-          </Link>
-          <Link
-            to="/status"
-            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
-          >
-            <ShieldCheck className="h-4 w-4 text-white" strokeWidth={1.5} />
-            Brands
-          </Link>
         </div>
       </div>
 

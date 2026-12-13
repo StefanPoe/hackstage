@@ -105,6 +105,36 @@ function isDateRangePlatform(platform: ChannelPlatform): boolean {
   );
 }
 
+function getRelatedPlatforms(selected: ChannelPlatform): ChannelPlatform[] {
+  switch (selected) {
+    case "instagram":
+      return ["instagram", "hashtag", "location"];
+    case "tiktok":
+      return ["tiktok", "hashtag", "location"];
+    case "youtube":
+      return ["youtube"];
+    case "hashtag":
+      return ["hashtag"];
+    case "location":
+      return ["location"];
+  }
+}
+
+function getPlatformScopeLabel(selected: ChannelPlatform): string {
+  switch (selected) {
+    case "instagram":
+      return "Instagram · incl. #hashtags & locations";
+    case "tiktok":
+      return "TikTok · incl. #hashtags & locations";
+    case "youtube":
+      return "YouTube";
+    case "hashtag":
+      return "#Hashtag (Instagram & TikTok)";
+    case "location":
+      return "Location (Instagram & TikTok)";
+  }
+}
+
 interface ScraperConfig {
   apify_configured: boolean;
   apify_source: "proxy" | "env" | "saved" | "none";
@@ -558,44 +588,91 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
     }
   };
 
+  const relatedPlatforms = useMemo(() => getRelatedPlatforms(platform), [platform]);
+  const scopeLabel = getPlatformScopeLabel(platform);
+
+  const platformCounts = useMemo(() => {
+    const counts: Record<ChannelPlatform, number> = {
+      instagram: 0,
+      youtube: 0,
+      tiktok: 0,
+      hashtag: 0,
+      location: 0,
+    };
+    for (const c of channels) {
+      counts[c.platform] = (counts[c.platform] ?? 0) + 1;
+    }
+    return counts;
+  }, [channels]);
+
+  const visibleChannels = useMemo(
+    () => channels.filter((c) => relatedPlatforms.includes(c.platform)),
+    [channels, relatedPlatforms]
+  );
+
+  const scopedCaptures = useMemo(
+    () => captures.filter((c) => relatedPlatforms.includes(c.platform as ChannelPlatform)),
+    [captures, relatedPlatforms]
+  );
+
+  const scopedTimestamps = useMemo(() => {
+    const channelPlatformMap = new Map<string, ChannelPlatform>();
+    for (const ch of channels) {
+      channelPlatformMap.set(ch.id, ch.platform);
+    }
+    return timestamps.filter((ts) => {
+      if (!ts.channel_id) return true;
+      const chPlatform = channelPlatformMap.get(ts.channel_id);
+      return !chPlatform || chPlatform === "youtube";
+    });
+  }, [timestamps, channels]);
+
   const captureBrands = useMemo(() => {
     const map = new Map<string, string>();
-    for (const c of captures) {
+    for (const c of scopedCaptures) {
       if (!map.has(c.brand_id)) {
         map.set(c.brand_id, c.brand_name ?? c.brand_id);
       }
     }
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [captures]);
+  }, [scopedCaptures]);
 
   const timestampBrands = useMemo(() => {
     const map = new Map<string, string>();
-    for (const t of timestamps) {
+    for (const t of scopedTimestamps) {
       if (!map.has(t.brand_id)) {
         map.set(t.brand_id, t.brand_name ?? t.brand_id);
       }
     }
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [timestamps]);
+  }, [scopedTimestamps]);
 
   const filteredCaptures = useMemo(
     () =>
       captureBrandFilter === "all"
-        ? captures
-        : captures.filter((c) => c.brand_id === captureBrandFilter),
-    [captures, captureBrandFilter]
+        ? scopedCaptures
+        : scopedCaptures.filter((c) => c.brand_id === captureBrandFilter),
+    [scopedCaptures, captureBrandFilter]
   );
 
   const filteredTimestamps = useMemo(
     () =>
       timestampBrandFilter === "all"
-        ? timestamps
-        : timestamps.filter((t) => t.brand_id === timestampBrandFilter),
-    [timestamps, timestampBrandFilter]
+        ? scopedTimestamps
+        : scopedTimestamps.filter((t) => t.brand_id === timestampBrandFilter),
+    [scopedTimestamps, timestampBrandFilter]
   );
 
   const visibleCaptures = showAllCaptures ? filteredCaptures : filteredCaptures.slice(0, 6);
   const visibleTimestamps = showAllTimestamps ? filteredTimestamps : filteredTimestamps.slice(0, 8);
+
+  const handleSelectPlatform = (nextPlatform: ChannelPlatform) => {
+    setPlatform(nextPlatform);
+    setCaptureBrandFilter("all");
+    setTimestampBrandFilter("all");
+    setShowAllCaptures(false);
+    setShowAllTimestamps(false);
+  };
 
   return (
     <section className="space-y-6 rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] p-4">
@@ -721,7 +798,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
               <button
                 key={p.value}
                 type="button"
-                onClick={() => setPlatform(p.value)}
+                onClick={() => handleSelectPlatform(p.value)}
                 className={`inline-flex items-center gap-2 rounded-none px-3 py-2 text-xs font-medium transition-colors ${
                   active
                     ? "bg-[#7F557D] text-white hover:bg-[#8E628C]"
@@ -729,11 +806,33 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 }`}
               >
                 <PlatformIcon platform={p.value} />
-                {p.label}
+                <span>{p.label}</span>
+                <span
+                  className={`rounded-none border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                    active
+                      ? "border-white/25 bg-black/20 text-white"
+                      : "border-[#2F2D2A] bg-[#151412] text-zinc-400"
+                  }`}
+                >
+                  {platformCounts[p.value]}
+                </span>
               </button>
             );
           })}
         </div>
+
+        {(platform === "hashtag" || platform === "location") && (
+          <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+            <span className="rounded-none border border-[#2F2D2A] bg-[#242320] px-2 py-0.5 font-medium text-zinc-300">
+              Instagram &amp; TikTok
+            </span>
+            <span>
+              {platform === "hashtag"
+                ? "Tracked #hashtags are matched across both Instagram and TikTok feeds."
+                : "Tracked venue locations are matched across both Instagram and TikTok feeds."}
+            </span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <input
@@ -819,22 +918,29 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
 
       {/* Registered Channels List */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between text-xs text-zinc-400">
-          <span className="font-medium text-zinc-100 tabular-nums">
-            Registered Channels ({channels.length})
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-zinc-100 tabular-nums">
+              Registered Channels ({visibleChannels.length})
+            </span>
+            <span className="rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-0.5 text-[11px] text-zinc-300">
+              {scopeLabel}
+            </span>
+          </div>
           <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-            Total hits: {channels.reduce((acc, c) => acc + c.items_found, 0)}
+            Total hits: {visibleChannels.reduce((acc, c) => acc + c.items_found, 0)}
           </span>
         </div>
 
-        {channels.length === 0 ? (
+        {visibleChannels.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[#2F2D2A] bg-[#151412] p-6 text-center text-xs text-zinc-500">
-            No channels registered yet. Add an Instagram handle, YouTube livestream, TikTok handle, #hashtag, or location above.
+            {channels.length === 0
+              ? "No channels registered yet. Add an Instagram handle, YouTube livestream, TikTok handle, #hashtag, or location above."
+              : `No channels registered for ${scopeLabel} yet. Add one above or switch platform tabs.`}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {channels.map((ch) => {
+            {visibleChannels.map((ch) => {
               const meta = PLATFORMS.find((p) => p.value === ch.platform);
               const isScanning = scanningId === ch.id;
               const supportsDates = isDateRangePlatform(ch.platform);
@@ -1053,222 +1159,234 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
         )}
       </div>
 
-      {/* Captured Evidence: Social Screenshots & Livestream Timestamps */}
-      <div className="grid grid-cols-1 gap-4 pt-2 lg:grid-cols-2">
-        {/* Social Captures */}
-        <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="inline-flex items-center gap-2 text-xs font-medium text-zinc-100 tabular-nums">
-              <Camera className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-              Recent Social Captures ({filteredCaptures.length})
-            </h3>
-            <div className="flex items-center gap-2">
-              {captureBrands.length > 0 && (
-                <select
-                  value={captureBrandFilter}
-                  onChange={(e) => setCaptureBrandFilter(e.target.value)}
-                  aria-label="Filter social captures by brand"
-                  className="rounded-md border border-[#2F2D2A] bg-[#242320] px-2 py-1 text-[11px] text-zinc-200 focus:border-[#726E97] focus:outline-none"
-                >
-                  <option value="all">All brands</option>
-                  {captureBrands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {filteredCaptures.length > 6 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllCaptures((prev) => !prev)}
-                  className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
-                >
-                  {showAllCaptures ? "Show less" : `Show all (${filteredCaptures.length})`}
-                </button>
-              )}
+      {/* Captured Evidence: Scoped to Selected Platform */}
+      <div className="pt-2">
+        {platform === "youtube" ? (
+          /* Livestream Timestamps (Full-Width) */
+          <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="inline-flex items-center gap-2 text-xs font-medium text-zinc-100 tabular-nums">
+                  <Play className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                  Saved Livestream Timestamps ({filteredTimestamps.length})
+                </h3>
+                <span className="rounded-none border border-[#2F2D2A] bg-[#242320] px-2 py-0.5 text-[11px] text-zinc-300">
+                  {scopeLabel}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {timestampBrands.length > 0 && (
+                  <select
+                    value={timestampBrandFilter}
+                    onChange={(e) => setTimestampBrandFilter(e.target.value)}
+                    aria-label="Filter livestream timestamps by brand"
+                    className="rounded-md border border-[#2F2D2A] bg-[#242320] px-2 py-1 text-[11px] text-zinc-200 focus:border-[#726E97] focus:outline-none"
+                  >
+                    <option value="all">All brands</option>
+                    {timestampBrands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {filteredTimestamps.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllTimestamps((prev) => !prev)}
+                    className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
+                  >
+                    {showAllTimestamps ? "Show less" : `Show all (${filteredTimestamps.length})`}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
-          {filteredCaptures.length === 0 ? (
-            <p className="py-4 text-center text-xs text-zinc-500">
-              No social capture screenshots saved yet.
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {visibleCaptures.map((sc) => (
-                <div
-                  key={sc.id}
-                  className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#242320]"
-                >
-                  {sc.screenshot_url ? (
-                    failedImages.has(sc.screenshot_url) ? (
-                      <div className="flex h-28 flex-col items-center justify-center gap-1.5 border-b border-[#2F2D2A] bg-[#151412] px-3 text-center">
-                        <Camera className="h-4 w-4 text-zinc-500" strokeWidth={1.5} />
-                        <span className="text-[11px] text-zinc-400">
-                          Screenshot unavailable · Click Scan to refresh
-                        </span>
+            {filteredTimestamps.length === 0 ? (
+              <p className="py-4 text-center text-xs text-zinc-500">
+                No livestream timestamps logged yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {visibleTimestamps.map((ts) => {
+                  const methodBadge = getMethodBadge(ts.method);
+                  return (
+                    <div
+                      key={ts.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[#2F2D2A] bg-[#242320] px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
+                            {ts.brand_name ?? ts.brand_id}
+                          </span>
+                          <span
+                            className={`rounded border px-2 py-0.5 text-[11px] font-medium ${methodBadge.className}`}
+                            title={ts.method}
+                          >
+                            {methodBadge.label}
+                          </span>
+                          <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                            {Math.round(ts.confidence * 100)}%
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-xs text-zinc-100">{ts.livestream_title}</p>
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setLightboxCapture(sc)}
-                        className="group relative block w-full overflow-hidden bg-[#171614] text-left"
-                        aria-label={`Zoom screenshot for ${sc.brand_name ?? sc.brand_id}`}
-                      >
-                        <img
-                          src={sc.screenshot_url}
-                          alt={sc.caption || sc.author_handle}
-                          onError={() => {
-                            if (sc.screenshot_url) markImageFailed(sc.screenshot_url);
-                          }}
-                          className="h-28 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                        />
-                        <span className="absolute right-2 top-2 inline-flex items-center gap-1 border border-[#2F2D2A] bg-[#151412]/85 px-1.5 py-0.5 text-[10px] text-zinc-200 opacity-0 transition-opacity group-hover:opacity-100">
-                          <ZoomIn className="h-3 w-3" strokeWidth={1.5} />
-                          Zoom
-                        </span>
-                      </button>
-                    )
-                  ) : (
-                    <div className="flex h-20 items-center justify-center bg-[#1E1D1B] text-zinc-500">
-                      <PlatformIcon platform={sc.platform} className="h-5 w-5" />
-                    </div>
-                  )}
-                  <div className="space-y-1 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
-                        {sc.brand_name ?? sc.brand_id}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                          {Math.round(sc.confidence * 100)}%
-                        </span>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <a
+                          href={ts.deep_link_url || ts.livestream_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-3 py-1 font-mono text-xs text-white tabular-nums transition-colors hover:bg-[#807CA6]"
+                        >
+                          {ts.timestamp_label}
+                          <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                        </a>
                         <button
                           type="button"
-                          onClick={() => void handleDeleteCapture(sc.id)}
-                          aria-label={`Delete capture ${sc.id}`}
-                          className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
+                          onClick={() => void handleDeleteTimestamp(ts.id)}
+                          aria-label={`Delete timestamp ${ts.id}`}
+                          className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1.5 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
                         >
-                          <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
                       </div>
                     </div>
-                    <p className="truncate text-[11px] font-medium text-zinc-100">
-                      {sc.author_handle}{" "}
-                      <span className="text-zinc-500">· {sc.content_type}</span>
-                    </p>
-                    {sc.caption && (
-                      <p className="line-clamp-2 text-[11px] text-zinc-400">{sc.caption}</p>
-                    )}
-                    {sc.post_url && (
-                      <a
-                        href={sc.post_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition-colors hover:text-zinc-100 hover:underline"
-                      >
-                        View post <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Livestream Timestamps */}
-        <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="inline-flex items-center gap-2 text-xs font-medium text-zinc-100 tabular-nums">
-              <Play className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-              Saved Livestream Timestamps ({filteredTimestamps.length})
-            </h3>
-            <div className="flex items-center gap-2">
-              {timestampBrands.length > 0 && (
-                <select
-                  value={timestampBrandFilter}
-                  onChange={(e) => setTimestampBrandFilter(e.target.value)}
-                  aria-label="Filter livestream timestamps by brand"
-                  className="rounded-md border border-[#2F2D2A] bg-[#242320] px-2 py-1 text-[11px] text-zinc-200 focus:border-[#726E97] focus:outline-none"
-                >
-                  <option value="all">All brands</option>
-                  {timestampBrands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {filteredTimestamps.length > 8 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllTimestamps((prev) => !prev)}
-                  className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
-                >
-                  {showAllTimestamps ? "Show less" : `Show all (${filteredTimestamps.length})`}
-                </button>
-              )}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-
-          {filteredTimestamps.length === 0 ? (
-            <p className="py-4 text-center text-xs text-zinc-500">
-              No livestream timestamps logged yet.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {visibleTimestamps.map((ts) => {
-                const methodBadge = getMethodBadge(ts.method);
-                return (
-                  <div
-                    key={ts.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-[#2F2D2A] bg-[#242320] px-3 py-2"
+        ) : (
+          /* Social Captures (Full-Width) */
+          <div className="space-y-3 rounded-lg border border-[#2F2D2A] bg-[#151412] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="inline-flex items-center gap-2 text-xs font-medium text-zinc-100 tabular-nums">
+                  <Camera className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                  Recent Social Captures ({filteredCaptures.length})
+                </h3>
+                <span className="rounded-none border border-[#2F2D2A] bg-[#242320] px-2 py-0.5 text-[11px] text-zinc-300">
+                  {scopeLabel}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {captureBrands.length > 0 && (
+                  <select
+                    value={captureBrandFilter}
+                    onChange={(e) => setCaptureBrandFilter(e.target.value)}
+                    aria-label="Filter social captures by brand"
+                    className="rounded-md border border-[#2F2D2A] bg-[#242320] px-2 py-1 text-[11px] text-zinc-200 focus:border-[#726E97] focus:outline-none"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
-                          {ts.brand_name ?? ts.brand_id}
-                        </span>
-                        <span
-                          className={`rounded border px-2 py-0.5 text-[11px] font-medium ${methodBadge.className}`}
-                          title={ts.method}
-                        >
-                          {methodBadge.label}
-                        </span>
-                        <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
-                          {Math.round(ts.confidence * 100)}%
-                        </span>
-                      </div>
-                      <p className="mt-1 truncate text-xs text-zinc-100">{ts.livestream_title}</p>
-                    </div>
+                    <option value="all">All brands</option>
+                    {captureBrands.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {filteredCaptures.length > 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCaptures((prev) => !prev)}
+                    className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition-colors hover:bg-[#363430]"
+                  >
+                    {showAllCaptures ? "Show less" : `Show all (${filteredCaptures.length})`}
+                  </button>
+                )}
+              </div>
+            </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      <a
-                        href={ts.deep_link_url || ts.livestream_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-3 py-1 font-mono text-xs text-white tabular-nums transition-colors hover:bg-[#807CA6]"
-                      >
-                        {ts.timestamp_label}
-                        <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteTimestamp(ts.id)}
-                        aria-label={`Delete timestamp ${ts.id}`}
-                        className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1.5 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      </button>
+            {filteredCaptures.length === 0 ? (
+              <p className="py-4 text-center text-xs text-zinc-500">
+                No social capture screenshots saved for {scopeLabel} yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleCaptures.map((sc) => (
+                  <div
+                    key={sc.id}
+                    className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#242320]"
+                  >
+                    {sc.screenshot_url ? (
+                      failedImages.has(sc.screenshot_url) ? (
+                        <div className="flex h-28 flex-col items-center justify-center gap-1.5 border-b border-[#2F2D2A] bg-[#151412] px-3 text-center">
+                          <Camera className="h-4 w-4 text-zinc-500" strokeWidth={1.5} />
+                          <span className="text-[11px] text-zinc-400">
+                            Screenshot unavailable · Click Scan to refresh
+                          </span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setLightboxCapture(sc)}
+                          className="group relative block w-full overflow-hidden bg-[#171614] text-left"
+                          aria-label={`Zoom screenshot for ${sc.brand_name ?? sc.brand_id}`}
+                        >
+                          <img
+                            src={sc.screenshot_url}
+                            alt={sc.caption || sc.author_handle}
+                            onError={() => {
+                              if (sc.screenshot_url) markImageFailed(sc.screenshot_url);
+                            }}
+                            className="h-28 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                          />
+                          <span className="absolute right-2 top-2 inline-flex items-center gap-1 border border-[#2F2D2A] bg-[#151412]/85 px-1.5 py-0.5 text-[10px] text-zinc-200 opacity-0 transition-opacity group-hover:opacity-100">
+                            <ZoomIn className="h-3 w-3" strokeWidth={1.5} />
+                            Zoom
+                          </span>
+                        </button>
+                      )
+                    ) : (
+                      <div className="flex h-20 items-center justify-center bg-[#1E1D1B] text-zinc-500">
+                        <PlatformIcon platform={sc.platform} className="h-5 w-5" />
+                      </div>
+                    )}
+                    <div className="space-y-1 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 text-[11px] font-medium text-zinc-100">
+                          {sc.brand_name ?? sc.brand_id}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                            {Math.round(sc.confidence * 100)}%
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCapture(sc.id)}
+                            aria-label={`Delete capture ${sc.id}`}
+                            className="rounded-none border border-[#3F3D38] bg-[#2A2926] p-1 text-zinc-400 transition-colors hover:bg-[#363430] hover:text-rose-300"
+                          >
+                            <Trash2 className="h-3 w-3" strokeWidth={1.5} />
+                          </button>
+                        </div>
+                      </div>
+                      <p className="truncate text-[11px] font-medium text-zinc-100">
+                        {sc.author_handle}{" "}
+                        <span className="text-zinc-500">· {sc.content_type}</span>
+                      </p>
+                      {sc.caption && (
+                        <p className="line-clamp-2 text-[11px] text-zinc-400">{sc.caption}</p>
+                      )}
+                      {sc.post_url && (
+                        <a
+                          href={sc.post_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition-colors hover:text-zinc-100 hover:underline"
+                        >
+                          View post <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                        </a>
+                      )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Proof Screenshot Lightbox Modal */}
