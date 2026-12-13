@@ -67,7 +67,7 @@ const HEALTH_STYLE: Record<BrandHealth, { label: string; cls: string; dot: strin
 };
 
 const inputCls =
-  "w-full rounded-md border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#7F557D] focus:outline-none";
+  "w-full rounded-md border border-white/[0.08] bg-[#141311] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#7F557D] focus:outline-none";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -130,10 +130,10 @@ function Panel({
 }) {
   return (
     <section
-      className="flex flex-col overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 bg-[#1E1D1B]"
+      className="flex flex-col overflow-hidden rounded-lg border border-white/[0.07] border-t-2 bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
       style={{ borderTopColor: accent }}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] bg-[#22211F] px-4 py-3">
         <div className="flex items-center gap-2 text-xs font-medium text-zinc-100">
           {icon}
           {title}
@@ -151,12 +151,12 @@ function BrandAvatar({ brand }: { brand: BrandProgress }) {
       <img
         src={brand.logo_url}
         alt={`${brand.name} logo`}
-        className="h-10 w-10 shrink-0 rounded-md border border-[#2F2D2A] bg-[#151412] object-contain"
+        className="h-10 w-10 shrink-0 rounded-md border border-white/[0.07] bg-[#141311] object-contain"
       />
     );
   }
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] font-mono text-sm font-semibold text-zinc-100">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/[0.07] bg-[#141311] font-mono text-sm font-semibold text-zinc-100 tabular-nums">
       {brand.name.slice(0, 1).toUpperCase()}
     </div>
   );
@@ -181,7 +181,7 @@ export function EventPeriodBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] tabular-nums ${
+      className={`inline-flex items-center gap-1 rounded border border-white/[0.06] bg-[#141311] px-2 py-1 font-mono text-[11px] tabular-nums ${
         hasRange ? "text-zinc-300" : "text-zinc-500"
       }`}
       title={hasRange ? "Brand event period" : "Default 24h rolling window"}
@@ -206,7 +206,7 @@ export function KpiBreakdownDrawer({
 
   if (!bd) {
     return (
-      <div className="rounded-none border border-[#2F2D2A] bg-[#151412] px-3 py-2 font-mono text-[11px] text-zinc-500">
+      <div className="rounded-none border border-white/[0.07] bg-[#141311] px-3 py-2 font-mono text-[11px] text-zinc-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
         Detailed KPI breakdown unavailable for this brand yet.
       </div>
     );
@@ -215,7 +215,7 @@ export function KpiBreakdownDrawer({
   if (openKey === "logo") {
     const cams = bd.logo_screentime.cameras;
     return (
-      <div className="space-y-2 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+      <div className="space-y-2 rounded-none border border-white/[0.07] bg-[#141311] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
         <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
           <span>Logo Screentime by Camera</span>
           <span className="text-zinc-100 tabular-nums">
@@ -236,7 +236,7 @@ export function KpiBreakdownDrawer({
                     {fmtNum(cam.screentime_sec)}s · {cam.share_pct.toFixed(1)}%
                   </span>
                 </div>
-                <div className="h-1.5 overflow-hidden bg-[#1E1D1B]">
+                <div className="h-1.5 overflow-hidden bg-[#1D1C1A]">
                   <div
                     className="h-full bg-[#726E97]"
                     style={{ width: `${Math.min(100, Math.max(0, cam.share_pct))}%` }}
@@ -255,7 +255,7 @@ export function KpiBreakdownDrawer({
     const totalShoutouts = audio?.total_shoutouts ?? brand.audio_shoutouts;
     const quotes = audio?.recent_quotes ?? [];
     return (
-      <div className="space-y-2 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+      <div className="space-y-2 rounded-none border border-white/[0.07] bg-[#141311] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
         <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
           <span>YouTube Spoken Shoutouts</span>
           <span className="text-zinc-100 tabular-nums">
@@ -271,7 +271,7 @@ export function KpiBreakdownDrawer({
             {quotes.map((q, idx) => (
               <div
                 key={`${q.source_title}-${q.timestamp_label ?? idx}`}
-                className="space-y-1.5 border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-2"
+                className="space-y-1.5 border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
@@ -279,7 +279,7 @@ export function KpiBreakdownDrawer({
                       {q.source_title}
                     </span>
                     {typeof q.confidence === "number" && (
-                      <span className="shrink-0 font-mono text-[10px] text-emerald-300 tabular-nums">
+                      <span className="shrink-0 font-mono text-[10px] text-[#80D39B] tabular-nums">
                         {Math.round(q.confidence * 100)}%
                       </span>
                     )}
@@ -289,13 +289,13 @@ export function KpiBreakdownDrawer({
                       href={q.deep_link_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#726E97] px-2 py-0.5 font-mono text-[11px] text-white tabular-nums transition-colors hover:bg-[#807CA6]"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-none bg-[#726E97] px-2 py-0.5 font-mono text-[11px] text-white tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#807CA6]"
                     >
                       {q.timestamp_label ?? "Watch"}
                       <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                     </a>
                   ) : q.timestamp_label ? (
-                    <span className="shrink-0 border border-[#2F2D2A] bg-[#151412] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
+                    <span className="shrink-0 border border-white/[0.06] bg-[#141311] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
                       {q.timestamp_label}
                     </span>
                   ) : null}
@@ -317,7 +317,7 @@ export function KpiBreakdownDrawer({
     const countedPct = total > 0 ? Math.min(100, (s.counted_visitors / total) * 100) : 0;
     const uncountedPct = total > 0 ? Math.max(0, 100 - countedPct) : 0;
     return (
-      <div className="space-y-2.5 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+      <div className="space-y-2.5 rounded-none border border-white/[0.07] bg-[#141311] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
         <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
           <span>Stand Visitors Statistical Pool</span>
           <span className="text-zinc-100 tabular-nums">
@@ -325,19 +325,19 @@ export function KpiBreakdownDrawer({
           </span>
         </div>
         <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
-          <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+          <div className="border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]">
             <div className="text-zinc-500">Counted attendees</div>
-            <div className="mt-0.5 text-sm font-semibold text-emerald-300 tabular-nums">
+            <div className="mt-0.5 text-sm font-semibold text-[#80D39B] tabular-nums">
               {s.counted_visitors}
             </div>
           </div>
-          <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+          <div className="border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]">
             <div className="text-zinc-500">Passersby (not counted)</div>
             <div className="mt-0.5 text-sm font-semibold text-zinc-300 tabular-nums">
               {s.uncounted_passersby}
             </div>
           </div>
-          <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+          <div className="border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]">
             <div className="text-zinc-500">Total perimeter pool</div>
             <div className="mt-0.5 text-sm font-semibold text-zinc-100 tabular-nums">
               {s.total_entered}
@@ -345,12 +345,12 @@ export function KpiBreakdownDrawer({
           </div>
         </div>
         <div className="space-y-1">
-          <div className="flex h-2 w-full overflow-hidden bg-[#1E1D1B]">
-            <div className="h-full bg-emerald-500" style={{ width: `${countedPct}%` }} />
+          <div className="flex h-2 w-full overflow-hidden bg-[#1D1C1A]">
+            <div className="h-full bg-[#80D39B]" style={{ width: `${countedPct}%` }} />
             <div className="h-full bg-slate-500" style={{ width: `${uncountedPct}%` }} />
           </div>
-          <div className="flex justify-between font-mono text-[10px] text-zinc-500">
-            <span className="text-emerald-400">Counted ({countedPct.toFixed(0)}%)</span>
+          <div className="flex justify-between font-mono text-[10px] text-zinc-500 tabular-nums">
+            <span className="text-[#80D39B]">Counted ({countedPct.toFixed(0)}%)</span>
             <span className="text-slate-400">Walked through ({uncountedPct.toFixed(0)}%)</span>
           </div>
         </div>
@@ -361,7 +361,7 @@ export function KpiBreakdownDrawer({
   if (openKey === "social") {
     const platforms = bd.social_mentions.platforms;
     return (
-      <div className="space-y-2 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+      <div className="space-y-2 rounded-none border border-white/[0.07] bg-[#141311] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
         <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
           <span>Social Mentions by Platform</span>
           <span className="text-zinc-100 tabular-nums">
@@ -377,7 +377,7 @@ export function KpiBreakdownDrawer({
             {platforms.map((p) => (
               <div
                 key={p.platform}
-                className="flex items-center justify-between border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5 font-mono text-[11px]"
+                className="flex items-center justify-between border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 font-mono text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]"
               >
                 <span className="capitalize text-zinc-300">{p.platform}</span>
                 <span className="font-semibold text-zinc-100 tabular-nums">
@@ -393,38 +393,38 @@ export function KpiBreakdownDrawer({
 
   const f = bd.exposure_formula;
   return (
-    <div className="space-y-2.5 rounded-none border border-[#2F2D2A] bg-[#151412] p-3">
+    <div className="space-y-2.5 rounded-none border border-white/[0.07] bg-[#141311] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
       <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
         <span>Exposure Score Formula</span>
         <span className="text-zinc-100 tabular-nums">Total {fmtNum(f.total_score)} / 100</span>
       </div>
       <div className="grid grid-cols-2 gap-2 font-mono text-[11px] sm:grid-cols-4">
-        <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+        <div className="border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]">
           <div className="text-zinc-500">Logo</div>
           <div className="mt-0.5 font-semibold text-zinc-100 tabular-nums">
             {fmtNum(f.logo_points)} <span className="text-zinc-500">/35</span>
           </div>
         </div>
-        <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+        <div className="border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]">
           <div className="text-zinc-500">Stand Dwell &amp; Pool</div>
           <div className="mt-0.5 font-semibold text-zinc-100 tabular-nums">
             {fmtNum(f.stand_points)} <span className="text-zinc-500">/35</span>
           </div>
         </div>
-        <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+        <div className="border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]">
           <div className="text-zinc-500">Social Platforms</div>
           <div className="mt-0.5 font-semibold text-zinc-100 tabular-nums">
             {fmtNum(f.social_points)} <span className="text-zinc-500">/25</span>
           </div>
         </div>
-        <div className="border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5">
+        <div className="border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]">
           <div className="text-zinc-500">Audio</div>
           <div className="mt-0.5 font-semibold text-zinc-100 tabular-nums">
             {fmtNum(f.audio_points)} <span className="text-zinc-500">/5</span>
           </div>
         </div>
       </div>
-      <div className="border-t border-[#2F2D2A] pt-2 font-mono text-[11px] text-zinc-400">
+      <div className="border-t border-white/[0.06] pt-2 font-mono text-[11px] text-zinc-400">
         {f.formula_text}
       </div>
     </div>
@@ -449,8 +449,8 @@ function ExpandableMetric({
       aria-expanded={open}
       className={`rounded border px-3 py-2 text-left transition-colors ${
         open
-          ? "border-[#7F557D] bg-[#242320]"
-          : "border-[#2F2D2A] bg-[#151412] hover:border-[#3F3D38] hover:bg-[#1A1917]"
+          ? "border-[#7F557D]/80 bg-[#22211F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+          : "border-white/[0.06] bg-[#141311] hover:border-white/[0.14] hover:bg-[#191816]"
       }`}
     >
       <div className="flex items-center justify-between gap-1 font-mono text-[11px] text-zinc-500">
@@ -485,18 +485,18 @@ function BrandCard({
   }
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
-      <div className="flex items-start justify-between gap-3 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+    <article className="flex flex-col overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors hover:border-white/[0.14]">
+      <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] bg-[#22211F] px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <BrandAvatar brand={brand} />
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-zinc-100">{brand.name}</div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
+              <span className="rounded border border-white/[0.06] bg-[#141311] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
                 {brand.tier}
               </span>
               <span
-                className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono text-[11px] ${health.cls}`}
+                className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${health.cls}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${health.dot}`} />
                 {health.label}
@@ -514,8 +514,8 @@ function BrandCard({
           aria-expanded={openKpi === "exposure"}
           className={`shrink-0 rounded border px-2.5 py-1.5 text-right transition-colors ${
             openKpi === "exposure"
-              ? "border-[#7F557D] bg-[#151412]"
-              : "border-transparent hover:border-[#2F2D2A] hover:bg-[#151412]"
+              ? "border-[#7F557D]/80 bg-[#141311]"
+              : "border-transparent hover:border-white/[0.08] hover:bg-[#141311]"
           }`}
           title="View exposure score formula breakdown"
         >
@@ -569,7 +569,7 @@ function BrandCard({
             <span>Contract completion</span>
             <span className="text-zinc-100 tabular-nums">{fmtNum(brand.contract_completion_pct)}%</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[#151412]">
+          <div className="h-2 overflow-hidden rounded-full bg-[#141311]">
             <div
               className="h-full rounded-full bg-[#7F557D] transition-colors"
               style={{ width: `${brand.contract_completion_pct}%` }}
@@ -578,7 +578,7 @@ function BrandCard({
         </div>
 
         {brand.obligations.length === 0 ? (
-          <p className="rounded border border-dashed border-[#2F2D2A] px-3 py-2 text-[11px] text-zinc-500">
+          <p className="rounded border border-dashed border-white/[0.08] px-3 py-2 text-[11px] text-zinc-500">
             No contract obligations set. Edit this brand to add deliverables.
           </p>
         ) : (
@@ -591,7 +591,7 @@ function BrandCard({
                     {fmtNum(o.current_value)} / {fmtNum(o.target_value)} {o.unit}
                   </span>
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#151412]">
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#141311]">
                   <div
                     className="h-full rounded-full bg-[#726E97] transition-colors"
                     style={{ width: `${pct(o.current_value, o.target_value)}%` }}
@@ -607,7 +607,7 @@ function BrandCard({
             {brand.keywords.map((k) => (
               <span
                 key={k}
-                className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400"
+                className="rounded border border-white/[0.06] bg-[#141311] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums"
               >
                 {k}
               </span>
@@ -616,7 +616,7 @@ function BrandCard({
         )}
       </div>
 
-      <div className="mt-auto flex items-center justify-end gap-2 border-t border-[#2F2D2A] bg-[#151412] px-4 py-2">
+      <div className="mt-auto flex items-center justify-end gap-2 border-t border-white/[0.06] bg-[#141311] px-4 py-2">
         {confirming ? (
           <>
             <span className="mr-auto text-[11px] text-zinc-400">Delete {brand.name} and its data?</span>
@@ -630,7 +630,7 @@ function BrandCard({
             <button
               type="button"
               onClick={() => setConfirming(false)}
-              className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+              className="rounded-none border border-white/[0.1] bg-[#242320] px-3 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
             >
               Cancel
             </button>
@@ -642,7 +642,7 @@ function BrandCard({
               <a
                 href={`/api/status/brands/${brand.id}/report.pdf`}
                 download
-                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+                className="inline-flex items-center gap-1 rounded-none border border-white/[0.1] bg-[#242320] px-2.5 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
               >
                 <FileDown className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
                 PDF
@@ -650,7 +650,7 @@ function BrandCard({
               <a
                 href={`/api/status/brands/${brand.id}/report.csv`}
                 download
-                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-2.5 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+                className="inline-flex items-center gap-1 rounded-none border border-white/[0.1] bg-[#242320] px-2.5 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
               >
                 <FileDown className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
                 CSV
@@ -659,7 +659,7 @@ function BrandCard({
             <button
               type="button"
               onClick={onEdit}
-              className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+              className="inline-flex items-center gap-1 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
             >
               <Pencil className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
               Edit
@@ -667,7 +667,7 @@ function BrandCard({
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+              className="inline-flex items-center gap-1 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
             >
               <Trash2 className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
               Delete
@@ -819,9 +819,9 @@ function BrandModal({
     >
       <form
         onSubmit={submit}
-        className="my-6 w-full max-w-xl overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 border-t-[#7F557D] bg-[#1E1D1B]"
+        className="my-6 w-full max-w-xl overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#7F557D] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_48px_-12px_rgba(0,0,0,0.75)]"
       >
-        <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+        <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#22211F] px-4 py-3">
           <span className="text-sm font-semibold text-zinc-100">
             {brand ? `Edit ${brand.name}` : "Add Brand"}
           </span>
@@ -917,10 +917,10 @@ function BrandModal({
                 <img
                   src={logoPreview}
                   alt="Logo preview"
-                  className="h-12 w-12 rounded-md border border-[#2F2D2A] bg-[#151412] object-contain"
+                  className="h-12 w-12 rounded-md border border-white/[0.07] bg-[#141311] object-contain"
                 />
               ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded-md border border-dashed border-[#2F2D2A] text-zinc-500">
+                <div className="flex h-12 w-12 items-center justify-center rounded-md border border-dashed border-white/[0.08] bg-[#141311] text-zinc-500">
                   <ImagePlus className="h-4 w-4" strokeWidth={1.5} />
                 </div>
               )}
@@ -928,7 +928,7 @@ function BrandModal({
                 type="file"
                 accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*"
                 onChange={(e) => setLogo(e.target.files?.[0] ?? null)}
-                className="text-xs text-zinc-400 file:mr-3 file:cursor-pointer file:rounded-none file:border file:border-[#3F3D38] file:bg-[#2A2926] file:px-3 file:py-1 file:font-mono file:text-[11px] file:text-zinc-100"
+                className="text-xs text-zinc-400 file:mr-3 file:cursor-pointer file:rounded-none file:border file:border-white/[0.1] file:bg-[#242320] file:px-3 file:py-1 file:font-mono file:text-[11px] file:text-zinc-100"
               />
             </div>
           </div>
@@ -942,7 +942,7 @@ function BrandModal({
                 <div
                   key={d.kind}
                   className={`rounded-md border px-3 py-2 ${
-                    d.enabled ? "border-[#7F557D]/60 bg-[#242320]" : "border-[#2F2D2A] bg-[#151412]"
+                    d.enabled ? "border-[#7F557D]/60 bg-[#22211F]" : "border-white/[0.06] bg-[#141311]"
                   }`}
                 >
                   <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-100">
@@ -992,18 +992,18 @@ function BrandModal({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-[#2F2D2A] bg-[#151412] px-4 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-white/[0.06] bg-[#141311] px-4 py-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430]"
+            className="rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 font-mono text-xs text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-4 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#8E628C] disabled:opacity-60"
           >
             <Check className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
             {saving ? "Saving…" : brand ? "Save changes" : "Add brand"}
@@ -1140,26 +1140,28 @@ export function StatusPage() {
   const atRisk = brands.filter((b) => b.health === "at_risk" || b.health === "behind").length;
 
   const kpis = [
-    { label: "Partner brands", value: String(brands.length), dot: "bg-[#7F557D]" },
+    { label: "Partner brands", value: String(brands.length), dot: "bg-[#7F557D]", hairline: "bg-[#7F557D]" },
     {
       label: "Avg contract progress",
       value: avgCompletion === null ? "--" : `${Math.round(avgCompletion)}%`,
-      dot: "bg-[#7F557D]",
+      dot: "bg-[#80D39B]",
+      hairline: "bg-[#80D39B]",
     },
     {
       label: "Avg exposure score",
       value: avgExposure === null ? "--" : String(Math.round(avgExposure)),
       dot: "bg-[#726E97]",
+      hairline: "bg-[#726E97]",
     },
-    { label: "Brands needing attention", value: String(atRisk), dot: "bg-zinc-400" },
+    { label: "Brands needing attention", value: String(atRisk), dot: "bg-rose-400/80", hairline: "bg-rose-400/60" },
   ];
 
   return (
     <div className="space-y-6">
       {/* header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2F2D2A] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] text-zinc-400">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-white/[0.07] bg-[#141311] text-zinc-400">
             <ShieldCheck className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div>
@@ -1170,21 +1172,21 @@ export function StatusPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-2 rounded border border-[#2F2D2A] bg-[#1E1D1B] px-2 py-1 font-mono text-[11px] text-zinc-400">
-            <span className={`h-1.5 w-1.5 rounded-full ${wsOnline ? "bg-[#7F557D]" : "bg-zinc-500"}`} />
+          <span className="flex items-center gap-2 rounded border border-white/[0.07] bg-[#1D1C1A] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+            <span className={`h-1.5 w-1.5 rounded-full ${wsOnline ? "bg-[#80D39B] shadow-[0_0_6px_rgba(128,211,155,0.5)]" : "bg-zinc-500"}`} />
             {wsOnline ? "Live" : "Offline"}
           </span>
           <button
             type="button"
             onClick={() => setModal({ brand: null })}
-            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
+            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#8E628C]"
           >
             <Plus className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
             Add Brand
           </button>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 font-mono text-xs text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
             Main Dash
@@ -1202,9 +1204,9 @@ export function StatusPage() {
       )}
 
       {/* KPI strip */}
-      <section className="grid grid-cols-2 divide-y divide-[#2F2D2A] overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {kpis.map((k) => (
-          <div key={k.label} className="p-4">
+          <div key={k.label} className="relative p-4">
             <span className="flex items-center gap-2 font-mono text-[11px] text-zinc-400">
               <span className={`h-1.5 w-1.5 rounded-full ${k.dot}`} />
               {k.label}
@@ -1212,6 +1214,7 @@ export function StatusPage() {
             <div className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
               {k.value}
             </div>
+            <span aria-hidden className={`pointer-events-none absolute inset-x-0 bottom-0 h-[2px] ${k.hairline}`} />
           </div>
         ))}
       </section>
@@ -1224,7 +1227,7 @@ export function StatusPage() {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430]"
+            className="inline-flex items-center gap-1 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
           >
             <RefreshCw className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
             Refresh
@@ -1235,7 +1238,7 @@ export function StatusPage() {
           <div className="px-4 py-10 text-center font-mono text-xs text-zinc-500">Loading…</div>
         ) : brands.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-md border border-[#2F2D2A] bg-[#151412] text-zinc-400">
+            <div className="flex h-11 w-11 items-center justify-center rounded-md border border-white/[0.07] bg-[#141311] text-zinc-400">
               <ShieldCheck className="h-5 w-5" strokeWidth={1.5} />
             </div>
             <div>
@@ -1248,7 +1251,7 @@ export function StatusPage() {
             <button
               type="button"
               onClick={() => setModal({ brand: null })}
-              className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
+              className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-4 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#8E628C]"
             >
               <Plus className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
               Add your first brand

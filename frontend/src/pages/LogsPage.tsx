@@ -23,7 +23,7 @@ import type {
 type AlertFilter = "all" | "active" | "warning" | "critical";
 
 const SEVERITY_STYLE: Record<AlertSeverity, { label: string; cls: string }> = {
-  info: { label: "Info", cls: "border-[#2F2D2A] bg-[#151412] text-zinc-400" },
+  info: { label: "Info", cls: "border-white/[0.07] bg-[#141311] text-zinc-400" },
   warning: { label: "Warning", cls: "border-amber-500/40 bg-amber-500/15 text-amber-300" },
   critical: { label: "Critical", cls: "border-rose-500/40 bg-rose-500/15 text-rose-300" },
 };
@@ -36,7 +36,7 @@ const FILTER_OPTIONS: Array<{ key: AlertFilter; label: string }> = [
 ];
 
 const inputCls =
-  "w-full rounded-none border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#7F557D] focus:outline-none";
+  "w-full rounded-none border border-white/[0.08] bg-[#141311] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#7F557D] focus:outline-none";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -84,10 +84,10 @@ function LogPanel({
 }) {
   return (
     <section
-      className="flex flex-col overflow-hidden rounded-lg border border-[#2F2D2A] border-t-2 bg-[#1E1D1B]"
+      className="flex flex-col overflow-hidden rounded-lg border border-white/[0.07] border-t-2 bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
       style={{ borderTopColor: accent }}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] bg-[#22211F] px-4 py-3">
         <div className="flex items-center gap-2 text-xs font-medium text-zinc-100">
           {icon}
           {title}
@@ -293,9 +293,9 @@ export function LogsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2F2D2A] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-none border border-[#2F2D2A] bg-[#151412] text-zinc-400">
+          <div className="flex h-8 w-8 items-center justify-center rounded-none border border-white/[0.07] bg-[#141311] text-zinc-400">
             <ScrollText className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div>
@@ -308,22 +308,22 @@ export function LogsPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-2 rounded-none border border-[#2F2D2A] bg-[#1E1D1B] px-2.5 py-1.5 font-mono text-[11px] text-zinc-400">
-            <span className={`h-1.5 w-1.5 rounded-full ${wsOnline ? "bg-[#7F557D]" : "bg-zinc-500"}`} />
+          <span className="flex items-center gap-2 rounded-none border border-white/[0.07] bg-[#1D1C1A] px-2.5 py-1.5 font-mono text-[11px] text-zinc-400 tabular-nums">
+            <span className={`h-1.5 w-1.5 rounded-full ${wsOnline ? "bg-[#80D39B] shadow-[0_0_6px_rgba(128,211,155,0.5)]" : "bg-zinc-500"}`} />
             {wsOnline ? "Live" : "Offline"}
           </span>
           <button
             type="button"
             onClick={() => void refresh()}
             disabled={syncing}
-            className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 font-mono text-xs text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27] disabled:opacity-60"
           >
             <RefreshCw className={`h-3.5 w-3.5 text-zinc-400 ${syncing ? "animate-spin" : ""}`} strokeWidth={1.5} />
             Sync
           </button>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 font-mono text-xs text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
             Main Dash
@@ -341,7 +341,7 @@ export function LogsPage() {
       )}
 
       {!loaded ? (
-        <div className="rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] px-4 py-12 text-center font-mono text-xs text-zinc-500">
+        <div className="rounded-lg border border-white/[0.07] bg-[#1D1C1A] px-4 py-12 text-center font-mono text-xs text-zinc-500 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           Loading logs…
         </div>
       ) : (
@@ -358,7 +358,7 @@ export function LogsPage() {
           >
             <form
               onSubmit={(e) => void submitNote(e)}
-              className="flex flex-wrap gap-2 border-b border-[#2F2D2A] px-4 py-3"
+              className="flex flex-wrap gap-2 border-b border-white/[0.06] px-4 py-3"
             >
               <select
                 className={`${inputCls} w-auto`}
@@ -382,31 +382,31 @@ export function LogsPage() {
               <button
                 type="submit"
                 disabled={noteBusy || !note.trim()}
-                className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 font-mono text-xs text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 font-mono text-xs text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27] disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
                 Add
               </button>
             </form>
-            <div className="max-h-[36rem] divide-y divide-[#2F2D2A] overflow-y-auto">
+            <div className="max-h-[36rem] divide-y divide-white/[0.06] overflow-y-auto">
               {feedback.length === 0 ? (
                 <div className="px-4 py-10 text-center text-xs text-zinc-500">
                   No feedback yet. Detections and notes will stream in here live.
                 </div>
               ) : (
                 feedback.map((f) => (
-                  <div key={f.id} className="flex gap-3 px-4 py-3 text-xs">
+                  <div key={f.id} className="flex gap-3 px-4 py-3 text-xs transition-colors hover:bg-white/[0.025]">
                     <span className="shrink-0 font-mono text-[11px] text-zinc-500 tabular-nums">
                       {fmtTime(f.created_at)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-0.5 font-mono text-[11px] text-zinc-400">
+                        <span className="rounded-none border border-white/[0.06] bg-[#141311] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
                           {f.source_module}
                         </span>
-                        <span className="font-mono text-[11px] text-zinc-500">{f.category}</span>
+                        <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{f.category}</span>
                         {f.brand_name && (
-                          <span className="rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-0.5 font-mono text-[11px] text-zinc-100">
+                          <span className="rounded-none border border-white/[0.06] bg-[#141311] px-2 py-0.5 font-mono text-[11px] text-zinc-100 tabular-nums">
                             {f.brand_name}
                           </span>
                         )}
@@ -428,14 +428,14 @@ export function LogsPage() {
                 type="button"
                 onClick={() => void runCheck()}
                 disabled={checking}
-                className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-1 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-1 font-mono text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#8E628C] disabled:opacity-60"
               >
                 <Sparkles className="h-3.5 w-3.5 text-white" strokeWidth={1.5} />
                 {checking ? "Checking…" : "Run AI Check"}
               </button>
             }
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2D2A] px-4 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2.5">
               <div className="flex flex-wrap items-center gap-1">
                 {FILTER_OPTIONS.map((opt) => {
                   const active = alertFilter === opt.key;
@@ -446,8 +446,8 @@ export function LogsPage() {
                       onClick={() => setAlertFilter(opt.key)}
                       className={`rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                         active
-                          ? "border-[#7F557D] bg-[#7F557D] text-white"
-                          : "border-[#2F2D2A] bg-[#151412] text-zinc-400 hover:bg-[#242320] hover:text-zinc-100"
+                          ? "border-[#7F557D] bg-[#7F557D] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                          : "border-white/[0.07] bg-[#141311] text-zinc-400 hover:border-white/[0.14] hover:bg-[#22211F] hover:text-zinc-100"
                       }`}
                     >
                       {opt.label}
@@ -460,7 +460,7 @@ export function LogsPage() {
               </span>
             </div>
 
-            <div className="max-h-[36rem] divide-y divide-[#2F2D2A] overflow-y-auto">
+            <div className="max-h-[36rem] divide-y divide-white/[0.06] overflow-y-auto">
               {visibleAlerts.length === 0 ? (
                 <div className="px-4 py-10 text-center text-xs text-zinc-500">
                   No alerts matching this filter.
@@ -471,19 +471,19 @@ export function LogsPage() {
                   return (
                     <div
                       key={a.id}
-                      className={`px-4 py-3 text-xs ${a.acknowledged ? "opacity-55" : ""}`}
+                      className={`px-4 py-3 text-xs transition-colors hover:bg-white/[0.025] ${a.acknowledged ? "opacity-55" : ""}`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
-                              className={`rounded-none border px-2 py-0.5 font-mono text-[11px] ${sev.cls}`}
+                              className={`rounded-none border px-2 py-0.5 font-mono text-[11px] tabular-nums ${sev.cls}`}
                             >
                               {sev.label}
                             </span>
                             <span className="font-medium text-zinc-100">{a.title}</span>
                             {a.brand_name && (
-                              <span className="rounded-none border border-[#2F2D2A] bg-[#151412] px-2 py-0.5 font-mono text-[11px] text-zinc-100">
+                              <span className="rounded-none border border-white/[0.06] bg-[#141311] px-2 py-0.5 font-mono text-[11px] text-zinc-100 tabular-nums">
                                 {a.brand_name}
                               </span>
                             )}
@@ -495,7 +495,7 @@ export function LogsPage() {
                         </span>
                       </div>
                       {a.suggestion && (
-                        <div className="mt-2 flex gap-2 rounded-none border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-zinc-100">
+                        <div className="mt-2 flex gap-2 rounded-none border border-white/[0.06] bg-[#141311] px-3 py-2 text-zinc-100">
                           <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400" strokeWidth={1.5} />
                           <span>{a.suggestion}</span>
                         </div>
@@ -506,7 +506,7 @@ export function LogsPage() {
                             type="button"
                             disabled={ackingId === a.id}
                             onClick={() => void acknowledgeAlert(a.id)}
-                            className="inline-flex items-center gap-1 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-1 font-mono text-[11px] text-zinc-100 transition-colors hover:bg-[#363430] disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27] disabled:opacity-50"
                           >
                             <Check className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
                             {ackingId === a.id ? "Acknowledging…" : "Acknowledge"}
@@ -518,7 +518,7 @@ export function LogsPage() {
                 })
               )}
             </div>
-            <div className="mt-auto flex items-center gap-2 border-t border-[#2F2D2A] bg-[#151412] px-4 py-2 font-mono text-[11px] text-zinc-500">
+            <div className="mt-auto flex items-center gap-2 border-t border-white/[0.06] bg-[#141311] px-4 py-2 font-mono text-[11px] text-zinc-500">
               <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.5} />
               Suggestions are generated from CV detections vs. contract pace.
             </div>

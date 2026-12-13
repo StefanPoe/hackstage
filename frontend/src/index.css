@@ -1,18 +1,55 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
     --ss-bg: #171614;
+    --ss-surface: #1d1c1a;
     --ss-indigo: #726e97;
     --ss-plum: #7f557d;
+    --ss-mint: #80d39b;
   }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
     background-color: #171614;
+    background-image:
+      radial-gradient(ellipse 75% 50% at 12% 0%, rgba(114, 110, 151, 0.07), transparent 60%),
+      radial-gradient(ellipse 70% 45% at 88% 100%, rgba(127, 85, 125, 0.06), transparent 55%);
+    background-attachment: fixed;
     color: #f4f4f5;
     min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Subtle obsidian scrollbar */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) #171614;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: #171614;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 3px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(114, 110, 151, 0.5);
   }
 }
 
@@ -21,6 +58,22 @@
 }
 
 @layer components {
+  .sponsurf-surface {
+    background-color: #1d1c1a;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .sponsurf-hud-corner {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: rgba(114, 110, 151, 0.65);
+    border-style: solid;
+    pointer-events: none;
+    z-index: 10;
+  }
+
   /* Machined neutral graphite chrome button */
   .btn-chrome {
     background: linear-gradient(180deg, #2f2d2a 0%, #201f1d 52%, #181715 100%);
@@ -81,5 +134,16 @@
     box-shadow:
       inset 0 1px 0 rgba(232, 202, 230, 0.38),
       0 2px 10px rgba(127, 85, 125, 0.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

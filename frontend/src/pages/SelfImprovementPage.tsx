@@ -79,7 +79,7 @@ function Thumb({
         <button
           type="button"
           onClick={() => onOpen(displaySrc)}
-          className="relative block h-28 w-full overflow-hidden rounded-md border border-[#2F2D2A] bg-[#151412] transition-colors hover:border-[#726E97]"
+          className="relative block h-28 w-full overflow-hidden rounded-md border border-white/[0.06] bg-[#141311] transition-colors hover:border-[#726E97]"
         >
           <img
             src={displaySrc}
@@ -90,7 +90,7 @@ function Thumb({
           />
         </button>
       ) : (
-        <div className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-[#2F2D2A] bg-[#151412] px-2 text-center font-mono text-[11px] text-zinc-500">
+        <div className="flex h-28 flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-white/[0.08] bg-[#141311] px-2 text-center font-mono text-[11px] text-zinc-500">
           <ImageOff className="h-4 w-4 text-zinc-500" strokeWidth={1.5} />
           <span>{emptyLabel}</span>
         </div>
@@ -130,13 +130,13 @@ function ReviewCardSnapshot({
       ? "border-emerald-500/60"
       : stampDir === "left"
         ? "border-rose-500/60"
-        : "border-[#2F2D2A]";
+        : "border-white/[0.08] hover:border-white/[0.16]";
 
   return (
-    <div className={`overflow-hidden rounded-lg border bg-[#1E1D1B] shadow-xl transition-colors ${borderClass}`}>
-      <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+    <div className={`overflow-hidden rounded-lg border bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_40px_-15px_rgba(0,0,0,0.65)] transition-colors ${borderClass}`}>
+      <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#22211F] px-4 py-3">
         <span className="truncate text-sm font-medium text-zinc-100">{review.brand_name}</span>
-        <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
+        <span className="rounded border border-white/[0.06] bg-[#141311] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
           {review.method}
         </span>
       </div>
@@ -182,7 +182,7 @@ function ReviewCardSnapshot({
             <span>Confidence</span>
             <span className="text-zinc-100 tabular-nums">{conf.toFixed(0)}%</span>
           </div>
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#171614]">
+          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#141311]">
             <div className="h-full rounded-full bg-[#726E97]" style={{ width: `${conf}%` }} />
           </div>
         </div>
@@ -204,7 +204,7 @@ function ReviewCardSnapshot({
               value={brandId}
               onChange={(e) => onBrandChange(e.target.value)}
               disabled={disabled}
-              className="mt-1 w-full rounded border border-[#2F2D2A] bg-[#151412] px-2 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
+              className="mt-1 w-full rounded border border-white/[0.08] bg-[#141311] px-2 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
             >
               {brands.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -414,15 +414,16 @@ export function SelfImprovementPage() {
   }, [pending.length, lightbox, triggerSwipe]);
 
   const kpis = [
-    { label: "Pending review", value: summary ? String(summary.pending_count) : "--", sub: "awaiting human", dot: "bg-[#7F557D]" },
+    { label: "Pending review", value: summary ? String(summary.pending_count) : "--", sub: "awaiting human", dot: "bg-[#7F557D]", hairline: "bg-[#7F557D]" },
     {
       label: "Acceptance rate",
       value: summary && summary.accuracy_pct !== null ? `${summary.accuracy_pct.toFixed(0)}%` : "--",
       sub: summary ? `${summary.accepted_count} accepted / ${summary.denied_count} denied` : "accepted vs denied",
-      dot: "bg-[#726E97]",
+      dot: "bg-[#80D39B]",
+      hairline: "bg-[#80D39B]",
     },
-    { label: "Learned templates", value: summary ? String(summary.templates_learned) : "--", sub: "positive visual templates", dot: "bg-[#726E97]" },
-    { label: "Blocked false positives", value: summary ? String(summary.negative_rules_learned) : "--", sub: "suppression rules", dot: "bg-zinc-400" },
+    { label: "Learned templates", value: summary ? String(summary.templates_learned) : "--", sub: "positive visual templates", dot: "bg-[#726E97]", hairline: "bg-[#726E97]" },
+    { label: "Blocked false positives", value: summary ? String(summary.negative_rules_learned) : "--", sub: "suppression rules", dot: "bg-rose-400/80", hairline: "bg-rose-400/60" },
   ];
 
   const templates = rules.filter((r) => r.rule_type === "positive_template");
@@ -436,11 +437,11 @@ export function SelfImprovementPage() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[#2F2D2A] pb-6">
+      <div className="border-b border-white/[0.07] pb-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 text-xs font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
           >
             <ArrowLeft className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Back to Main Dash
           </Link>
@@ -448,14 +449,14 @@ export function SelfImprovementPage() {
             <button
               type="button"
               onClick={() => void simulate()}
-              className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C]"
+              className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#8E628C]"
             >
               <FlaskConical className="h-4 w-4" strokeWidth={1.5} /> Test Uncertain Match
             </button>
             <button
               type="button"
               onClick={() => void load()}
-              className="inline-flex items-center gap-2 rounded-none border border-[#3F3D38] bg-[#2A2926] px-3 py-2 text-xs font-medium text-zinc-100 transition-colors hover:bg-[#363430]"
+              className="inline-flex items-center gap-2 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 text-xs font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
             >
               <RefreshCw className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Refresh
             </button>
@@ -474,7 +475,7 @@ export function SelfImprovementPage() {
         <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">{error}</div>
       )}
       {notice && (
-        <div className="flex items-center justify-between rounded-md border border-[#2F2D2A] bg-[#151412] px-3 py-2 text-xs text-zinc-100">
+        <div className="flex items-center justify-between rounded-md border border-white/[0.07] bg-[#141311] px-3 py-2 text-xs text-zinc-100">
           {notice}
           <button
             type="button"
@@ -486,21 +487,22 @@ export function SelfImprovementPage() {
         </div>
       )}
 
-      <section className="grid grid-cols-2 divide-y divide-[#2F2D2A] overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {kpis.map((cell) => (
-          <div key={cell.label} className="p-4">
+          <div key={cell.label} className="relative p-4">
             <span className="flex items-center gap-2 font-mono text-[11px] text-zinc-400">
               <span className={`h-2 w-2 rounded-full ${cell.dot}`} />
               {cell.label}
             </span>
             <div className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">{cell.value}</div>
-            <div className="mt-1 font-mono text-[11px] text-zinc-500">{cell.sub}</div>
+            <div className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">{cell.sub}</div>
+            <span aria-hidden className={`pointer-events-none absolute inset-x-0 bottom-0 h-[2px] ${cell.hairline}`} />
           </div>
         ))}
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
-        <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+      <section className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#22211F] px-4 py-3">
           <span className="text-xs font-medium text-zinc-100">Pending uncertain recognitions</span>
           <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{pending.length} pending</span>
         </div>
@@ -755,18 +757,18 @@ export function SelfImprovementPage() {
         )}
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
+      <section className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] bg-[#22211F] px-4 py-3">
           <span className="mr-3 text-xs font-medium text-zinc-100">Learned knowledge bank</span>
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`rounded-none px-3 py-2 text-xs font-medium transition-colors tabular-nums ${
+              className={`rounded-none px-3 py-2 font-mono text-xs font-medium transition-colors tabular-nums ${
                 tab === t.id
-                  ? "bg-[#726E97] text-white hover:bg-[#807CA6]"
-                  : "border border-[#3F3D38] bg-[#2A2926] text-zinc-100 hover:bg-[#363430]"
+                  ? "bg-[#726E97] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-[#807CA6]"
+                  : "border border-white/[0.1] bg-[#242320] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] hover:border-white/[0.16] hover:bg-[#2C2A27]"
               }`}
             >
               {t.label}
@@ -781,11 +783,11 @@ export function SelfImprovementPage() {
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
                 {templates.map((r) => (
-                  <div key={r.id} className="overflow-hidden rounded-md border border-[#2F2D2A] bg-[#151412]">
+                  <div key={r.id} className="overflow-hidden rounded-md border border-white/[0.07] bg-[#141311] transition-colors hover:border-white/[0.14]">
                     <button type="button" onClick={() => setLightbox(r.value)} className="block h-24 w-full">
                       <img src={r.value} alt={r.brand_name ?? r.brand_id} className="h-full w-full object-contain" />
                     </button>
-                    <div className="flex items-center justify-between gap-1 border-t border-[#2F2D2A] px-2 py-2">
+                    <div className="flex items-center justify-between gap-1 border-t border-white/[0.06] px-2 py-2">
                       <span className="truncate text-[11px] text-zinc-100">{r.brand_name ?? r.brand_id}</span>
                       <button
                         type="button"
@@ -805,13 +807,13 @@ export function SelfImprovementPage() {
             (kwRules.length === 0 ? (
               <div className="py-8 text-center text-xs text-zinc-500">No keyword or suppression rules yet.</div>
             ) : (
-              <div className="divide-y divide-[#2F2D2A] rounded-md border border-[#2F2D2A]">
+              <div className="divide-y divide-white/[0.06] rounded-md border border-white/[0.07] bg-[#141311]">
                 {kwRules.map((r) => {
                   const positive = r.rule_type === "positive_keyword";
                   return (
-                    <div key={r.id} className="flex items-center gap-3 px-3 py-2">
+                    <div key={r.id} className="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-white/[0.025]">
                       <span
-                        className={`rounded border px-2 py-1 font-mono text-[11px] ${
+                        className={`rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${
                           positive
                             ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                             : "border-rose-500/40 bg-rose-500/15 text-rose-300"
@@ -842,11 +844,11 @@ export function SelfImprovementPage() {
             (history.length === 0 ? (
               <div className="py-8 text-center text-xs text-zinc-500">No resolved reviews yet.</div>
             ) : (
-              <div className="divide-y divide-[#2F2D2A] rounded-md border border-[#2F2D2A]">
+              <div className="divide-y divide-white/[0.06] rounded-md border border-white/[0.07] bg-[#141311]">
                 {history.map((r) => (
-                  <div key={r.id} className="flex items-center gap-3 px-3 py-2">
+                  <div key={r.id} className="flex items-center gap-3 px-3 py-2 transition-colors hover:bg-white/[0.025]">
                     <span
-                      className={`rounded border px-2 py-1 font-mono text-[11px] ${
+                      className={`rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${
                         r.status === "accepted"
                           ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                           : "border-rose-500/40 bg-rose-500/15 text-rose-300"
@@ -855,7 +857,7 @@ export function SelfImprovementPage() {
                       {r.status}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-xs text-zinc-100 tabular-nums">
-                      {r.brand_name} <span className="text-zinc-400">· {r.method} · {pct(r.confidence).toFixed(0)}%</span>
+                      {r.brand_name} <span className="font-mono text-zinc-400 tabular-nums">· {r.method} · {pct(r.confidence).toFixed(0)}%</span>
                     </span>
                     <span className="hidden text-[11px] text-zinc-400 sm:inline">{r.source_name}</span>
                     <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
@@ -873,7 +875,7 @@ export function SelfImprovementPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
           onClick={() => setLightbox(null)}
         >
-          <img src={lightbox} alt="Preview" className="max-h-full max-w-full rounded-lg border border-[#2F2D2A]" />
+          <img src={lightbox} alt="Preview" className="max-h-full max-w-full rounded-lg border border-white/[0.08]" />
         </div>
       )}
     </div>
