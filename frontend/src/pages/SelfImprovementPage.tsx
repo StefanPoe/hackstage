@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Check, FlaskConical, RefreshCw, Trash2, X } from "lucide-react";
 import type {
@@ -67,45 +67,37 @@ function Thumb({ src, label, onOpen }: { src?: string | null; label: string; onO
   );
 }
 
-function ReviewCard({
-  review,
-  brands,
-  onOpen,
-  onDone,
-}: {
+interface CardSnapshotProps {
   review: PendingReview;
   brands: BrandProgress[];
+  brandId: string;
+  onBrandChange: (brandId: string) => void;
   onOpen: (u: string) => void;
-  onDone: () => void;
-}) {
-  const [brandId, setBrandId] = useState(review.brand_id);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const conf = pct(review.confidence);
+  disabled: boolean;
+  stampDir: "left" | "right" | null;
+  stampOpacity: number;
+}
 
-  const act = async (kind: "accept" | "deny") => {
-    setBusy(true);
-    try {
-      const res =
-        kind === "accept"
-          ? await api<{ message?: string }>(
-              `/api/learning/reviews/${review.id}/accept`,
-              jsonPost({ brand_id: brandId }),
-            )
-          : await api<{ message?: string }>(`/api/learning/reviews/${review.id}/deny`, jsonPost());
-      setMsg({
-        ok: true,
-        text: res?.message ?? (kind === "accept" ? "Accepted and learned." : "Denied and suppressed."),
-      });
-      window.setTimeout(onDone, 1400);
-    } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : "Action failed" });
-      setBusy(false);
-    }
-  };
+function ReviewCardSnapshot({
+  review,
+  brands,
+  brandId,
+  onBrandChange,
+  onOpen,
+  disabled,
+  stampDir,
+  stampOpacity,
+}: CardSnapshotProps) {
+  const conf = pct(review.confidence);
+  const borderClass =
+    stampDir === "right"
+      ? "border-emerald-500/60"
+      : stampDir === "left"
+        ? "border-rose-500/60"
+        : "border-[#2F2D2A]";
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[#2F2D2A] bg-[#1E1D1B]">
+    <div className={`overflow-hidden rounded-lg border bg-[#1E1D1B] shadow-xl transition-colors ${borderClass}`}>
       <div className="flex items-center justify-between border-b border-[#2F2D2A] bg-[#242320] px-4 py-3">
         <span className="truncate text-sm font-medium text-zinc-100">{review.brand_name}</span>
         <span className="rounded border border-[#2F2D2A] bg-[#151412] px-2 py-1 font-mono text-[11px] text-zinc-400">
@@ -113,9 +105,26 @@ function ReviewCard({
         </span>
       </div>
       <div className="space-y-3 p-4">
-        <div className="flex gap-3">
+        <div className="relative flex gap-3">
           <Thumb src={review.crop_url} label="Crop" onOpen={onOpen} />
           <Thumb src={review.evidence_url} label="Evidence" onOpen={onOpen} />
+
+          {stampDir === "right" && (
+            <div
+              style={{ opacity: stampOpacity }}
+              className="pointer-events-none absolute top-2 left-2 z-20 -rotate-12 select-none border-2 border-emerald-400 bg-emerald-950/80 px-3 py-1 font-mono text-sm font-bold tracking-wider text-emerald-300 uppercase"
+            >
+              APPROVE
+            </div>
+          )}
+          {stampDir === "left" && (
+            <div
+              style={{ opacity: stampOpacity }}
+              className="pointer-events-none absolute top-2 right-2 z-20 rotate-12 select-none border-2 border-rose-400 bg-rose-950/80 px-3 py-1 font-mono text-sm font-bold tracking-wider text-rose-300 uppercase"
+            >
+              DENY
+            </div>
+          )}
         </div>
 
         <div>
@@ -130,7 +139,7 @@ function ReviewCard({
 
         {review.matched_text && (
           <div className="font-mono text-[11px] text-zinc-400">
-            Matched: <span className="text-zinc-100">"{review.matched_text}"</span>
+            Matched: <span className="text-zinc-100">&quot;{review.matched_text}&quot;</span>
           </div>
         )}
         <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-500">
@@ -143,8 +152,8 @@ function ReviewCard({
             <span className="font-mono text-[11px] text-zinc-500">Reassign brand</span>
             <select
               value={brandId}
-              onChange={(e) => setBrandId(e.target.value)}
-              disabled={busy}
+              onChange={(e) => onBrandChange(e.target.value)}
+              disabled={disabled}
               className="mt-1 w-full rounded border border-[#2F2D2A] bg-[#151412] px-2 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
             >
               {brands.map((b) => (
@@ -155,37 +164,6 @@ function ReviewCard({
             </select>
           </label>
         )}
-
-        {msg && (
-          <div
-            className={`rounded-md border px-3 py-2 text-xs ${
-              msg.ok
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                : "border-rose-500/40 bg-rose-500/10 text-rose-300"
-            }`}
-          >
-            {msg.text}
-          </div>
-        )}
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void act("accept")}
-            className="flex flex-1 items-center justify-center gap-2 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#807CA6] disabled:opacity-50"
-          >
-            <Check className="h-4 w-4" strokeWidth={1.5} /> Accept &amp; Learn
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void act("deny")}
-            className="flex flex-1 items-center justify-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#8E628C] disabled:opacity-50"
-          >
-            <X className="h-4 w-4" strokeWidth={1.5} /> Deny &amp; Suppress
-          </button>
-        </div>
       </div>
     </div>
   );
@@ -201,6 +179,13 @@ export function SelfImprovementPage() {
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [brandOverrides, setBrandOverrides] = useState<Record<string, string>>({});
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [exitingDir, setExitingDir] = useState<"left" | "right" | null>(null);
+  const [deckBusy, setDeckBusy] = useState(false);
+  const pointerStartRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const didDragRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -265,6 +250,66 @@ export function SelfImprovementPage() {
       setError(e instanceof Error ? e.message : "Delete failed");
     }
   };
+
+  const triggerSwipe = useCallback(
+    async (dir: "left" | "right") => {
+      const top = pending[0];
+      if (!top || deckBusy || exitingDir !== null) return;
+
+      const selectedBrandId = brandOverrides[top.id] ?? top.brand_id;
+      setDeckBusy(true);
+      setIsDragging(false);
+      setExitingDir(dir);
+      pointerStartRef.current = null;
+
+      try {
+        const apiPromise =
+          dir === "right"
+            ? api<{ message?: string }>(
+                `/api/learning/reviews/${top.id}/accept`,
+                jsonPost({ brand_id: selectedBrandId }),
+              )
+            : api<{ message?: string }>(`/api/learning/reviews/${top.id}/deny`, jsonPost());
+
+        const animPromise = new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 200);
+        });
+
+        await Promise.all([apiPromise, animPromise]);
+        setPending((prev) => prev.filter((r) => r.id !== top.id));
+        setExitingDir(null);
+        setDragOffset({ x: 0, y: 0 });
+        setDeckBusy(false);
+        void load();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Review action failed");
+        setExitingDir(null);
+        setDragOffset({ x: 0, y: 0 });
+        setDeckBusy(false);
+      }
+    },
+    [pending, deckBusy, exitingDir, brandOverrides, load],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (pending.length === 0 || deckBusy || exitingDir !== null || lightbox !== null) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        void triggerSwipe("left");
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        void triggerSwipe("right");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pending.length, deckBusy, exitingDir, lightbox, triggerSwipe]);
 
   const kpis = [
     { label: "Pending review", value: summary ? String(summary.pending_count) : "--", sub: "awaiting human", dot: "bg-[#7F557D]" },
@@ -358,14 +403,179 @@ export function SelfImprovementPage() {
           <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{pending.length} pending</span>
         </div>
         {pending.length === 0 ? (
-          <div className="px-4 py-10 text-center text-xs text-zinc-500">
-            No uncertain detections awaiting review. Use "Test Uncertain Match" to simulate one.
+          <div className="px-4 py-12 text-center">
+            <div className="mx-auto mb-2 inline-flex h-9 w-9 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+              <Check className="h-4 w-4" strokeWidth={1.75} />
+            </div>
+            <div className="text-sm font-medium text-zinc-100">All caught up</div>
+            <p className="mt-1 text-xs text-zinc-500">
+              No uncertain detections awaiting review. Use &quot;Test Uncertain Match&quot; to simulate one.
+            </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">
-            {pending.map((r) => (
-              <ReviewCard key={r.id} review={r} brands={brands} onOpen={setLightbox} onDone={() => void load()} />
-            ))}
+          <div className="px-4 py-6">
+            <div className="relative mx-auto min-h-[520px] w-full max-w-md overflow-visible">
+              {pending
+                .slice(0, 3)
+                .map((r, index) => {
+                  const isTop = index === 0;
+                  const cardBrandId = brandOverrides[r.id] ?? r.brand_id;
+
+                  if (!isTop) {
+                    const bgStyle =
+                      index === 1
+                        ? "scale-[0.96] translate-y-[12px] opacity-85 z-20"
+                        : "scale-[0.92] translate-y-[24px] opacity-65 z-10";
+                    return (
+                      <div
+                        key={r.id}
+                        className={`pointer-events-none absolute inset-x-0 top-0 transition-all duration-200 ease-out ${bgStyle}`}
+                      >
+                        <ReviewCardSnapshot
+                          review={r}
+                          brands={brands}
+                          brandId={cardBrandId}
+                          onBrandChange={() => undefined}
+                          onOpen={() => undefined}
+                          disabled
+                          stampDir={null}
+                          stampOpacity={0}
+                        />
+                      </div>
+                    );
+                  }
+
+                  const stampDir: "left" | "right" | null =
+                    exitingDir === "right" || dragOffset.x > 18
+                      ? "right"
+                      : exitingDir === "left" || dragOffset.x < -18
+                        ? "left"
+                        : null;
+                  const stampOpacity = exitingDir ? 1 : Math.min(1, Math.abs(dragOffset.x) / 90);
+
+                  const topTransform =
+                    exitingDir === "right"
+                      ? "translate3d(540px, 0, 0) rotate(22deg)"
+                      : exitingDir === "left"
+                        ? "translate3d(-540px, 0, 0) rotate(-22deg)"
+                        : `translate3d(${dragOffset.x}px, ${dragOffset.y * 0.25}px, 0) rotate(${dragOffset.x * 0.045}deg)`;
+
+                  return (
+                    <div
+                      key={r.id}
+                      onPointerDown={(e) => {
+                        if (deckBusy || exitingDir !== null) return;
+                        if ((e.target as HTMLElement).closest("select")) return;
+                        pointerStartRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+                        didDragRef.current = false;
+                        setIsDragging(true);
+                      }}
+                      onPointerMove={(e) => {
+                        const start = pointerStartRef.current;
+                        if (!start || start.id !== e.pointerId || deckBusy || exitingDir !== null) return;
+                        const dx = e.clientX - start.x;
+                        const dy = e.clientY - start.y;
+                        if (!didDragRef.current && Math.hypot(dx, dy) > 5) {
+                          didDragRef.current = true;
+                          try {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          } catch {
+                            /* ignore */
+                          }
+                        }
+                        if (didDragRef.current) {
+                          setDragOffset({ x: dx, y: dy });
+                        }
+                      }}
+                      onPointerUp={(e) => {
+                        const start = pointerStartRef.current;
+                        if (!start || start.id !== e.pointerId) return;
+                        const dx = e.clientX - start.x;
+                        pointerStartRef.current = null;
+                        setIsDragging(false);
+                        try {
+                          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                            e.currentTarget.releasePointerCapture(e.pointerId);
+                          }
+                        } catch {
+                          /* ignore */
+                        }
+
+                        if (didDragRef.current && dx >= 110) {
+                          void triggerSwipe("right");
+                        } else if (didDragRef.current && dx <= -110) {
+                          void triggerSwipe("left");
+                        } else {
+                          setDragOffset({ x: 0, y: 0 });
+                        }
+                        window.setTimeout(() => {
+                          didDragRef.current = false;
+                        }, 0);
+                      }}
+                      onPointerCancel={(e) => {
+                        const start = pointerStartRef.current;
+                        if (!start || start.id !== e.pointerId) return;
+                        pointerStartRef.current = null;
+                        didDragRef.current = false;
+                        setIsDragging(false);
+                        setDragOffset({ x: 0, y: 0 });
+                      }}
+                      onClickCapture={(e) => {
+                        if (didDragRef.current) {
+                          e.stopPropagation();
+                          e.preventDefault();
+                        }
+                      }}
+                      style={{
+                        transform: topTransform,
+                        opacity: exitingDir ? 0 : 1,
+                      }}
+                      className={`absolute inset-x-0 top-0 z-30 touch-none select-none cursor-grab active:cursor-grabbing ${
+                        isDragging && !exitingDir ? "" : "transition-all duration-200 ease-out"
+                      }`}
+                    >
+                      <ReviewCardSnapshot
+                        review={r}
+                        brands={brands}
+                        brandId={cardBrandId}
+                        onBrandChange={(nextId) => setBrandOverrides((prev) => ({ ...prev, [r.id]: nextId }))}
+                        onOpen={setLightbox}
+                        disabled={deckBusy || exitingDir !== null}
+                        stampDir={stampDir}
+                        stampOpacity={stampOpacity}
+                      />
+                    </div>
+                  );
+                })
+                .reverse()}
+            </div>
+
+            <div className="mx-auto mt-4 flex max-w-md items-center justify-between gap-3">
+              <button
+                type="button"
+                disabled={deckBusy || exitingDir !== null}
+                onClick={() => void triggerSwipe("left")}
+                className="shrink-0 rounded-none border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-300 transition-colors hover:bg-rose-500/20 disabled:opacity-50"
+              >
+                &larr; Deny
+              </button>
+              <div className="min-w-0 text-center">
+                <div className="font-mono text-xs font-medium text-zinc-200 tabular-nums">
+                  {pending.length} remaining
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-zinc-500">
+                  Swipe right to approve · left to deny · or &larr; / &rarr; keys
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deckBusy || exitingDir !== null}
+                onClick={() => void triggerSwipe("right")}
+                className="shrink-0 rounded-none border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:opacity-50"
+              >
+                Approve &rarr;
+              </button>
+            </div>
           </div>
         )}
       </section>
