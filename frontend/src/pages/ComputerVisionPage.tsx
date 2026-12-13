@@ -82,17 +82,26 @@ function formatDetectionValue(kind: DetectionKind, value: number): string {
 function cameraStatusDot(state: SourceState): string {
   switch (state) {
     case "live":
-      return "bg-[#80D39B]";
+      return "bg-[#22C98B]";
     case "error":
-      return "bg-rose-400";
+      return "bg-[#FF5757]";
     case "paused":
     case "idle":
-      return "bg-zinc-500";
+      return "bg-[#B8B8BE]";
   }
 }
 
-function kindBadgeClass(_kind: DetectionKind): string {
-  return "border-white/[0.06] bg-[#141311] text-zinc-400";
+function kindBadgeClass(kind: DetectionKind): string {
+  switch (kind) {
+    case "logo_screentime":
+      return "border-[#FFBE32]/40 bg-[#FFBE32]/15 text-[#FFBE32]";
+    case "audio_shoutout":
+      return "border-[#FFE0A3]/40 bg-[#FFE0A3]/15 text-[#FFE0A3]";
+    case "stand_people":
+      return "border-[#FF874D]/40 bg-[#FF874D]/15 text-[#FF874D]";
+    case "social_mention":
+      return "border-[#22C98B]/40 bg-[#22C98B]/15 text-[#22C98B]";
+  }
 }
 
 function extractMetaString(
@@ -587,32 +596,32 @@ export function ComputerVisionPage() {
   return (
     <div className="space-y-6">
       {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.07] pb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222222]/10 pb-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-none border border-white/[0.09] bg-[#726E97] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-none border border-white/[0.08] bg-[#303033] text-[#F5A000] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
             <Camera className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+              <h1 className="text-2xl font-semibold tracking-tight text-[#222222]">
                 Computer Vision Control Hub
               </h1>
               <span
                 className={`inline-flex items-center gap-2 rounded border px-2 py-1 font-mono text-[11px] tabular-nums ${
                   wsLive
-                    ? "border-[#80D39B]/40 bg-[#80D39B]/15 text-[#80D39B]"
-                    : "border-white/[0.06] bg-[#141311] text-zinc-400"
+                    ? "border-[#22C98B]/40 bg-[#303033] text-[#22C98B]"
+                    : "border-white/[0.08] bg-[#303033] text-[#B8B8BE]"
                 }`}
               >
                 <span
                   className={`h-2 w-2 rounded-full ${
-                    wsLive ? "bg-[#80D39B]" : "bg-zinc-500"
+                    wsLive ? "bg-[#22C98B]" : "bg-[#B8B8BE]"
                   }`}
                 />
                 {wsLive ? "WS live" : "Connecting"}
               </span>
             </div>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-[#55555C]">
               Multi-source sponsor ingestion across live CCTV &amp; webcam feeds,
               recorded archive footage, and fleet camera controls.
             </p>
@@ -623,16 +632,16 @@ export function ComputerVisionPage() {
           <button
             type="button"
             onClick={() => void fetchAll()}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.09] bg-[#252320] px-3 py-2 text-xs font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors duration-150 hover:bg-[#3D3D41]"
           >
-            <RefreshCw className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+            <RefreshCw className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
             Sync
           </button>
           <Link
             to="/"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.09] bg-[#252320] px-3 py-2 text-xs font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors duration-150 hover:bg-[#3D3D41]"
           >
-            <ArrowLeft className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+            <ArrowLeft className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
             Main Dash
           </Link>
         </div>
@@ -640,17 +649,17 @@ export function ComputerVisionPage() {
 
       {/* Zero-Brands Banner */}
       {showZeroBrandsBanner && (
-        <div className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.07] border-t-2 border-t-[#7F557D] bg-[#1D1C1A] px-4 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.08] border-t-2 border-t-[#FF874D] bg-[#303033] px-4 py-4 shadow-[0_8px_22px_rgba(34,34,34,0.12)] sm:flex-row sm:items-center">
           <div className="flex items-start gap-3">
             <AlertTriangle
-              className="mt-1 h-4 w-4 shrink-0 text-[#7F557D]"
+              className="mt-1 h-4 w-4 shrink-0 text-[#FF874D]"
               strokeWidth={1.5}
             />
             <div>
-              <div className="text-xs font-semibold text-zinc-100">
+              <div className="text-xs font-semibold text-[#F8F8F8]">
                 No partner brands registered yet
               </div>
-              <p className="mt-1 text-xs text-zinc-400">
+              <p className="mt-1 text-xs text-[#B8B8BE]">
                 CV detectors only emit detections for brands stored in SQLite.
                 Add at least one sponsor brand (with keywords or logo) first.
               </p>
@@ -658,7 +667,7 @@ export function ComputerVisionPage() {
           </div>
           <Link
             to="/status"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-none border border-white/[0.09] bg-[#7F557D] px-4 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#8E628C]"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-4 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
           >
             <ShieldCheck className="h-4 w-4" strokeWidth={1.5} />
             Open Brands
@@ -668,67 +677,67 @@ export function ComputerVisionPage() {
       )}
 
       {/* Telemetry KPI Strip */}
-      <section className="grid grid-cols-2 divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-        <div className="border-b-2 border-b-[#726E97] p-4">
-          <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+      <section className="grid grid-cols-2 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div className="border-b-2 border-b-[#F5A000] p-4">
+          <div className="flex items-center justify-between font-mono text-[11px] text-[#B8B8BE]">
             <span className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#726E97]" />
+              <span className="h-2 w-2 rounded-full bg-[#F5A000]" />
               Sources
             </span>
-            <span className="text-zinc-500">Total</span>
+            <span className="text-[#B8B8BE]">Total</span>
           </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#F8F8F8] tabular-nums">
             {status?.sources_count ?? sources.length}
           </div>
         </div>
 
-        <div className="border-b-2 border-b-[#80D39B] p-4">
-          <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+        <div className="border-b-2 border-b-[#22C98B] p-4">
+          <div className="flex items-center justify-between font-mono text-[11px] text-[#B8B8BE]">
             <span className="flex items-center gap-2">
               <span
                 className={`h-2 w-2 rounded-full ${
-                  activeSourcesCount > 0 ? "bg-[#80D39B]" : "bg-zinc-500"
+                  activeSourcesCount > 0 ? "bg-[#22C98B]" : "bg-[#B8B8BE]"
                 }`}
               />
               Active feeds
             </span>
-            <span className="text-zinc-500">Live</span>
+            <span className="text-[#B8B8BE]">Live</span>
           </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#F8F8F8] tabular-nums">
             {status?.active_count ?? activeSourcesCount}
           </div>
         </div>
 
-        <div className="border-b-2 border-b-[#7F557D] p-4">
-          <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+        <div className="border-b-2 border-b-[#FFBE32] p-4">
+          <div className="flex items-center justify-between font-mono text-[11px] text-[#B8B8BE]">
             <span className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#7F557D]" />
+              <span className="h-2 w-2 rounded-full bg-[#FFBE32]" />
               Detections
             </span>
-            <span className="text-zinc-500">Logged</span>
+            <span className="text-[#B8B8BE]">Logged</span>
           </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#F8F8F8] tabular-nums">
             {status?.detection_count ?? detections.length}
           </div>
         </div>
 
-        <div className="border-b-2 border-b-slate-400/50 p-4">
-          <div className="flex items-center justify-between font-mono text-[11px] text-zinc-400">
+        <div className="border-b-2 border-b-[#FFE0A3] p-4">
+          <div className="flex items-center justify-between font-mono text-[11px] text-[#B8B8BE]">
             <span className="flex items-center gap-2">
               <span
                 className={`h-2 w-2 rounded-full ${
-                  liveCctvCount > 0 ? "bg-[#80D39B]" : "bg-zinc-500"
+                  liveCctvCount > 0 ? "bg-[#22C98B]" : "bg-[#B8B8BE]"
                 }`}
               />
               CCTV fleet
             </span>
-            <span className="font-mono text-zinc-500 tabular-nums">
+            <span className="font-mono text-[#B8B8BE] tabular-nums">
               {registeredBrandsCount} brand{registeredBrandsCount === 1 ? "" : "s"}
             </span>
           </div>
-          <div className="mt-2 flex items-baseline gap-2 font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+          <div className="mt-2 flex items-baseline gap-2 font-mono text-2xl font-semibold text-[#F8F8F8] tabular-nums">
             <span>{cctvSources.length}</span>
-            <span className="text-[11px] font-normal text-zinc-400 tabular-nums">
+            <span className="text-[11px] font-normal text-[#B8B8BE] tabular-nums">
               · {liveCctvCount} live
             </span>
           </div>
@@ -736,15 +745,15 @@ export function ComputerVisionPage() {
       </section>
 
       {/* Active Sources — CCTV Fleet Control Room (Always Visible) */}
-      <section className="overflow-hidden rounded-lg border border-white/[0.07] border-t-2 border-t-[#726E97] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
         {/* Fleet Control Room Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#141311] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
           <div className="flex items-center gap-2">
-            <Monitor className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-            <span className="text-xs font-medium text-zinc-100">
+            <Monitor className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+            <span className="text-xs font-medium text-[#F8F8F8]">
               Active Sources — CCTV Fleet Control Room
             </span>
-            <span className="rounded border border-white/[0.06] bg-[#1D1C1A] px-2 py-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
+            <span className="rounded border border-white/[0.08] bg-[#303033] px-2 py-0.5 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
               {liveCctvCount} live / {cctvSources.length} total
             </span>
           </div>
@@ -752,7 +761,7 @@ export function ComputerVisionPage() {
           <button
             type="button"
             onClick={openAddCameraModal}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-1.5 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
           >
             <Plus className="h-4 w-4" strokeWidth={1.5} />
             Add New Camera
@@ -762,29 +771,29 @@ export function ComputerVisionPage() {
             {cctvSources.length === 0 ? (
               <div className="px-4 py-12 text-center">
                 <Camera
-                  className="mx-auto h-6 w-6 text-zinc-500"
+                  className="mx-auto h-6 w-6 text-[#B8B8BE]"
                   strokeWidth={1.5}
                 />
-                <div className="mt-2 text-xs font-medium text-zinc-300">
+                <div className="mt-2 text-xs font-medium text-[#F8F8F8]">
                   No CCTV cameras registered yet
                 </div>
-                <p className="mt-1 text-xs text-zinc-500">
+                <p className="mt-1 text-xs text-[#B8B8BE]">
                   Add a camera source or upload recorded footage to manage your
                   CCTV fleet here.
                 </p>
                 <button
                   type="button"
                   onClick={openAddCameraModal}
-                  className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6]"
+                  className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.5} />
                   Add New Camera
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 divide-y divide-white/[0.06] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+              <div className="grid grid-cols-1 divide-y divide-white/[0.08] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                 {/* LEFT SIDE (lg:col-span-4): All CCTV Cameras List + Inline Edit */}
-                <div className="divide-y divide-white/[0.06] bg-[#171614] lg:col-span-4">
+                <div className="divide-y divide-white/[0.08] bg-[#303033] lg:col-span-4">
                   {cctvSources.map((cam) => {
                     const isLive = cam.state === "live";
                     const isBusy = busySourceId === cam.id;
@@ -798,16 +807,16 @@ export function ComputerVisionPage() {
                             onSubmit={(e) =>
                               void handleSaveSourceEdit(e, cam.id)
                             }
-                            className="space-y-3 rounded border border-[#726E97] bg-[#1D1C1A] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                            className="space-y-3 rounded border border-[#F5A000] bg-[#3D3D41] p-3"
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-mono text-[11px] font-medium text-zinc-200">
+                              <span className="font-mono text-[11px] font-medium text-[#F8F8F8]">
                                 Edit camera
                               </span>
                               <button
                                 type="button"
                                 onClick={cancelEditingSource}
-                                className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] p-1 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-zinc-100"
+                                className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] p-1 text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                                 aria-label="Cancel edit"
                               >
                                 <X className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -815,20 +824,20 @@ export function ComputerVisionPage() {
                             </div>
 
                             <div>
-                              <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                              <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                                 Camera Name / Label
                               </label>
                               <input
                                 type="text"
                                 value={editName}
                                 onChange={(e) => setEditName(e.target.value)}
-                                className="w-full rounded border border-white/[0.07] bg-[#141311] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                                className="w-full rounded border border-white/[0.08] bg-[#303033] px-2.5 py-1.5 text-xs text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
                                 required
                               />
                             </div>
 
                             <div>
-                              <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                              <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                                 Description
                               </label>
                               <input
@@ -838,18 +847,18 @@ export function ComputerVisionPage() {
                                   setEditDescription(e.target.value)
                                 }
                                 placeholder="Optional location or angle notes"
-                                className="w-full rounded border border-white/[0.07] bg-[#141311] px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                                className="w-full rounded border border-white/[0.08] bg-[#303033] px-2.5 py-1.5 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
                               />
                             </div>
 
                             <div>
-                              <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                              <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                                 Assigned Stand / Brand
                               </label>
                               <select
                                 value={editBrandId}
                                 onChange={(e) => setEditBrandId(e.target.value)}
-                                className="w-full rounded border border-white/[0.07] bg-[#141311] px-2.5 py-1.5 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                                className="w-full rounded border border-white/[0.08] bg-[#303033] px-2.5 py-1.5 text-xs text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
                               >
                                 <option value="">Unassigned</option>
                                 {brands.map((b) => (
@@ -861,7 +870,7 @@ export function ComputerVisionPage() {
                             </div>
 
                             {editError && (
-                              <div className="rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
+                              <div className="rounded border border-[#FF5757]/40 bg-[#FF5757]/10 px-2.5 py-1.5 text-[11px] text-[#FF5757]">
                                 {editError}
                               </div>
                             )}
@@ -870,14 +879,14 @@ export function ComputerVisionPage() {
                               <button
                                 type="button"
                                 onClick={cancelEditingSource}
-                                className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 text-xs text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                                className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 text-xs text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                               >
                                 Cancel
                               </button>
                               <button
                                 type="submit"
                                 disabled={editSaving}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-1 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6] disabled:opacity-50"
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                               >
                                 <Check
                                   className="h-3.5 w-3.5"
@@ -897,12 +906,12 @@ export function ComputerVisionPage() {
                                       cam.state,
                                     )}`}
                                   />
-                                  <span className="truncate text-xs font-semibold text-zinc-100">
+                                  <span className="truncate text-xs font-semibold text-[#F8F8F8]">
                                     {cam.name}
                                   </span>
                                 </div>
                                 {cam.description && (
-                                  <p className="mt-1 line-clamp-2 text-xs text-zinc-400">
+                                  <p className="mt-1 line-clamp-2 text-xs text-[#B8B8BE]">
                                     {cam.description}
                                   </p>
                                 )}
@@ -911,8 +920,8 @@ export function ComputerVisionPage() {
                               <span
                                 className={`shrink-0 rounded border px-2 py-0.5 font-mono text-[10px] tabular-nums ${
                                   isLive
-                                    ? "border-[#80D39B]/40 bg-[#80D39B]/15 text-[#80D39B]"
-                                    : "border-white/[0.06] bg-[#141311] text-zinc-500"
+                                    ? "border-[#22C98B]/40 bg-[#22C98B]/15 text-[#22C98B]"
+                                    : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
                                 }`}
                               >
                                 {isLive ? "ON" : "OFF"}
@@ -923,8 +932,8 @@ export function ComputerVisionPage() {
                               <span
                                 className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] ${
                                   assignedBrand
-                                    ? "border-[#726E97]/50 bg-[#726E97]/15 text-zinc-200"
-                                    : "border-white/[0.06] bg-[#141311] text-zinc-500"
+                                    ? "border-[#FFE0A3]/40 bg-[#FFE0A3]/15 text-[#FFE0A3]"
+                                    : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
                                 }`}
                               >
                                 {assignedBrand ?? "Unassigned"}
@@ -935,10 +944,10 @@ export function ComputerVisionPage() {
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => startEditingSource(cam)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2 py-1 text-xs text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] disabled:opacity-50"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
                                 >
                                   <Pencil
-                                    className="h-3 w-3 text-zinc-400"
+                                    className="h-3 w-3 text-[#B8B8BE]"
                                     strokeWidth={1.5}
                                   />
                                   Edit
@@ -949,7 +958,7 @@ export function ComputerVisionPage() {
                                   onClick={() =>
                                     void handleDeleteSource(cam.id)
                                   }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2 py-1 text-xs text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-rose-300 disabled:opacity-50"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#FF5757] disabled:opacity-50"
                                 >
                                   <Trash2
                                     className="h-3 w-3"
@@ -977,10 +986,10 @@ export function ComputerVisionPage() {
                       return (
                         <div
                           key={cam.id}
-                          className="flex flex-col overflow-hidden rounded-lg border border-white/[0.06] bg-[#141311]"
+                          className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#3D3D41]"
                         >
                           {/* Camera Card Header */}
-                          <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] bg-[#1D1C1A] px-3 py-2.5">
+                          <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-3 py-2.5">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span
@@ -988,21 +997,21 @@ export function ComputerVisionPage() {
                                     cam.state,
                                   )}`}
                                 />
-                                <span className="truncate text-xs font-semibold text-zinc-100">
+                                <span className="truncate text-xs font-semibold text-[#F8F8F8]">
                                   {cam.name}
                                 </span>
                                 <span
                                   className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
                                     assignedBrand
-                                      ? "border-[#726E97]/50 bg-[#726E97]/15 text-zinc-200"
-                                      : "border-white/[0.06] bg-[#141311] text-zinc-500"
+                                      ? "border-[#FFE0A3]/40 bg-[#FFE0A3]/15 text-[#FFE0A3]"
+                                      : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
                                   }`}
                                 >
                                   {assignedBrand ?? "Unassigned"}
                                 </span>
                               </div>
                               {cam.description && (
-                                <p className="mt-1 truncate text-[11px] text-zinc-400">
+                                <p className="mt-1 truncate text-[11px] text-[#B8B8BE]">
                                   {cam.description}
                                 </p>
                               )}
@@ -1010,7 +1019,7 @@ export function ComputerVisionPage() {
 
                             {/* Crisp On/Off Toggle Switch */}
                             <div className="flex shrink-0 items-center gap-2">
-                              <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+                              <span className="font-mono text-[10px] tabular-nums text-[#B8B8BE]">
                                 {isLive ? "ON" : "OFF"}
                               </span>
                               <button
@@ -1024,12 +1033,12 @@ export function ComputerVisionPage() {
                                 }
                                 className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-none border transition-colors duration-150 focus:outline-none disabled:opacity-50 ${
                                   isLive
-                                    ? "border-[#80D39B]/60 bg-[#80D39B]/35"
-                                    : "border-white/[0.09] bg-[#141311]"
+                                    ? "border-[#22C98B]/60 bg-[#22C98B]/35"
+                                    : "border-white/[0.08] bg-[#3D3D41]"
                                 }`}
                               >
                                 <span
-                                  className={`inline-block h-3.5 w-3.5 transform bg-zinc-100 transition-transform ${
+                                  className={`inline-block h-3.5 w-3.5 transform bg-[#F8F8F8] transition-transform ${
                                     isLive
                                       ? "translate-x-4"
                                       : "translate-x-0.5"
@@ -1062,26 +1071,26 @@ export function ComputerVisionPage() {
                               />
                             </div>
                           ) : (
-                            <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center gap-3 bg-[#141311] p-6 text-center">
-                              <div className="flex h-10 w-10 items-center justify-center rounded-none border border-white/[0.06] bg-[#1D1C1A]">
+                            <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center gap-3 bg-[#3D3D41] p-6 text-center">
+                              <div className="flex h-10 w-10 items-center justify-center rounded-none border border-white/[0.08] bg-[#303033]">
                                 <Camera
-                                  className="h-4 w-4 text-zinc-500"
+                                  className="h-4 w-4 text-[#B8B8BE]"
                                   strokeWidth={1.5}
                                 />
                               </div>
                               <div className="space-y-1">
-                                <div className="font-mono text-[11px] font-semibold tracking-wider text-zinc-400">
+                                <div className="font-mono text-[11px] font-semibold tracking-wider text-[#B8B8BE]">
                                   STANDBY / CAMERA OFF
                                 </div>
-                                <div className="text-xs font-medium text-zinc-200">
+                                <div className="text-xs font-medium text-[#F8F8F8]">
                                   {cam.name}
                                 </div>
                                 {cam.description && (
-                                  <div className="text-[11px] text-zinc-400">
+                                  <div className="text-[11px] text-[#B8B8BE]">
                                     {cam.description}
                                   </div>
                                 )}
-                                <div className="font-mono text-[11px] text-zinc-500">
+                                <div className="font-mono text-[11px] text-[#B8B8BE]">
                                   Stand: {assignedBrand ?? "Unassigned"}
                                 </div>
                               </div>
@@ -1091,7 +1100,7 @@ export function ComputerVisionPage() {
                                 onClick={() =>
                                   void handleToggleCameraSwitch(cam)
                                 }
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-1.5 font-mono text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6] disabled:opacity-50"
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                               >
                                 Turn Camera ON
                               </button>
@@ -1107,9 +1116,9 @@ export function ComputerVisionPage() {
       </section>
 
       {/* 2-Tab CV Console */}
-      <section className="overflow-hidden rounded-lg border border-white/[0.07] border-t-2 border-t-[#726E97] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
         {/* Tab Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#141311] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
@@ -1128,10 +1137,10 @@ export function ComputerVisionPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.09] px-3 py-2 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 ${
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-none border px-3 py-2 text-xs transition-colors duration-150 ${
                     isSelected
-                      ? "bg-[#726E97] text-white hover:bg-[#807CA6]"
-                      : "bg-[#252320] text-zinc-100 hover:bg-[#2F2D29]"
+                      ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+                      : "border-white/[0.08] bg-[#303033] font-medium text-[#F8F8F8] hover:bg-[#4A4A4F]"
                   }`}
                 >
                   <Icon className="h-4 w-4" strokeWidth={1.5} />
@@ -1142,7 +1151,7 @@ export function ComputerVisionPage() {
           </div>
 
           {status?.engine_mode && (
-            <span className="hidden rounded border border-white/[0.06] bg-[#1D1C1A] px-2 py-1 font-mono text-[11px] tabular-nums text-zinc-400 md:inline-block">
+            <span className="hidden rounded border border-white/[0.08] bg-[#303033] px-2 py-1 font-mono text-[11px] tabular-nums text-[#B8B8BE] md:inline-block">
               Engine: {status.engine_mode}
             </span>
           )}
@@ -1150,24 +1159,24 @@ export function ComputerVisionPage() {
 
         {/* TAB 1: Live CCTV & Webcam */}
         {activeTab === "live" && (
-          <div className="grid grid-cols-1 divide-y divide-white/[0.06] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          <div className="grid grid-cols-1 divide-y divide-white/[0.08] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
             {/* Left Sidebar: Camera Config & Attribution */}
             <div className="space-y-4 p-4 lg:col-span-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                  <span className="text-xs font-medium text-zinc-100">
+                  <Video className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+                  <span className="text-xs font-medium text-[#F8F8F8]">
                     Live webcam &amp; CCTV monitor
                   </span>
                 </div>
-                <span className="rounded border border-white/[0.06] bg-[#141311] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+                <span className="rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                   1.5s auto-scan
                 </span>
               </div>
 
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                     Camera label
                   </label>
                   <input
@@ -1175,17 +1184,17 @@ export function ComputerVisionPage() {
                     value={cameraLabel}
                     onChange={(e) => setCameraLabel(e.target.value)}
                     placeholder="Main Stage Webcam"
-                    className="w-full rounded border border-white/[0.07] bg-[#141311] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                    className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                     Stand crowd attribution (optional)
                   </label>
                   <select
                     value={cameraStandBrandId}
                     onChange={(e) => setCameraStandBrandId(e.target.value)}
-                    className="w-full rounded border border-white/[0.07] bg-[#141311] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                    className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
                   >
                     <option value="">Auto-detect logos only</option>
                     {brands.map((b) => (
@@ -1200,7 +1209,7 @@ export function ComputerVisionPage() {
               <button
                 type="button"
                 onClick={openAddCameraModal}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6]"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
               >
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Add New Camera
@@ -1229,16 +1238,16 @@ export function ComputerVisionPage() {
 
         {/* TAB 2: Archive Footage & Upload */}
         {activeTab === "archive" && (
-          <div className="grid grid-cols-1 divide-y divide-white/[0.06] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          <div className="grid grid-cols-1 divide-y divide-white/[0.08] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
             {/* Left: Upload CCTV Video (MP4/MOV) or Snapshot */}
             <div className="space-y-3 p-4 lg:col-span-4">
               <div className="flex items-center gap-2">
-                <Upload className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                <span className="text-xs font-medium text-zinc-100">
+                <Upload className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+                <span className="text-xs font-medium text-[#F8F8F8]">
                   Upload CCTV video / frame
                 </span>
               </div>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-[#B8B8BE]">
                 Upload recorded venue footage (MP4, MOV, WEBM) or a still frame
                 (JPG, PNG). Frames are sampled, saved to uploads, and annotated
                 evidence is stored for inspection.
@@ -1249,20 +1258,20 @@ export function ComputerVisionPage() {
                 className="space-y-3"
               >
                 <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                     Video or image file
                   </label>
-                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-white/[0.07] bg-[#141311] px-3 py-4 text-center transition-colors duration-150 hover:border-[#726E97]">
+                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-white/[0.12] bg-[#3D3D41] px-3 py-4 text-center transition-colors duration-150 hover:border-[#F5A000]">
                     <Upload
-                      className="h-4 w-4 text-zinc-400"
+                      className="h-4 w-4 text-[#B8B8BE]"
                       strokeWidth={1.5}
                     />
-                    <span className="mt-2 text-xs text-zinc-100">
+                    <span className="mt-2 text-xs text-[#F8F8F8]">
                       {cctvFile
                         ? cctvFile.name
                         : "Choose MP4, MOV, JPG, or PNG"}
                     </span>
-                    <span className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
+                    <span className="mt-1 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                       {cctvFile
                         ? `${(cctvFile.size / (1024 * 1024)).toFixed(2)} MB`
                         : "POST /api/cv/upload-media (cctv)"}
@@ -1277,7 +1286,7 @@ export function ComputerVisionPage() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                     Source name (optional)
                   </label>
                   <input
@@ -1285,12 +1294,12 @@ export function ComputerVisionPage() {
                     value={cctvName}
                     onChange={(e) => setCctvName(e.target.value)}
                     placeholder="e.g. Hall B Entrance Cam"
-                    className="w-full rounded border border-white/[0.07] bg-[#141311] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                    className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                  <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                     Scene notes / brand tags (optional)
                   </label>
                   <textarea
@@ -1298,14 +1307,14 @@ export function ComputerVisionPage() {
                     value={cctvCaption}
                     onChange={(e) => setCctvCaption(e.target.value)}
                     placeholder="Optional brand keywords visible in clip..."
-                    className="w-full rounded border border-white/[0.07] bg-[#141311] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                    className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={cctvUploading}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-none border border-white/[0.09] bg-[#726E97] px-4 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6] disabled:opacity-50"
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-4 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                 >
                   <Upload className="h-4 w-4" strokeWidth={1.5} />
                   {cctvUploading
@@ -1318,8 +1327,8 @@ export function ComputerVisionPage() {
                 <div
                   className={`rounded-md border px-3 py-2 text-xs ${
                     cctvNotice.tone === "error"
-                      ? "border-rose-500/40 bg-rose-500/10 text-rose-300"
-                      : "border-[#80D39B]/40 bg-[#80D39B]/10 text-[#80D39B]"
+                      ? "border-[#FF5757]/40 bg-[#FF5757]/10 text-[#FF5757]"
+                      : "border-[#22C98B]/40 bg-[#22C98B]/10 text-[#22C98B]"
                   }`}
                 >
                   {cctvNotice.text}
@@ -1331,11 +1340,11 @@ export function ComputerVisionPage() {
             <div className="space-y-3 p-4 lg:col-span-8">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                  <span className="text-xs font-medium text-zinc-100">
+                  <Video className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+                  <span className="text-xs font-medium text-[#F8F8F8]">
                     Archive Video Live Detection
                   </span>
-                  <span className="rounded border border-white/[0.06] bg-[#141311] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+                  <span className="rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                     {archiveVideos.length} clip
                     {archiveVideos.length === 1 ? "" : "s"}
                   </span>
@@ -1350,10 +1359,10 @@ export function ComputerVisionPage() {
                           key={clip.id}
                           type="button"
                           onClick={() => setSelectedArchiveId(clip.id)}
-                          className={`cursor-pointer rounded-none border border-white/[0.09] px-3 py-1.5 font-mono text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 ${
+                          className={`cursor-pointer rounded-none border px-3 py-1.5 font-mono text-[11px] transition-colors duration-150 ${
                             isSelected
-                              ? "bg-[#726E97] text-white"
-                              : "bg-[#252320] text-zinc-400 hover:bg-[#2F2D29] hover:text-zinc-100"
+                              ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+                              : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE] hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                           }`}
                         >
                           {clip.name}
@@ -1384,7 +1393,7 @@ export function ComputerVisionPage() {
                   }
                 />
               ) : (
-                <div className="rounded border border-dashed border-white/[0.07] bg-[#141311] px-4 py-12 text-center text-xs text-zinc-500">
+                <div className="rounded border border-dashed border-white/[0.12] bg-[#3D3D41] px-4 py-12 text-center text-xs text-[#B8B8BE]">
                   No uploaded archive videos (.mp4, .mov, .webm, .m4v) yet.
                   Upload a recorded CCTV clip on the left to run live
                   bounding-box detection, 4-corner stand perimeter, and
@@ -1398,14 +1407,14 @@ export function ComputerVisionPage() {
       </section>
 
       {/* Live Detection Stream Table */}
-      <section className="overflow-hidden rounded-lg border border-white/[0.07] border-t-2 border-t-[#7F557D] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#141311] px-4 py-3">
+      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#FFBE32] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
           <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-            <span className="text-xs font-medium text-zinc-100">
+            <Activity className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+            <span className="text-xs font-medium text-[#F8F8F8]">
               Live detection stream
             </span>
-            <span className="rounded border border-white/[0.06] bg-[#1D1C1A] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+            <span className="rounded border border-white/[0.08] bg-[#303033] px-2 py-1 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
               {filteredDetections.length}
             </span>
           </div>
@@ -1416,7 +1425,7 @@ export function ComputerVisionPage() {
               onChange={(e) =>
                 setKindFilter(e.target.value as DetectionKind | "all")
               }
-              className="rounded border border-white/[0.07] bg-[#1D1C1A] px-2 py-1 font-mono text-[11px] text-zinc-100 focus:border-[#726E97] focus:outline-none"
+              className="rounded border border-white/[0.08] bg-[#303033] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
             >
               <option value="all">All signals</option>
               <option value="logo_screentime">Logo screentime</option>
@@ -1428,7 +1437,7 @@ export function ComputerVisionPage() {
             <select
               value={detectionSourceFilter}
               onChange={(e) => setDetectionSourceFilter(e.target.value)}
-              className="max-w-[180px] rounded border border-white/[0.07] bg-[#1D1C1A] px-2 py-1 font-mono text-[11px] text-zinc-100 focus:border-[#726E97] focus:outline-none"
+              className="max-w-[180px] rounded border border-white/[0.08] bg-[#303033] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
             >
               <option value="all">All sources</option>
               {sources.map((s) => (
@@ -1443,7 +1452,7 @@ export function ComputerVisionPage() {
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-white/[0.07] bg-[#141311] font-mono text-[11px] text-zinc-400">
+              <tr className="border-b border-white/[0.08] bg-[#3D3D41] font-mono text-[11px] text-[#B8B8BE]">
                 <th className="px-4 py-2">Time</th>
                 <th className="px-4 py-2">Brand</th>
                 <th className="px-4 py-2">Signal</th>
@@ -1453,15 +1462,15 @@ export function ComputerVisionPage() {
                 <th className="px-4 py-2 text-right">Evidence</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06]">
+            <tbody className="divide-y divide-white/[0.08]">
               {filteredDetections.length === 0 ? (
                 <tr>
                   <td
                     colSpan={7}
-                    className="px-4 py-8 text-center text-xs text-zinc-500"
+                    className="px-4 py-8 text-center text-xs text-[#B8B8BE]"
                   >
                     Waiting for CV detection events on{" "}
-                    <code className="text-zinc-400">/ws/events</code>. Start a
+                    <code className="text-[#F8F8F8]">/ws/events</code>. Start a
                     live webcam, upload archive footage, or turn on a CCTV
                     camera in Active Sources.
                   </td>
@@ -1478,12 +1487,12 @@ export function ComputerVisionPage() {
                   return (
                     <tr
                       key={det.id}
-                      className="transition-colors duration-150 hover:bg-[#252320]/50"
+                      className="transition-colors duration-150 hover:bg-[#3D3D41]/70"
                     >
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-zinc-400 tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                         {formatTime(det.created_at)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-medium text-zinc-100">
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-[#F8F8F8]">
                         {det.brand_name || det.brand_id}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
@@ -1495,28 +1504,28 @@ export function ComputerVisionPage() {
                           {KIND_LABELS[det.kind]}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-semibold text-zinc-100 tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-semibold text-[#F8F8F8] tabular-nums">
                         {formatDetectionValue(det.kind, det.value)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
-                          <div className="h-1.5 w-12 overflow-hidden rounded-full bg-[#141311]">
+                          <div className="h-1.5 w-12 overflow-hidden rounded-full bg-[#3D3D41]">
                             <div
-                              className="h-full bg-[#726E97]"
+                              className="h-full bg-[#FFBE32]"
                               style={{
                                 width: `${Math.min(100, Math.max(0, confPct))}%`,
                               }}
                             />
                           </div>
-                          <span className="text-zinc-400">{confPct}%</span>
+                          <span className="text-[#B8B8BE]">{confPct}%</span>
                         </div>
                       </td>
                       <td className="max-w-xs px-4 py-3">
-                        <div className="truncate font-medium text-zinc-100">
+                        <div className="truncate font-medium text-[#F8F8F8]">
                           {srcName}
                         </div>
                         {excerpt && (
-                          <div className="truncate text-[11px] text-zinc-400">
+                          <div className="truncate text-[11px] text-[#B8B8BE]">
                             {excerpt}
                           </div>
                         )}
@@ -1526,16 +1535,16 @@ export function ComputerVisionPage() {
                           <button
                             type="button"
                             onClick={() => setLightboxEvent(det)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2 py-1 text-xs text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-xs text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                           >
                             <Eye
-                              className="h-4 w-4 text-zinc-400"
+                              className="h-4 w-4 text-[#B8B8BE]"
                               strokeWidth={1.5}
                             />
                             Snapshot
                           </button>
                         ) : (
-                          <span className="font-mono text-[11px] text-zinc-500">
+                          <span className="font-mono text-[11px] text-[#B8B8BE]">
                             --
                           </span>
                         )}
@@ -1552,24 +1561,24 @@ export function ComputerVisionPage() {
       {/* Add New CCTV Camera Modal */}
       {addCameraOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
           onClick={() => setAddCameraOpen(false)}
         >
           <div
-            className="w-full max-w-lg overflow-hidden rounded-lg border border-white/[0.07] border-t-2 border-t-[#726E97] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_25px_50px_-12px_rgba(0,0,0,0.6)]"
+            className="w-full max-w-lg overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#141311] px-4 py-3">
+            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
               <div className="flex items-center gap-2">
-                <Camera className="h-4 w-4 text-zinc-300" strokeWidth={1.5} />
-                <span className="text-sm font-semibold text-zinc-100">
+                <Camera className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+                <span className="text-sm font-semibold text-[#F8F8F8]">
                   Add New CCTV Camera
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setAddCameraOpen(false)}
-                className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] p-1 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-zinc-100"
+                className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] p-1 text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                 aria-label="Close add camera modal"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
@@ -1581,7 +1590,7 @@ export function ComputerVisionPage() {
               className="space-y-4 p-4"
             >
               <div>
-                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                   Camera Name / Label
                 </label>
                 <input
@@ -1589,13 +1598,13 @@ export function ComputerVisionPage() {
                   value={newCamName}
                   onChange={(e) => setNewCamName(e.target.value)}
                   placeholder="e.g. Booth A Overhead Cam"
-                  className="w-full rounded border border-white/[0.07] bg-[#141311] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                  className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
                   required
                 />
               </div>
 
               <div>
-                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                   Description
                 </label>
                 <input
@@ -1603,12 +1612,12 @@ export function ComputerVisionPage() {
                   value={newCamDescription}
                   onChange={(e) => setNewCamDescription(e.target.value)}
                   placeholder="Optional zone, angle, or hardware notes"
-                  className="w-full rounded border border-white/[0.07] bg-[#141311] px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                  className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                   Stream URL
                 </label>
                 <input
@@ -1616,18 +1625,18 @@ export function ComputerVisionPage() {
                   value={newCamUrl}
                   onChange={(e) => setNewCamUrl(e.target.value)}
                   placeholder="webcam://local-browser"
-                  className="w-full rounded border border-white/[0.07] bg-[#141311] px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-500 focus:border-[#726E97] focus:outline-none"
+                  className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 font-mono text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block font-mono text-[11px] text-zinc-400">
+                <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                   Assigned Stand / Brand
                 </label>
                 <select
                   value={newCamBrandId}
                   onChange={(e) => setNewCamBrandId(e.target.value)}
-                  className="w-full rounded border border-white/[0.07] bg-[#141311] px-3 py-2 text-xs text-zinc-100 focus:border-[#726E97] focus:outline-none"
+                  className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
                 >
                   <option value="">Unassigned</option>
                   {brands.map((b) => (
@@ -1638,12 +1647,12 @@ export function ComputerVisionPage() {
                 </select>
               </div>
 
-              <div className="flex items-center justify-between rounded border border-white/[0.06] bg-[#141311] px-3 py-2.5">
+              <div className="flex items-center justify-between rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2.5">
                 <div>
-                  <div className="text-xs font-medium text-zinc-100">
+                  <div className="text-xs font-medium text-[#F8F8F8]">
                     Active on creation
                   </div>
-                  <div className="font-mono text-[11px] text-zinc-500">
+                  <div className="font-mono text-[11px] text-[#B8B8BE]">
                     {newCamActive ? "State: live" : "State: idle (standby)"}
                   </div>
                 </div>
@@ -1654,12 +1663,12 @@ export function ComputerVisionPage() {
                   onClick={() => setNewCamActive((v) => !v)}
                   className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-none border transition-colors duration-150 focus:outline-none ${
                     newCamActive
-                      ? "border-[#80D39B]/60 bg-[#80D39B]/35"
-                      : "border-white/[0.09] bg-[#1D1C1A]"
+                      ? "border-[#22C98B]/60 bg-[#22C98B]/35"
+                      : "border-white/[0.08] bg-[#303033]"
                   }`}
                 >
                   <span
-                    className={`inline-block h-3.5 w-3.5 transform bg-zinc-100 transition-transform ${
+                    className={`inline-block h-3.5 w-3.5 transform bg-[#F8F8F8] transition-transform ${
                       newCamActive ? "translate-x-4" : "translate-x-0.5"
                     }`}
                   />
@@ -1667,23 +1676,23 @@ export function ComputerVisionPage() {
               </div>
 
               {newCamError && (
-                <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                <div className="rounded border border-[#FF5757]/40 bg-[#FF5757]/10 px-3 py-2 text-xs text-[#FF5757]">
                   {newCamError}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 border-t border-white/[0.07] pt-3">
+              <div className="flex items-center justify-end gap-2 border-t border-white/[0.08] pt-3">
                 <button
                   type="button"
                   onClick={() => setAddCameraOpen(false)}
-                  className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-3 py-2 text-xs font-medium text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                  className="cursor-pointer rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={newCamSubmitting}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.09] bg-[#726E97] px-4 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-[#F5A000] bg-[#F5A000] px-4 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.5} />
                   {newCamSubmitting ? "Creating..." : "Create Camera"}
@@ -1697,17 +1706,17 @@ export function ComputerVisionPage() {
       {/* Evidence Snapshot Lightbox Modal */}
       {lightboxEvent && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
           onClick={() => setLightboxEvent(null)}
         >
           <div
-            className="w-full max-w-3xl overflow-hidden rounded-lg border border-white/[0.07] border-t-2 border-t-[#726E97] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_25px_50px_-12px_rgba(0,0,0,0.6)]"
+            className="w-full max-w-3xl overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#141311] px-4 py-3">
+            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Eye className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
-                <span className="text-sm font-semibold text-zinc-100">
+                <Eye className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+                <span className="text-sm font-semibold text-[#F8F8F8]">
                   Evidence Snapshot —{" "}
                   {lightboxEvent.brand_name || lightboxEvent.brand_id}
                 </span>
@@ -1722,49 +1731,49 @@ export function ComputerVisionPage() {
               <button
                 type="button"
                 onClick={() => setLightboxEvent(null)}
-                className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] p-1 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-zinc-100"
+                className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] p-1 text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                 aria-label="Close evidence preview"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
 
-            <div className="bg-[#141311] p-4">
+            <div className="bg-[#3D3D41] p-4">
               {lightboxEvent.evidence_url ? (
                 <img
                   src={lightboxEvent.evidence_url}
                   alt={`Evidence for ${lightboxEvent.brand_name || lightboxEvent.brand_id}`}
-                  className="mx-auto max-h-[60vh] w-full rounded border border-white/[0.06] object-contain"
+                  className="mx-auto max-h-[60vh] w-full rounded border border-white/[0.08] object-contain"
                 />
               ) : (
-                <div className="py-12 text-center font-mono text-xs text-zinc-500">
+                <div className="py-12 text-center font-mono text-xs text-[#B8B8BE]">
                   No snapshot image attached.
                 </div>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 border-t border-white/[0.07] bg-[#141311] px-4 py-3 font-mono text-[11px] sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 border-t border-white/[0.08] bg-[#3D3D41] px-4 py-3 font-mono text-[11px] sm:grid-cols-4">
               <div>
-                <div className="text-[11px] text-zinc-500">Metric</div>
-                <div className="mt-1 text-zinc-100 tabular-nums">
+                <div className="text-[11px] text-[#B8B8BE]">Metric</div>
+                <div className="mt-1 text-[#F8F8F8] tabular-nums">
                   {formatDetectionValue(lightboxEvent.kind, lightboxEvent.value)}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-zinc-500">Confidence</div>
-                <div className="mt-1 text-zinc-100 tabular-nums">
+                <div className="text-[11px] text-[#B8B8BE]">Confidence</div>
+                <div className="mt-1 text-[#F8F8F8] tabular-nums">
                   {Math.round(lightboxEvent.confidence * 100)}%
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-zinc-500">Timestamp</div>
-                <div className="mt-1 text-zinc-100 tabular-nums">
+                <div className="text-[11px] text-[#B8B8BE]">Timestamp</div>
+                <div className="mt-1 text-[#F8F8F8] tabular-nums">
                   {formatTime(lightboxEvent.created_at)}
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-zinc-500">Source</div>
-                <div className="mt-1 truncate text-zinc-100">
+                <div className="text-[11px] text-[#B8B8BE]">Source</div>
+                <div className="mt-1 truncate text-[#F8F8F8]">
                   {sourceMap.get(lightboxEvent.source_id)?.name ||
                     extractMetaString(lightboxEvent.metadata, "source_name") ||
                     lightboxEvent.source_id}
@@ -1773,8 +1782,8 @@ export function ComputerVisionPage() {
             </div>
 
             {extractMetaString(lightboxEvent.metadata, "excerpt") && (
-              <div className="border-t border-white/[0.07] bg-[#1D1C1A] px-4 py-3 text-xs text-zinc-400">
-                <span className="mr-2 font-mono text-[11px] text-zinc-500">
+              <div className="border-t border-white/[0.08] bg-[#303033] px-4 py-3 text-xs text-[#B8B8BE]">
+                <span className="mr-2 font-mono text-[11px] text-[#B8B8BE]">
                   Detail:
                 </span>
                 {extractMetaString(lightboxEvent.metadata, "excerpt")}

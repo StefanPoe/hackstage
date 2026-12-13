@@ -355,32 +355,32 @@ export function VenueMapSection() {
   const zoneLabels = useMemo(() => new Set(FESTIVAL_ZONES.map((z) => z.label)), []);
 
   return (
-    <section className="sponsurf-surface flex h-full flex-col overflow-hidden rounded-[4px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_8px_24px_rgba(0,0,0,0.28)]">
+    <section className="sponsurf-surface flex h-full flex-col overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
       {/* Header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] bg-[#21201D] px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
         <div className="flex items-center gap-2.5">
-          <Video className="h-4 w-4 text-zinc-400" strokeWidth={1.6} />
-          <span className="text-[12.5px] font-semibold tracking-tight text-zinc-100">
+          <Video className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.6} />
+          <span className="text-[12.5px] font-semibold tracking-tight text-[#F8F8F8]">
             Interactive 3D Festival Venue Map
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#80D39B]/40 bg-[#80D39B]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.05em] text-[#80D39B] uppercase">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#80D39B] shadow-[0_0_6px_rgba(128,211,155,0.8)]" />
+          <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#22C98B]/40 bg-[#22C98B]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-[0.05em] text-[#22C98B] uppercase">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#22C98B] shadow-[0_0_6px_rgba(34,201,139,0.8)]" />
             HUD LIVE
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <span className="hidden font-mono text-[11px] text-zinc-400 lg:inline">
+          <span className="hidden font-mono text-[11px] text-[#B8B8BE] lg:inline">
             Double-click camera to open Brand Mini-Dash
           </span>
 
-          <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-300 tabular-nums">
+          <div className="flex items-center gap-3 font-mono text-[11px] text-[#F8F8F8] tabular-nums">
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#80D39B] shadow-[0_0_6px_rgba(128,211,155,0.6)]" />
+              <span className="h-2 w-2 rounded-full bg-[#22C98B] shadow-[0_0_6px_rgba(34,201,139,0.6)]" />
               <span>{liveCount} live</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#E14D62]" />
+              <span className="h-2 w-2 rounded-full bg-[#FF5757]" />
               <span>{offlineCount} offline</span>
             </span>
           </div>
@@ -391,10 +391,10 @@ export function VenueMapSection() {
               setEditMode((prev) => !prev);
               setUnlinkedNotice(null);
             }}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11px] font-medium transition-colors ${
+            className={`inline-flex h-7 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11px] transition-colors ${
               editMode
-                ? "border-[#726E97] bg-[#726E97] text-white hover:bg-[#7F7BA5]"
-                : "border-white/[0.12] bg-[#272522] text-zinc-100 hover:border-[#726E97]/60 hover:bg-[#302D29]"
+                ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+                : "border-white/[0.08] bg-[#3D3D41] font-medium text-[#F8F8F8] hover:border-[#F5A000]/60"
             }`}
           >
             <Settings2 className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -404,13 +404,13 @@ export function VenueMapSection() {
       </div>
 
       {error && (
-        <div className="border-b border-white/[0.07] bg-[#E14D62]/10 px-4 py-2 text-xs text-rose-300">
+        <div className="border-b border-white/[0.08] bg-[#FF5757]/15 px-4 py-2 text-xs text-[#FF5757]">
           {error}
         </div>
       )}
 
       {/* 3D Map HUD Viewport */}
-      <div className="relative flex-1 bg-[#131210]">
+      <div className="relative flex-1 bg-[#303033]">
         {/* Crisp HUD Corner Brackets */}
         <div className="sponsurf-hud-corner top-3 left-3 border-t-[1.5px] border-l-[1.5px]" />
         <div className="sponsurf-hud-corner top-3 right-3 border-t-[1.5px] border-r-[1.5px]" />
@@ -429,31 +429,31 @@ export function VenueMapSection() {
         />
 
         {loading && cameras.length === 0 && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#171614]/70 font-mono text-xs text-zinc-400">
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#303033]/80 font-mono text-xs text-[#B8B8BE]">
             Loading venue cameras...
           </div>
         )}
       </div>
 
       {/* Bottom HUD Hint Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#181715] px-4 py-1.5 font-mono text-[10.5px] text-zinc-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#303033] px-4 py-1.5 font-mono text-[10.5px] text-[#B8B8BE]">
         <span>Double-click a camera to open its Brand Mini-Dash.</span>
-        <span className="hidden text-zinc-500 sm:inline">
+        <span className="hidden text-[#B8B8BE] sm:inline">
           DRAG TO ORBIT · SCROLL TO ZOOM
         </span>
       </div>
 
       {/* 2-column settings panel */}
       {editMode && (
-        <div className="grid grid-cols-1 divide-y divide-white/[0.07] border-t border-white/[0.07] bg-[#171614] lg:grid-cols-[300px_1fr] lg:divide-x lg:divide-y-0">
+        <div className="grid grid-cols-1 divide-y divide-white/[0.08] border-t border-white/[0.08] bg-[#303033] lg:grid-cols-[300px_1fr] lg:divide-x lg:divide-y-0">
           {/* Left column: Camera roster */}
           <div className="flex flex-col justify-between p-4">
             <div>
               <div className="mb-3 flex items-center justify-between">
-                <span className="text-xs font-medium text-zinc-200">
+                <span className="text-xs font-medium text-[#F8F8F8]">
                   Camera roster
                 </span>
-                <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                   {cameras.length} total
                 </span>
               </div>
@@ -472,22 +472,22 @@ export function VenueMapSection() {
                       }}
                       className={`w-full rounded-[3px] border px-3 py-2.5 text-left transition-colors ${
                         isSelected
-                          ? "border-[#726E97] bg-[#242320]"
-                          : "border-white/[0.07] bg-[#1D1C1A] hover:border-white/[0.14]"
+                          ? "border-[#F5A000] bg-[#3D3D41]"
+                          : "border-white/[0.08] bg-[#3D3D41]/75 hover:border-white/[0.18]"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
                           <span
                             className={`h-2 w-2 shrink-0 rounded-full ${
-                              isCamLive ? "bg-[#80D39B]" : "bg-[#E14D62]"
+                              isCamLive ? "bg-[#22C98B]" : "bg-[#FF5757]"
                             }`}
                           />
-                          <span className="truncate text-xs font-medium text-zinc-100">
+                          <span className="truncate text-xs font-medium text-[#F8F8F8]">
                             {cam.name}
                           </span>
                         </div>
-                        <span className="font-mono text-[11px] text-zinc-500">
+                        <span className="font-mono text-[11px] text-[#B8B8BE]">
                           {isCamLive ? "Live" : "Offline"}
                         </span>
                       </div>
@@ -497,7 +497,7 @@ export function VenueMapSection() {
                           {cam.monitoredStands.map((stand) => (
                             <span
                               key={stand}
-                              className="rounded-[2px] border border-white/[0.07] bg-[#151412] px-1.5 py-0.5 font-mono text-[11px] text-zinc-400"
+                              className="rounded-[2px] border border-white/[0.08] bg-[#303033] px-1.5 py-0.5 font-mono text-[11px] text-[#B8B8BE]"
                             >
                               {stand}
                             </span>
@@ -513,10 +513,10 @@ export function VenueMapSection() {
             <button
               type="button"
               onClick={() => setSelectedId(null)}
-              className={`mt-4 flex w-full items-center justify-center gap-1.5 rounded-[3px] border px-3 py-2 font-mono text-[11px] font-medium transition-colors ${
+              className={`mt-4 flex w-full items-center justify-center gap-1.5 rounded-[3px] border px-3 py-2 font-mono text-[11px] transition-colors ${
                 selectedId === null
-                  ? "border-[#726E97] bg-[#726E97] text-white"
-                  : "border-white/[0.12] bg-[#272522] text-zinc-100 hover:bg-[#302D29]"
+                  ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+                  : "border-white/[0.08] bg-[#3D3D41] font-medium text-[#F8F8F8] hover:border-[#F5A000]/60"
               }`}
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -530,23 +530,23 @@ export function VenueMapSection() {
           <div className="p-4">
             {selectedCamera ? (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
                   <div>
-                    <div className="text-xs font-medium text-zinc-100">
+                    <div className="text-xs font-medium text-[#F8F8F8]">
                       Selected camera settings
                     </div>
-                    <p className="mt-0.5 text-[11px] text-zinc-400">
+                    <p className="mt-0.5 text-[11px] text-[#B8B8BE]">
                       Click anywhere on the 3D map to reposition this camera
                     </p>
                   </div>
-                  <div className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                  <div className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                     x: {selectedCamera.position.x.toFixed(1)}, z:{" "}
                     {selectedCamera.position.z.toFixed(1)}
                   </div>
                 </div>
 
                 {unlinkedNotice && (
-                  <div className="rounded-[3px] border border-[#726E97]/50 bg-[#726E97]/10 px-3 py-2 text-[11px] text-zinc-200">
+                  <div className="rounded-[3px] border border-[#F5A000]/50 bg-[#F5A000]/10 px-3 py-2 text-[11px] text-[#FFE0A3]">
                     {unlinkedNotice}
                   </div>
                 )}
@@ -554,7 +554,7 @@ export function VenueMapSection() {
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   {/* Name */}
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+                    <label className="mb-1.5 block text-[11px] font-medium text-[#B8B8BE]">
                       Name
                     </label>
                     <input
@@ -567,14 +567,14 @@ export function VenueMapSection() {
                           void updateCamera(selectedCamera.id, { name: trimmed });
                         }
                       }}
-                      className="w-full rounded-[3px] border border-white/[0.08] bg-[#151412] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
+                      className="w-full rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] outline-none focus:border-[#F5A000]"
                       placeholder="Camera name"
                     />
                   </div>
 
                   {/* Link to CV source */}
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+                    <label className="mb-1.5 block text-[11px] font-medium text-[#B8B8BE]">
                       Link to CV source
                     </label>
                     <select
@@ -583,7 +583,7 @@ export function VenueMapSection() {
                         const val = e.target.value || null;
                         void updateCamera(selectedCamera.id, { source_id: val });
                       }}
-                      className="w-full rounded-[3px] border border-white/[0.08] bg-[#151412] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
+                      className="w-full rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] outline-none focus:border-[#F5A000]"
                     >
                       <option value="">None (unlinked)</option>
                       {cvSources.map((src) => (
@@ -596,7 +596,7 @@ export function VenueMapSection() {
 
                   {/* Assigned brand */}
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+                    <label className="mb-1.5 block text-[11px] font-medium text-[#B8B8BE]">
                       Assigned brand
                     </label>
                     <select
@@ -606,7 +606,7 @@ export function VenueMapSection() {
                         setUnlinkedNotice(null);
                         void updateCamera(selectedCamera.id, { brand_id: val });
                       }}
-                      className="w-full rounded-[3px] border border-white/[0.08] bg-[#151412] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
+                      className="w-full rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] outline-none focus:border-[#F5A000]"
                     >
                       <option value="">Unassigned</option>
                       {brands.map((brand) => (
@@ -620,10 +620,10 @@ export function VenueMapSection() {
 
                 {/* Status toggle */}
                 <div>
-                  <div className="mb-1.5 text-[11px] font-medium text-zinc-400">
+                  <div className="mb-1.5 text-[11px] font-medium text-[#B8B8BE]">
                     Camera status
                   </div>
-                  <div className="inline-flex overflow-hidden rounded-[3px] border border-white/[0.08] bg-[#151412]">
+                  <div className="inline-flex overflow-hidden rounded-[3px] border border-white/[0.08] bg-[#3D3D41]">
                     <button
                       type="button"
                       onClick={() =>
@@ -631,11 +631,11 @@ export function VenueMapSection() {
                       }
                       className={`inline-flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] transition-colors ${
                         selectedCamera.status === "live"
-                          ? "bg-[#80D39B]/20 text-[#80D39B]"
-                          : "text-zinc-400 hover:text-zinc-200"
+                          ? "bg-[#22C98B]/20 text-[#22C98B]"
+                          : "text-[#B8B8BE] hover:text-[#F8F8F8]"
                       }`}
                     >
-                      <span className="h-2 w-2 rounded-full bg-[#80D39B]" />
+                      <span className="h-2 w-2 rounded-full bg-[#22C98B]" />
                       <span>Live</span>
                     </button>
                     <button
@@ -645,11 +645,11 @@ export function VenueMapSection() {
                       }
                       className={`inline-flex items-center gap-2 border-l border-white/[0.08] px-3 py-1.5 font-mono text-[11px] transition-colors ${
                         selectedCamera.status !== "live"
-                          ? "bg-[#E14D62]/20 text-[#E14D62]"
-                          : "text-zinc-400 hover:text-zinc-200"
+                          ? "bg-[#FF5757]/20 text-[#FF5757]"
+                          : "text-[#B8B8BE] hover:text-[#F8F8F8]"
                       }`}
                     >
-                      <span className="h-2 w-2 rounded-full bg-[#E14D62]" />
+                      <span className="h-2 w-2 rounded-full bg-[#FF5757]" />
                       <span>Offline / Unused</span>
                     </button>
                   </div>
@@ -657,7 +657,7 @@ export function VenueMapSection() {
 
                 {/* Monitored stands / stages */}
                 <div>
-                  <div className="mb-1.5 text-[11px] font-medium text-zinc-400">
+                  <div className="mb-1.5 text-[11px] font-medium text-[#B8B8BE]">
                     Monitored stands / stages
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -670,8 +670,8 @@ export function VenueMapSection() {
                           onClick={() => handleToggleZone(zone.label)}
                           className={`rounded-[3px] border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                             active
-                              ? "border-[#726E97] bg-[#726E97]/25 text-zinc-100"
-                              : "border-white/[0.08] bg-[#151412] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
+                              ? "border-[#F5A000] bg-[#F5A000]/20 text-[#F8F8F8]"
+                              : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE] hover:border-white/[0.18] hover:text-[#F8F8F8]"
                           }`}
                         >
                           {zone.label}
@@ -691,7 +691,7 @@ export function VenueMapSection() {
                             type="button"
                             onClick={() => handleRemoveTag(tag)}
                             title="Click to remove tag"
-                            className="rounded-[3px] border border-[#726E97]/60 bg-[#242320] px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-[#E14D62]/60 hover:text-rose-300"
+                            className="rounded-[3px] border border-[#F5A000]/60 bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] hover:border-[#FF5757]/60 hover:text-[#FF5757]"
                           >
                             {tag} ×
                           </button>
@@ -712,12 +712,12 @@ export function VenueMapSection() {
                         }
                       }}
                       placeholder="Custom label (e.g. Stand 1 · COCA COLA)"
-                      className="flex-1 rounded-[3px] border border-white/[0.08] bg-[#151412] px-3 py-1.5 text-xs text-zinc-100 outline-none focus:border-[#726E97]"
+                      className="flex-1 rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3 py-1.5 text-xs text-[#F8F8F8] outline-none focus:border-[#F5A000]"
                     />
                     <button
                       type="button"
                       onClick={handleAddCustomTag}
-                      className="rounded-[3px] border border-white/[0.12] bg-[#272522] px-3 py-1.5 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#302D29]"
+                      className="rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3 py-1.5 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors hover:border-[#F5A000]/60"
                     >
                       Add tag
                     </button>
@@ -725,12 +725,12 @@ export function VenueMapSection() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3">
                   <button
                     type="button"
                     disabled={saving}
                     onClick={handleSaveSelected}
-                    className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#726E97] bg-[#726E97] px-3 py-1.5 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#7F7BA5] disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
                   >
                     <Save className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>{saving ? "Saving..." : "Save"}</span>
@@ -740,7 +740,7 @@ export function VenueMapSection() {
                     type="button"
                     disabled={saving}
                     onClick={() => void handleDeleteSelected()}
-                    className="inline-flex items-center gap-1.5 rounded-[3px] border border-white/[0.08] bg-[#151412] px-3 py-1.5 font-mono text-[11px] font-medium text-rose-400 transition-colors hover:border-[#E14D62]/60 hover:bg-[#E14D62]/10 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3 py-1.5 font-mono text-[11px] font-medium text-[#FF5757] transition-colors hover:border-[#FF5757]/60 hover:bg-[#FF5757]/15 disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                     <span>Delete</span>
@@ -748,18 +748,18 @@ export function VenueMapSection() {
                 </div>
               </div>
             ) : (
-              <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-3 rounded-[3px] border border-dashed border-white/[0.1] bg-[#151412] p-6 text-center">
-                <p className="text-xs font-medium text-zinc-200">
+              <div className="flex h-full min-h-[220px] flex-col items-center justify-center gap-3 rounded-[3px] border border-dashed border-white/[0.12] bg-[#3D3D41] p-6 text-center">
+                <p className="text-xs font-medium text-[#F8F8F8]">
                   Placing new camera
                 </p>
-                <p className="max-w-sm text-[11px] text-zinc-400">
+                <p className="max-w-sm text-[11px] text-[#B8B8BE]">
                   Click anywhere on the 3D venue map above to place a new camera at that position, or place one at the center of the venue.
                 </p>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => void handlePlaceCameraAt({ x: 0, y: 0, z: 0 })}
-                  className="inline-flex items-center gap-1.5 rounded-[3px] border border-white/[0.12] bg-[#272522] px-3 py-1.5 font-mono text-[11px] font-medium text-zinc-100 transition-colors hover:bg-[#302D29] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
                   <span>Place at center</span>

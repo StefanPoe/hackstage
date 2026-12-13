@@ -38,31 +38,31 @@ const PLATFORMS: PlatformMeta[] = [
     value: "instagram",
     label: "Instagram @username",
     placeholder: "@festival_official",
-    badgeClass: "border-white/[0.06] bg-[#141311] text-zinc-400",
+    badgeClass: "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]",
   },
   {
     value: "youtube",
     label: "YouTube @channel / Live URL",
     placeholder: "https://youtube.com/watch?v=... or @StageLive",
-    badgeClass: "border-white/[0.06] bg-[#141311] text-zinc-400",
+    badgeClass: "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]",
   },
   {
     value: "tiktok",
     label: "TikTok @username",
     placeholder: "@festival_tiktok",
-    badgeClass: "border-white/[0.06] bg-[#141311] text-zinc-400",
+    badgeClass: "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]",
   },
   {
     value: "hashtag",
     label: "Festival #hashtag",
     placeholder: "#SummerFest2026",
-    badgeClass: "border-white/[0.06] bg-[#141311] text-zinc-400",
+    badgeClass: "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]",
   },
   {
     value: "location",
     label: "Festival Location",
     placeholder: "Main Arena, Cluj-Napoca",
-    badgeClass: "border-white/[0.06] bg-[#141311] text-zinc-400",
+    badgeClass: "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]",
   },
 ];
 
@@ -181,27 +181,27 @@ function getMethodBadge(method: string): { label: string; className: string } {
     case "youtube_captions":
       return {
         label: "Shoutout · Transcript",
-        className: "border-[#80D39B]/40 bg-[#80D39B]/15 text-[#80D39B]",
+        className: "border-[#22C98B]/40 bg-[#22C98B]/15 text-[#22C98B]",
       };
     case "thumbnail_cv":
       return {
         label: "Visual CV",
-        className: "border-[#726E97]/50 bg-[#726E97]/15 text-zinc-100",
+        className: "border-[#FFE0A3]/40 bg-[#FFE0A3]/15 text-[#FFE0A3]",
       };
     case "text_exact":
       return {
         label: "Metadata",
-        className: "border-white/[0.06] bg-[#141311] text-zinc-300",
+        className: "border-white/[0.08] bg-[#3D3D41] text-[#F8F8F8]",
       };
     case "demo_audit":
       return {
         label: "Preview",
-        className: "border-[#7F557D]/45 bg-[#7F557D]/15 text-zinc-200",
+        className: "border-[#FF874D]/40 bg-[#FF874D]/15 text-[#FF874D]",
       };
     default:
       return {
         label: method,
-        className: "border-white/[0.06] bg-[#141311] text-zinc-400",
+        className: "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]",
       };
   }
 }
@@ -675,18 +675,18 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   };
 
   return (
-    <section className="space-y-6 rounded-lg border border-white/[0.07] bg-[#1D1C1A] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+    <section className="space-y-6 rounded-lg border border-white/[0.08] bg-[#303033] p-4 shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md border border-white/[0.06] bg-[#141311] text-zinc-400">
+          <div className="flex h-9 w-9 items-center justify-center rounded-md border border-white/[0.08] bg-[#3D3D41] text-[#F5A000]">
             <Radar className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div>
-            <h2 className="text-sm font-semibold tracking-tight text-zinc-100">
+            <h2 className="text-sm font-semibold tracking-tight text-[#F8F8F8]">
               Organizer Channels &amp; Social Scrapers
             </h2>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-[#B8B8BE]">
               Monitor Instagram, YouTube livestreams, TikTok handles, festival #hashtags &amp; venue locations.
             </p>
           </div>
@@ -696,7 +696,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           type="button"
           onClick={() => void handleScanAll()}
           disabled={scanningAll || channels.length === 0}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6] disabled:opacity-50"
+          className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${scanningAll ? "animate-spin" : ""}`} strokeWidth={1.5} />
           {scanningAll ? "Scanning All..." : "Scan All Channels"}
@@ -704,25 +704,25 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       </div>
 
       {/* Scraper Engine Bar */}
-      <div className="space-y-3 rounded-lg border border-white/[0.06] bg-[#141311] px-4 py-3">
+      <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-[#B8B8BE]">
               Scraper Engine
             </span>
             {scraperConfig?.apify_configured ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#80D39B]/35 bg-[#80D39B]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#80D39B]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#80D39B]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#22C98B]/35 bg-[#22C98B]/10 px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#22C98B]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#22C98B]" />
                 Apify Live Active ({scraperConfig.apify_source})
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.06] bg-[#1D1C1A] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-zinc-400">
-                <span className="h-1.5 w-1.5 rounded-full bg-zinc-500" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#303033] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#B8B8BE]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#B8B8BE]" />
                 Zero-Key Mode (Public RSS + Direct URL/CV)
               </span>
             )}
             {scraperConfig?.token_preview && (
-              <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+              <span className="font-mono text-[11px] tabular-nums text-[#B8B8BE]">
                 {scraperConfig.token_preview}
               </span>
             )}
@@ -731,7 +731,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           <button
             type="button"
             onClick={handleToggleConfigDrawer}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.09] bg-[#252320] px-3 py-1.5 text-xs font-medium text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-1.5 text-xs font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
           >
             <Settings className="h-3.5 w-3.5" strokeWidth={1.5} />
             Configure Apify
@@ -741,10 +741,10 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
         {configDrawerOpen && (
           <form
             onSubmit={(e) => void handleSaveScraperConfig(e)}
-            className="grid grid-cols-1 gap-3 border-t border-white/[0.07] pt-3 md:grid-cols-12"
+            className="grid grid-cols-1 gap-3 border-t border-white/[0.08] pt-3 md:grid-cols-12"
           >
             <div className="md:col-span-5">
-              <label className="mb-1 block text-[11px] font-medium text-zinc-400">
+              <label className="mb-1 block text-[11px] font-medium text-[#B8B8BE]">
                 Apify API Token
               </label>
               <input
@@ -753,26 +753,26 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 onChange={(e) => setApifyTokenInput(e.target.value)}
                 placeholder="apify_api_..."
                 autoComplete="off"
-                className="w-full rounded-md border border-white/[0.07] bg-[#171614] px-3 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+                className="w-full rounded-md border border-white/[0.08] bg-[#303033] px-3 py-1.5 font-mono text-xs text-[#F8F8F8] placeholder:text-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
               />
             </div>
             <div className="md:col-span-4">
-              <label className="mb-1 block text-[11px] font-medium text-zinc-400">
-                Apify Proxy URL <span className="text-zinc-500">(optional)</span>
+              <label className="mb-1 block text-[11px] font-medium text-[#B8B8BE]">
+                Apify Proxy URL <span className="text-[#B8B8BE]/70">(optional)</span>
               </label>
               <input
                 type="url"
                 value={apifyProxyInput}
                 onChange={(e) => setApifyProxyInput(e.target.value)}
                 placeholder="https://...workers.dev"
-                className="w-full rounded-md border border-white/[0.07] bg-[#171614] px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+                className="w-full rounded-md border border-white/[0.08] bg-[#303033] px-3 py-1.5 text-xs text-[#F8F8F8] placeholder:text-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
               />
             </div>
             <div className="flex items-end gap-2 md:col-span-3">
               <button
                 type="submit"
                 disabled={savingConfig || (!apifyTokenInput.trim() && !apifyProxyInput.trim())}
-                className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-1.5 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6] disabled:opacity-50"
+                className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
               >
                 {savingConfig ? "Saving..." : "Save Config"}
               </button>
@@ -780,7 +780,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 type="button"
                 onClick={() => void handleClearScraperConfig()}
                 disabled={savingConfig}
-                className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-3 py-1.5 text-xs font-medium text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-rose-300 disabled:opacity-50"
+                className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] px-3 py-1.5 text-xs font-medium text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#FF5757] disabled:opacity-50"
               >
                 Clear
               </button>
@@ -790,7 +790,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       </div>
 
       {/* Add Channel Form */}
-      <form onSubmit={(e) => void handleAddChannel(e)} className="space-y-3 rounded-lg border border-white/[0.06] bg-[#141311] p-4">
+      <form onSubmit={(e) => void handleAddChannel(e)} className="space-y-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
         <div className="flex flex-wrap gap-2">
           {PLATFORMS.map((p) => {
             const active = p.value === platform;
@@ -799,10 +799,10 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 key={p.value}
                 type="button"
                 onClick={() => handleSelectPlatform(p.value)}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.09] px-3 py-2 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 ${
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-none border px-3 py-2 text-xs transition-colors duration-150 ${
                   active
-                    ? "bg-[#7F557D] text-white hover:bg-[#8E628C]"
-                    : "bg-[#252320] text-zinc-400 hover:bg-[#2F2D29] hover:text-zinc-100"
+                    ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+                    : "border-white/[0.08] bg-[#303033] font-medium text-[#B8B8BE] hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                 }`}
               >
                 <PlatformIcon platform={p.value} />
@@ -810,8 +810,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 <span
                   className={`rounded-none border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                     active
-                      ? "border-white/25 bg-black/20 text-white"
-                      : "border-white/[0.06] bg-[#141311] text-zinc-400"
+                      ? "border-[#222222]/25 bg-[#222222]/15 text-[#222222]"
+                      : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
                   }`}
                 >
                   {platformCounts[p.value]}
@@ -822,8 +822,8 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
         </div>
 
         {(platform === "hashtag" || platform === "location") && (
-          <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-            <span className="rounded-none border border-white/[0.06] bg-[#1D1C1A] px-2 py-0.5 font-medium text-zinc-300">
+          <div className="flex items-center gap-2 text-[11px] text-[#B8B8BE]">
+            <span className="rounded-none border border-white/[0.08] bg-[#303033] px-2 py-0.5 font-medium text-[#F8F8F8]">
               Instagram &amp; TikTok
             </span>
             <span>
@@ -841,19 +841,19 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
             onChange={(e) => setIdentifier(e.target.value)}
             placeholder={selectedMeta.placeholder}
             required
-            className="rounded-md border border-white/[0.07] bg-[#171614] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none md:col-span-5"
+            className="rounded-md border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs text-[#F8F8F8] placeholder:text-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none md:col-span-5"
           />
           <input
             type="text"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Label (optional, e.g. Main Stage Stream)"
-            className="rounded-md border border-white/[0.07] bg-[#171614] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none md:col-span-4"
+            className="rounded-md border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs text-[#F8F8F8] placeholder:text-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none md:col-span-4"
           />
           <button
             type="submit"
             disabled={submitting || !identifier.trim()}
-            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-none border border-white/[0.09] bg-[#7F557D] px-3 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#8E628C] disabled:opacity-50 md:col-span-3"
+            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50 md:col-span-3"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
             {submitting ? "Adding..." : "Add Channel"}
@@ -863,30 +863,30 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
         {isDateRangePlatform(platform) && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="space-y-1">
-              <span className="block text-[11px] font-medium text-zinc-400">From date</span>
+              <span className="block text-[11px] font-medium text-[#B8B8BE]">From date</span>
               <input
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full rounded-md border border-white/[0.07] bg-[#171614] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                className="w-full rounded-md border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs tabular-nums text-[#F8F8F8] [color-scheme:dark] focus:border-[#F5A000] focus:outline-none"
               />
             </label>
             <label className="space-y-1">
-              <span className="block text-[11px] font-medium text-zinc-400">
-                To date <span className="text-zinc-500">(optional, blank = Today)</span>
+              <span className="block text-[11px] font-medium text-[#B8B8BE]">
+                To date <span className="text-[#B8B8BE]/70">(optional, blank = Today)</span>
               </span>
               <div className="flex items-center gap-2">
                 <input
                   type="date"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
-                  className="w-full rounded-md border border-white/[0.07] bg-[#171614] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                  className="w-full rounded-md border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs tabular-nums text-[#F8F8F8] [color-scheme:dark] focus:border-[#F5A000] focus:outline-none"
                 />
                 {dateTo && (
                   <button
                     type="button"
                     onClick={() => setDateTo("")}
-                    className="shrink-0 cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-2 text-[11px] font-medium text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                    className="shrink-0 cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-2 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                   >
                     Today
                   </button>
@@ -901,39 +901,39 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           value={sampleText}
           onChange={(e) => setSampleText(e.target.value)}
           placeholder="Optional sample post caption / transcript snippet to test scan matching..."
-          className="w-full rounded-md border border-white/[0.07] bg-[#171614] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+          className="w-full rounded-md border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs text-[#F8F8F8] placeholder:text-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
         />
       </form>
 
       {statusBanner && (
-        <div className="rounded-md border border-white/[0.06] bg-[#141311] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100">
+        <div className="rounded-md border border-white/[0.08] bg-[#3D3D41] px-3 py-2 font-mono text-xs tabular-nums text-[#F8F8F8]">
           {statusBanner}
         </div>
       )}
       {errorBanner && (
-        <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <div className="rounded-md border border-[#FF5757]/40 bg-[#FF5757]/10 px-3 py-2 text-xs text-[#FF5757]">
           {errorBanner}
         </div>
       )}
 
       {/* Registered Channels List */}
       <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#B8B8BE]">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono font-medium tabular-nums text-zinc-100">
+            <span className="font-mono font-medium tabular-nums text-[#F8F8F8]">
               Registered Channels ({visibleChannels.length})
             </span>
-            <span className="rounded-none border border-white/[0.06] bg-[#141311] px-2 py-0.5 text-[11px] text-zinc-300">
+            <span className="rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-0.5 text-[11px] text-[#F8F8F8]">
               {scopeLabel}
             </span>
           </div>
-          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+          <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
             Total hits: {visibleChannels.reduce((acc, c) => acc + c.items_found, 0)}
           </span>
         </div>
 
         {visibleChannels.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-white/[0.07] bg-[#141311] p-6 text-center text-xs text-zinc-500">
+          <div className="rounded-lg border border-dashed border-white/[0.12] bg-[#3D3D41] p-6 text-center text-xs text-[#B8B8BE]">
             {channels.length === 0
               ? "No channels registered yet. Add an Instagram handle, YouTube livestream, TikTok handle, #hashtag, or location above."
               : `No channels registered for ${scopeLabel} yet. Add one above or switch platform tabs.`}
@@ -948,36 +948,36 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
               return (
                 <div
                   key={ch.id}
-                  className="flex flex-col gap-3 rounded-lg border border-white/[0.07] bg-[#1D1C1A] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                  className="flex flex-col gap-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-3"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-mono text-[11px] font-medium ${
-                            meta?.badgeClass ?? "border-white/[0.06] bg-[#141311] text-zinc-400"
+                            meta?.badgeClass ?? "border-white/[0.08] bg-[#303033] text-[#B8B8BE]"
                           }`}
                         >
                           <PlatformIcon platform={ch.platform} className="h-3 w-3" />
                           {ch.platform}
                         </span>
-                        <span className="truncate text-xs font-semibold text-zinc-100">
+                        <span className="truncate text-xs font-semibold text-[#F8F8F8]">
                           {ch.display_name}
                         </span>
                         {supportsDates && (
-                          <span className="inline-flex items-center gap-1 rounded border border-white/[0.06] bg-[#141311] px-2 py-0.5 font-mono text-[11px] text-zinc-300 tabular-nums">
-                            <Calendar className="h-3 w-3 text-zinc-400" strokeWidth={1.5} />
+                          <span className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-[#303033] px-2 py-0.5 font-mono text-[11px] text-[#F8F8F8] tabular-nums">
+                            <Calendar className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
                             {formatDateWindow(ch.date_from, ch.date_to)}
                           </span>
                         )}
                       </div>
-                      <p className="truncate text-[11px] text-zinc-400">{ch.identifier}</p>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
-                        <span className="font-mono text-zinc-400 tabular-nums">{ch.items_found} hits</span>
+                      <p className="truncate text-[11px] text-[#B8B8BE]">{ch.identifier}</p>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#B8B8BE]">
+                        <span className="font-mono text-[#F8F8F8] tabular-nums">{ch.items_found} hits</span>
                         <span>·</span>
                         <span className="font-mono tabular-nums">{formatTime(ch.last_scanned_at)}</span>
                         {ch.content_types.map((ct) => (
-                          <span key={ct} className="rounded border border-white/[0.06] bg-[#141311] px-2 py-1 font-mono text-[11px] text-zinc-400">
+                          <span key={ct} className="rounded border border-white/[0.08] bg-[#303033] px-2 py-1 font-mono text-[11px] text-[#B8B8BE]">
                             {ct}
                           </span>
                         ))}
@@ -989,7 +989,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         <button
                           type="button"
                           onClick={() => handleOpenEditDates(ch)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 text-[11px] font-medium text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                         >
                           <Calendar className="h-3 w-3" strokeWidth={1.5} />
                           Edit dates
@@ -998,7 +998,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                       <button
                         type="button"
                         onClick={() => handleOpenInspect(ch)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 text-[11px] font-medium text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                       >
                         <FileSearch className="h-3 w-3" strokeWidth={1.5} />
                         Inspect post
@@ -1007,7 +1007,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         type="button"
                         onClick={() => void handleScanOne(ch)}
                         disabled={isScanning || scanningAll}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-3 py-1 font-mono text-[11px] font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] disabled:opacity-50"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
                       >
                         <RefreshCw className={`h-3 w-3 ${isScanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
                         Scan
@@ -1016,7 +1016,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         type="button"
                         onClick={() => void handleDelete(ch.id)}
                         aria-label={`Delete ${ch.display_name}`}
-                        className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] p-2 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-rose-300"
+                        className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] p-2 text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#FF5757]"
                       >
                         <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                       </button>
@@ -1024,15 +1024,15 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   </div>
 
                   {inspectingId === ch.id && (
-                    <div className="space-y-3 rounded-md border border-white/[0.06] bg-[#141311] p-3">
+                    <div className="space-y-3 rounded-md border border-white/[0.08] bg-[#303033] p-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-medium text-zinc-200">
+                        <span className="text-[11px] font-medium text-[#F8F8F8]">
                           Inspect Post / Story ({ch.identifier})
                         </span>
                         <button
                           type="button"
                           onClick={() => setInspectingId(null)}
-                          className="cursor-pointer text-zinc-400 transition-colors duration-150 hover:text-zinc-100"
+                          className="cursor-pointer text-[#B8B8BE] transition-colors duration-150 hover:text-[#F8F8F8]"
                           aria-label="Close inspect drawer"
                         >
                           <X className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -1044,14 +1044,14 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           value={inspectPostUrl}
                           onChange={(e) => setInspectPostUrl(e.target.value)}
                           placeholder="Post or Story URL (optional)"
-                          className="rounded-md border border-white/[0.07] bg-[#171614] px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none sm:col-span-2"
+                          className="rounded-md border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1.5 text-xs text-[#F8F8F8] placeholder:text-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none sm:col-span-2"
                         />
                         <input
                           type="date"
                           value={inspectPostDate}
                           onChange={(e) => setInspectPostDate(e.target.value)}
                           aria-label="Post date"
-                          className="rounded-md border border-white/[0.07] bg-[#171614] px-2.5 py-1.5 font-mono text-xs tabular-nums text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                          className="rounded-md border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1.5 font-mono text-xs tabular-nums text-[#F8F8F8] [color-scheme:dark] focus:border-[#F5A000] focus:outline-none"
                         />
                       </div>
                       <textarea
@@ -1059,10 +1059,10 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         value={inspectCaption}
                         onChange={(e) => setInspectCaption(e.target.value)}
                         placeholder="Optional caption, transcript, or hashtag text..."
-                        className="w-full rounded-md border border-white/[0.07] bg-[#171614] px-2.5 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-[#726E97] focus:outline-none"
+                        className="w-full rounded-md border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1.5 text-xs text-[#F8F8F8] placeholder:text-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
                       />
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]">
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1.5 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]">
                           <Upload className="h-3.5 w-3.5" strokeWidth={1.5} />
                           <span>{inspectFile ? inspectFile.name : "Upload screenshot (JPG/PNG/WEBP)"}</span>
                           <input
@@ -1077,7 +1077,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                             type="button"
                             onClick={() => setInspectingId(null)}
                             disabled={analyzingPost}
-                            className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-3 py-1 text-[11px] font-medium text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] disabled:opacity-50"
+                            className="cursor-pointer rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 text-[11px] font-medium text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8] disabled:opacity-50"
                           >
                             Cancel
                           </button>
@@ -1088,7 +1088,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                               analyzingPost ||
                               (!inspectPostUrl.trim() && !inspectCaption.trim() && !inspectFile)
                             }
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#7F557D] px-3 py-1 text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#8E628C] disabled:opacity-50"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                           >
                             {analyzingPost ? "Analyzing..." : "Analyze Post"}
                           </button>
@@ -1098,33 +1098,33 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   )}
 
                   {supportsDates && isEditingDates && (
-                    <div className="space-y-3 rounded-md border border-white/[0.06] bg-[#141311] p-3">
+                    <div className="space-y-3 rounded-md border border-white/[0.08] bg-[#303033] p-3">
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <label className="space-y-1">
-                          <span className="block text-[11px] font-medium text-zinc-400">From date</span>
+                          <span className="block text-[11px] font-medium text-[#B8B8BE]">From date</span>
                           <input
                             type="date"
                             value={editDateFrom}
                             onChange={(e) => setEditDateFrom(e.target.value)}
-                            className="w-full rounded-md border border-white/[0.07] bg-[#171614] px-2.5 py-1.5 font-mono text-xs tabular-nums text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                            className="w-full rounded-md border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1.5 font-mono text-xs tabular-nums text-[#F8F8F8] [color-scheme:dark] focus:border-[#F5A000] focus:outline-none"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="block text-[11px] font-medium text-zinc-400">
-                            To date <span className="text-zinc-500">(blank = Today)</span>
+                          <span className="block text-[11px] font-medium text-[#B8B8BE]">
+                            To date <span className="text-[#B8B8BE]/70">(blank = Today)</span>
                           </span>
                           <div className="flex items-center gap-2">
                             <input
                               type="date"
                               value={editDateTo}
                               onChange={(e) => setEditDateTo(e.target.value)}
-                              className="w-full rounded-md border border-white/[0.07] bg-[#171614] px-2.5 py-1.5 font-mono text-xs tabular-nums text-zinc-100 [color-scheme:dark] focus:border-[#726E97] focus:outline-none"
+                              className="w-full rounded-md border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1.5 font-mono text-xs tabular-nums text-[#F8F8F8] [color-scheme:dark] focus:border-[#F5A000] focus:outline-none"
                             />
                             {editDateTo && (
                               <button
                                 type="button"
                                 onClick={() => setEditDateTo("")}
-                                className="shrink-0 cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-2 py-1.5 text-[11px] font-medium text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                                className="shrink-0 cursor-pointer rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1.5 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                               >
                                 Today
                               </button>
@@ -1137,7 +1137,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           type="button"
                           onClick={() => setEditingDatesId(null)}
                           disabled={savingDates}
-                          className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-3 py-1 text-[11px] font-medium text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] disabled:opacity-50"
+                          className="cursor-pointer rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 text-[11px] font-medium text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8] disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -1145,7 +1145,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           type="button"
                           onClick={() => void handleSaveDates(ch)}
                           disabled={savingDates}
-                          className="cursor-pointer rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-1 text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6] disabled:opacity-50"
+                          className="cursor-pointer rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                         >
                           {savingDates ? "Saving..." : "Save"}
                         </button>
@@ -1163,14 +1163,14 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       <div className="pt-2">
         {platform === "youtube" ? (
           /* Livestream Timestamps (Full-Width) */
-          <div className="space-y-3 rounded-lg border border-white/[0.06] bg-[#141311] p-4">
+          <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="inline-flex items-center gap-2 font-mono text-xs font-medium text-zinc-100 tabular-nums">
-                  <Play className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                <h3 className="inline-flex items-center gap-2 font-mono text-xs font-medium text-[#F8F8F8] tabular-nums">
+                  <Play className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
                   Saved Livestream Timestamps ({filteredTimestamps.length})
                 </h3>
-                <span className="rounded-none border border-white/[0.06] bg-[#1D1C1A] px-2 py-0.5 text-[11px] text-zinc-300">
+                <span className="rounded-none border border-white/[0.08] bg-[#303033] px-2 py-0.5 text-[11px] text-[#F8F8F8]">
                   {scopeLabel}
                 </span>
               </div>
@@ -1180,7 +1180,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                     value={timestampBrandFilter}
                     onChange={(e) => setTimestampBrandFilter(e.target.value)}
                     aria-label="Filter livestream timestamps by brand"
-                    className="rounded-md border border-white/[0.07] bg-[#1D1C1A] px-2 py-1 text-[11px] text-zinc-200 focus:border-[#726E97] focus:outline-none"
+                    className="rounded-md border border-white/[0.08] bg-[#303033] px-2 py-1 text-[11px] text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
                   >
                     <option value="all">All brands</option>
                     {timestampBrands.map((b) => (
@@ -1194,7 +1194,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   <button
                     type="button"
                     onClick={() => setShowAllTimestamps((prev) => !prev)}
-                    className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                    className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                   >
                     {showAllTimestamps ? "Show less" : `Show all (${filteredTimestamps.length})`}
                   </button>
@@ -1203,7 +1203,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
             </div>
 
             {filteredTimestamps.length === 0 ? (
-              <p className="py-4 text-center text-xs text-zinc-500">
+              <p className="py-4 text-center text-xs text-[#B8B8BE]">
                 No livestream timestamps logged yet.
               </p>
             ) : (
@@ -1213,11 +1213,11 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   return (
                     <div
                       key={ts.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.07] bg-[#1D1C1A] px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#303033] px-3 py-2"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="rounded border border-white/[0.06] bg-[#141311] px-2 py-1 text-[11px] font-medium text-zinc-100">
+                          <span className="rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-[11px] font-medium text-[#F8F8F8]">
                             {ts.brand_name ?? ts.brand_id}
                           </span>
                           <span
@@ -1226,11 +1226,11 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           >
                             {methodBadge.label}
                           </span>
-                          <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                          <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                             {Math.round(ts.confidence * 100)}%
                           </span>
                         </div>
-                        <p className="mt-1 truncate text-xs text-zinc-100">{ts.livestream_title}</p>
+                        <p className="mt-1 truncate text-xs text-[#F8F8F8]">{ts.livestream_title}</p>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
@@ -1238,7 +1238,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           href={ts.deep_link_url || ts.livestream_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#726E97] px-3 py-1 font-mono text-xs text-white tabular-nums shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6]"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 font-mono text-xs font-bold text-[#222222] tabular-nums transition-colors duration-150 hover:bg-[#FFC247]"
                         >
                           {ts.timestamp_label}
                           <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
@@ -1247,7 +1247,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                           type="button"
                           onClick={() => void handleDeleteTimestamp(ts.id)}
                           aria-label={`Delete timestamp ${ts.id}`}
-                          className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] p-1.5 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-rose-300"
+                          className="cursor-pointer rounded-none border border-white/[0.08] bg-[#3D3D41] p-1.5 text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#FF5757]"
                         >
                           <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </button>
@@ -1260,14 +1260,14 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           </div>
         ) : (
           /* Social Captures (Full-Width) */
-          <div className="space-y-3 rounded-lg border border-white/[0.06] bg-[#141311] p-4">
+          <div className="space-y-3 rounded-lg border border-white/[0.08] bg-[#3D3D41] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="inline-flex items-center gap-2 font-mono text-xs font-medium text-zinc-100 tabular-nums">
-                  <Camera className="h-4 w-4 text-zinc-400" strokeWidth={1.5} />
+                <h3 className="inline-flex items-center gap-2 font-mono text-xs font-medium text-[#F8F8F8] tabular-nums">
+                  <Camera className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
                   Recent Social Captures ({filteredCaptures.length})
                 </h3>
-                <span className="rounded-none border border-white/[0.06] bg-[#1D1C1A] px-2 py-0.5 text-[11px] text-zinc-300">
+                <span className="rounded-none border border-white/[0.08] bg-[#303033] px-2 py-0.5 text-[11px] text-[#F8F8F8]">
                   {scopeLabel}
                 </span>
               </div>
@@ -1277,7 +1277,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                     value={captureBrandFilter}
                     onChange={(e) => setCaptureBrandFilter(e.target.value)}
                     aria-label="Filter social captures by brand"
-                    className="rounded-md border border-white/[0.07] bg-[#1D1C1A] px-2 py-1 text-[11px] text-zinc-200 focus:border-[#726E97] focus:outline-none"
+                    className="rounded-md border border-white/[0.08] bg-[#303033] px-2 py-1 text-[11px] text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
                   >
                     <option value="all">All brands</option>
                     {captureBrands.map((b) => (
@@ -1291,7 +1291,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                   <button
                     type="button"
                     onClick={() => setShowAllCaptures((prev) => !prev)}
-                    className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                    className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 font-mono text-[11px] font-medium tabular-nums text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                   >
                     {showAllCaptures ? "Show less" : `Show all (${filteredCaptures.length})`}
                   </button>
@@ -1300,7 +1300,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
             </div>
 
             {filteredCaptures.length === 0 ? (
-              <p className="py-4 text-center text-xs text-zinc-500">
+              <p className="py-4 text-center text-xs text-[#B8B8BE]">
                 No social capture screenshots saved for {scopeLabel} yet.
               </p>
             ) : (
@@ -1308,13 +1308,13 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 {visibleCaptures.map((sc) => (
                   <div
                     key={sc.id}
-                    className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                    className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033]"
                   >
                     {sc.screenshot_url ? (
                       failedImages.has(sc.screenshot_url) ? (
-                        <div className="flex h-28 flex-col items-center justify-center gap-1.5 border-b border-white/[0.06] bg-[#141311] px-3 text-center">
-                          <Camera className="h-4 w-4 text-zinc-500" strokeWidth={1.5} />
-                          <span className="text-[11px] text-zinc-400">
+                        <div className="flex h-28 flex-col items-center justify-center gap-1.5 border-b border-white/[0.08] bg-[#3D3D41] px-3 text-center">
+                          <Camera className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+                          <span className="text-[11px] text-[#B8B8BE]">
                             Screenshot unavailable · Click Scan to refresh
                           </span>
                         </div>
@@ -1322,7 +1322,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                         <button
                           type="button"
                           onClick={() => setLightboxCapture(sc)}
-                          className="group relative block w-full cursor-pointer overflow-hidden bg-[#171614] text-left"
+                          className="group relative block w-full cursor-pointer overflow-hidden bg-[#3D3D41] text-left"
                           aria-label={`Zoom screenshot for ${sc.brand_name ?? sc.brand_id}`}
                         >
                           <img
@@ -1333,49 +1333,49 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                             }}
                             className="h-28 w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                           />
-                          <span className="absolute right-2 top-2 inline-flex items-center gap-1 border border-white/[0.07] bg-[#141311]/85 px-1.5 py-0.5 text-[10px] text-zinc-200 opacity-0 transition-opacity group-hover:opacity-100">
+                          <span className="absolute right-2 top-2 inline-flex items-center gap-1 border border-white/[0.08] bg-[#303033]/90 px-1.5 py-0.5 text-[10px] text-[#F8F8F8] opacity-0 transition-opacity group-hover:opacity-100">
                             <ZoomIn className="h-3 w-3" strokeWidth={1.5} />
                             Zoom
                           </span>
                         </button>
                       )
                     ) : (
-                      <div className="flex h-20 items-center justify-center bg-[#141311] text-zinc-500">
+                      <div className="flex h-20 items-center justify-center bg-[#3D3D41] text-[#B8B8BE]">
                         <PlatformIcon platform={sc.platform} className="h-5 w-5" />
                       </div>
                     )}
                     <div className="space-y-1 p-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate rounded border border-white/[0.06] bg-[#141311] px-2 py-1 text-[11px] font-medium text-zinc-100">
+                        <span className="truncate rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1 text-[11px] font-medium text-[#F8F8F8]">
                           {sc.brand_name ?? sc.brand_id}
                         </span>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                          <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                             {Math.round(sc.confidence * 100)}%
                           </span>
                           <button
                             type="button"
                             onClick={() => void handleDeleteCapture(sc.id)}
                             aria-label={`Delete capture ${sc.id}`}
-                            className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] p-1 text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-rose-300"
+                            className="cursor-pointer rounded-none border border-white/[0.08] bg-[#3D3D41] p-1 text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#FF5757]"
                           >
                             <Trash2 className="h-3 w-3" strokeWidth={1.5} />
                           </button>
                         </div>
                       </div>
-                      <p className="truncate text-[11px] font-medium text-zinc-100">
+                      <p className="truncate text-[11px] font-medium text-[#F8F8F8]">
                         {sc.author_handle}{" "}
-                        <span className="text-zinc-500">· {sc.content_type}</span>
+                        <span className="text-[#B8B8BE]">· {sc.content_type}</span>
                       </p>
                       {sc.caption && (
-                        <p className="line-clamp-2 text-[11px] text-zinc-400">{sc.caption}</p>
+                        <p className="line-clamp-2 text-[11px] text-[#B8B8BE]">{sc.caption}</p>
                       )}
                       {sc.post_url && (
                         <a
                           href={sc.post_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition-colors hover:text-zinc-100 hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] text-[#B8B8BE] transition-colors hover:text-[#F8F8F8] hover:underline"
                         >
                           View post <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
@@ -1392,25 +1392,25 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
       {/* Proof Screenshot Lightbox Modal */}
       {lightboxCapture && lightboxCapture.screenshot_url && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
           onClick={() => setLightboxCapture(null)}
           role="dialog"
           aria-modal="true"
           aria-label="Proof screenshot preview"
         >
           <div
-            className="w-full max-w-3xl overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+            className="w-full max-w-3xl overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#141311] px-4 py-3">
+            <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
               <div className="flex items-center gap-2">
-                <span className="rounded border border-white/[0.06] bg-[#1D1C1A] px-2 py-0.5 text-[11px] font-medium text-zinc-100">
+                <span className="rounded border border-white/[0.08] bg-[#303033] px-2 py-0.5 text-[11px] font-medium text-[#F8F8F8]">
                   {lightboxCapture.brand_name ?? lightboxCapture.brand_id}
                 </span>
-                <span className="text-xs font-medium text-zinc-200">
+                <span className="text-xs font-medium text-[#F8F8F8]">
                   {lightboxCapture.author_handle}
                 </span>
-                <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                   {Math.round(lightboxCapture.confidence * 100)}%
                 </span>
               </div>
@@ -1418,12 +1418,12 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
                 type="button"
                 onClick={() => setLightboxCapture(null)}
                 aria-label="Close proof screenshot"
-                className="cursor-pointer rounded-none border border-white/[0.09] bg-[#252320] p-1.5 text-zinc-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-white"
+                className="cursor-pointer rounded-none border border-white/[0.08] bg-[#303033] p-1.5 text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
-            <div className="flex max-h-[70vh] items-center justify-center bg-[#171614] p-3">
+            <div className="flex max-h-[70vh] items-center justify-center bg-[#3D3D41] p-3">
               <img
                 src={lightboxCapture.screenshot_url}
                 alt={lightboxCapture.caption || lightboxCapture.author_handle}
@@ -1431,14 +1431,14 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
               />
             </div>
             {(lightboxCapture.caption || lightboxCapture.post_url) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#141311] px-4 py-3">
-                <p className="text-xs text-zinc-300">{lightboxCapture.caption}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#3D3D41] px-4 py-3">
+                <p className="text-xs text-[#F8F8F8]">{lightboxCapture.caption}</p>
                 {lightboxCapture.post_url && (
                   <a
                     href={lightboxCapture.post_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex shrink-0 items-center gap-1 text-xs text-zinc-300 transition-colors hover:text-white hover:underline"
+                    className="inline-flex shrink-0 items-center gap-1 text-xs text-[#F8F8F8] transition-colors hover:text-[#F5A000] hover:underline"
                   >
                     Open post <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </a>

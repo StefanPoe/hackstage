@@ -131,8 +131,8 @@ function drawLabelTag(
   x: number,
   y: number,
   maxWidth: number,
-  textColor = "#F4F4F5",
-  bgColor = "rgba(18, 17, 16, 0.88)",
+  textColor = "#F8F8F8",
+  bgColor = "rgba(48, 48, 51, 0.90)",
 ) {
   ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
   const padX = 6;
@@ -484,12 +484,12 @@ export function LiveVideoMonitor({
         ctx.lineTo(pts[i].x, pts[i].y);
       }
       ctx.closePath();
-      ctx.fillStyle = "rgba(114, 110, 151, 0.14)";
+      ctx.fillStyle = "rgba(245, 160, 0, 0.14)";
       ctx.fill();
 
       ctx.setLineDash([]);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#726E97";
+      ctx.strokeStyle = "#F5A000";
       ctx.stroke();
       ctx.restore();
 
@@ -502,8 +502,8 @@ export function LiveVideoMonitor({
         minX,
         minY - 4,
         cssW,
-        "#F4F4F5",
-        "rgba(21, 20, 18, 0.88)",
+        "#F8F8F8",
+        "rgba(48, 48, 51, 0.90)",
       );
 
       // Draggable white circular vertex handles when editing
@@ -514,9 +514,9 @@ export function LiveVideoMonitor({
           const active = hoveredCorner === idx || draggingCornerRef.current === idx;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, active ? 7 : 6, 0, Math.PI * 2);
-          ctx.fillStyle = "#FFFFFF";
+          ctx.fillStyle = "#F8F8F8";
           ctx.fill();
-          ctx.strokeStyle = "#726E97";
+          ctx.strokeStyle = "#F5A000";
           ctx.lineWidth = 2;
           ctx.stroke();
         });
@@ -539,7 +539,7 @@ export function LiveVideoMonitor({
       }
       ctx.setLineDash([]);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = "#B4B0D6";
+      ctx.strokeStyle = "#FFE0A3";
       ctx.stroke();
 
       if (dPts.length >= 3) {
@@ -547,7 +547,7 @@ export function LiveVideoMonitor({
         ctx.moveTo(dPts[dPts.length - 1].x, dPts[dPts.length - 1].y);
         ctx.lineTo(dPts[0].x, dPts[0].y);
         ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = "rgba(180, 176, 214, 0.65)";
+        ctx.strokeStyle = "rgba(255, 224, 163, 0.65)";
         ctx.stroke();
       }
 
@@ -555,16 +555,16 @@ export function LiveVideoMonitor({
       for (const pt of dPts) {
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-        ctx.fillStyle = "#FFFFFF";
+        ctx.fillStyle = "#F8F8F8";
         ctx.fill();
-        ctx.strokeStyle = "#726E97";
+        ctx.strokeStyle = "#F5A000";
         ctx.lineWidth = 2;
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // (b1) Logo boxes (slate-indigo #B4B0D6)
+    // (b1) Logo boxes (Golden Yellow #FFBE32)
     for (const b of logoBoxes) {
       let x: number;
       let y: number;
@@ -594,7 +594,7 @@ export function LiveVideoMonitor({
 
       ctx.save();
       ctx.setLineDash([]);
-      ctx.strokeStyle = "#B4B0D6";
+      ctx.strokeStyle = "#FFBE32";
       ctx.lineWidth = 2;
       ctx.strokeRect(x, y, w, h);
       ctx.restore();
@@ -602,7 +602,7 @@ export function LiveVideoMonitor({
       const text = `${b.label ?? b.kind ?? "Logo"}${
         typeof b.confidence === "number" ? ` ${Math.round(b.confidence * 100)}%` : ""
       }`;
-      drawLabelTag(ctx, text, x, y, cssW, "#F4F4F5");
+      drawLabelTag(ctx, text, x, y, cssW, "#F8F8F8");
     }
 
     // (b2) Tracked people boxes (ZoneCanvasEditor parity)
@@ -628,12 +628,12 @@ export function LiveVideoMonitor({
               : "outside";
 
       const color = !isPerimeterActive
-        ? "#94a3b8"
+        ? "#B8B8BE"
         : personState === "qualified"
-          ? "#22c55e"
+          ? "#22C98B"
           : personState === "counting"
-            ? "#f59e0b"
-            : "#94a3b8";
+            ? "#FF874D"
+            : "#B8B8BE";
 
       const dwellRounded = Math.round(person.dwell_sec);
       const targetDwell = Math.round(person.min_dwell_sec || minDwell);
@@ -656,13 +656,13 @@ export function LiveVideoMonitor({
       ctx.arc(feetX, feetY, 5, 0, Math.PI * 2);
       ctx.fillStyle = color;
       ctx.fill();
-      ctx.strokeStyle = "#020617";
+      ctx.strokeStyle = "#222222";
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
 
       // Sharp solid-colored top badge
-      drawLabelTag(ctx, badgeText, x, y, cssW, "#020617", color);
+      drawLabelTag(ctx, badgeText, x, y, cssW, "#222222", color);
     }
   }, [
     stageSize,
@@ -990,17 +990,17 @@ export function LiveVideoMonitor({
     : "pointer-events-none";
 
   return (
-    <div className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+    <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
       {/* Monitor Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#141311] px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#3D3D41] px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <span
             className={`h-2 w-2 shrink-0 rounded-full ${
-              isFeedLive ? "bg-[#80D39B]" : "bg-[#726E97]"
+              isFeedLive ? "bg-[#22C98B]" : "bg-[#B8B8BE]"
             }`}
           />
-          <span className="truncate text-xs font-medium text-zinc-100">{source.name}</span>
-          <span className="font-mono text-[11px] tabular-nums text-zinc-400">
+          <span className="truncate text-xs font-medium text-[#F8F8F8]">{source.name}</span>
+          <span className="font-mono text-[11px] tabular-nums text-[#B8B8BE]">
             {mode === "webcam"
               ? live
                 ? "Live cam"
@@ -1018,9 +1018,9 @@ export function LiveVideoMonitor({
               onClick={() => (live ? stopWebcam() : void startWebcam())}
               className={`${
                 live
-                  ? "border border-white/[0.09] bg-[#252320] text-zinc-100 hover:bg-[#2F2D29]"
-                  : "border border-white/[0.09] bg-[#726E97] text-white hover:bg-[#807CA6]"
-              } inline-flex cursor-pointer items-center gap-1.5 rounded-none px-3 py-1 font-mono text-[11px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150`}
+                  ? "border border-white/[0.08] bg-[#303033] text-[#F8F8F8] hover:bg-[#4A4A4F]"
+                  : "border border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+              } inline-flex cursor-pointer items-center gap-1.5 rounded-none px-3 py-1 font-mono text-[11px] font-medium transition-colors duration-150`}
             >
               {live ? (
                 <>
@@ -1038,7 +1038,7 @@ export function LiveVideoMonitor({
                 type="button"
                 onClick={() => void toggleArchivePlay()}
                 disabled={!source.url}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
               >
                 {archivePlaying ? (
                   <>
@@ -1054,10 +1054,10 @@ export function LiveVideoMonitor({
               <button
                 type="button"
                 onClick={() => setCvScanEnabled((v) => !v)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-none border px-2.5 py-1 font-mono text-[11px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 ${
                   cvScanEnabled
-                    ? "border-white/[0.09] bg-[#726E97] text-white hover:bg-[#807CA6]"
-                    : "border-white/[0.09] bg-[#252320] text-zinc-400 hover:bg-[#2F2D29] hover:text-zinc-100"
+                    ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+                    : "border-white/[0.08] bg-[#303033] font-medium text-[#B8B8BE] hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                 }`}
               >
                 <Scan className="h-3 w-3" strokeWidth={1.5} />
@@ -1069,7 +1069,7 @@ export function LiveVideoMonitor({
           {showCvHubLink && (
             <Link
               to="/cv"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#303033] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
             >
               CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
             </Link>
@@ -1080,7 +1080,7 @@ export function LiveVideoMonitor({
       {/* Video + Synchronized Overlay Stage */}
       <div
         ref={stageRef}
-        className="relative aspect-video w-full select-none bg-[#141311]"
+        className="relative aspect-video w-full select-none bg-[#3D3D41]"
       >
         {mode === "webcam" ? (
           <>
@@ -1102,17 +1102,17 @@ export function LiveVideoMonitor({
                       alt="Latest frame"
                       className="h-full w-full object-cover opacity-55"
                     />
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 p-4 text-center">
-                      <span className="font-mono text-[11px] text-zinc-300">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#222222]/55 p-4 text-center">
+                      <span className="font-mono text-[11px] text-[#F8F8F8]">
                         Last snapshot · Click Start Live Cam for real-time feed
                       </span>
                     </div>
                   </>
                 ) : (
                   <div className="flex flex-col items-center gap-2 p-4 text-center">
-                    <Camera className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />
-                    <span className="text-xs text-zinc-400">
-                      Click <span className="text-zinc-100">Start Live Cam</span> to monitor{" "}
+                    <Camera className="h-6 w-6 text-[#B8B8BE]" strokeWidth={1.5} />
+                    <span className="text-xs text-[#B8B8BE]">
+                      Click <span className="text-[#F8F8F8]">Start Live Cam</span> to monitor{" "}
                       {brandName ?? source.name} live
                     </span>
                   </div>
@@ -1137,8 +1137,8 @@ export function LiveVideoMonitor({
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center">
-            <Video className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />
-            <span className="font-mono text-[11px] text-zinc-400">
+            <Video className="h-6 w-6 text-[#B8B8BE]" strokeWidth={1.5} />
+            <span className="font-mono text-[11px] text-[#B8B8BE]">
               No playable archive video URL configured
             </span>
           </div>
@@ -1157,16 +1157,16 @@ export function LiveVideoMonitor({
       </div>
 
       {/* Control Bar: Perimeter Toggle + Min Dwell + Edit Perimeter */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#1D1C1A] px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#303033] px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           {mode === "webcam" && (
             <button
               type="button"
               onClick={handleTogglePerimeter}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-none border px-2.5 py-1 font-mono text-[11px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 ${
                 isPerimeterActive
-                  ? "border-white/[0.09] bg-[#726E97] text-white hover:bg-[#807CA6]"
-                  : "border-white/[0.09] bg-[#252320] text-zinc-300 hover:bg-[#2F2D29]"
+                  ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+                  : "border-white/[0.08] bg-[#3D3D41] font-medium text-[#B8B8BE] hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
               }`}
             >
               <Crop className="h-3 w-3" strokeWidth={1.5} />
@@ -1176,10 +1176,10 @@ export function LiveVideoMonitor({
 
           {isPerimeterActive ? (
             <>
-              <span className="font-mono text-[11px] text-zinc-400">
+              <span className="font-mono text-[11px] text-[#B8B8BE]">
                 Min time for count
               </span>
-              <div className="inline-flex border border-white/[0.06] bg-[#141311]">
+              <div className="inline-flex border border-white/[0.08] bg-[#3D3D41]">
                 {DWELL_OPTIONS.map((val) => {
                   const active = minDwell === val;
                   return (
@@ -1188,10 +1188,10 @@ export function LiveVideoMonitor({
                       type="button"
                       disabled={savingDwell}
                       onClick={() => void handleSelectMinDwell(val)}
-                      className={`cursor-pointer rounded-none border-r border-white/[0.06] px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors duration-150 last:border-r-0 ${
+                      className={`cursor-pointer rounded-none border-r border-white/[0.08] px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors duration-150 last:border-r-0 ${
                         active
-                          ? "bg-[#726E97] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-                          : "bg-[#141311] text-zinc-400 hover:bg-[#252320] hover:text-zinc-100"
+                          ? "bg-[#F5A000] font-bold text-[#222222]"
+                          : "bg-[#3D3D41] text-[#B8B8BE] hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                       }`}
                     >
                       {val}s
@@ -1201,7 +1201,7 @@ export function LiveVideoMonitor({
               </div>
             </>
           ) : (
-            <span className="font-mono text-[11px] text-zinc-500">
+            <span className="font-mono text-[11px] text-[#B8B8BE]">
               Stand perimeter disabled
             </span>
           )}
@@ -1215,10 +1215,10 @@ export function LiveVideoMonitor({
                   type="button"
                   disabled={savingPerimeter}
                   onClick={handleToggleDrawPolygon}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-none border px-2.5 py-1 font-mono text-[11px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 disabled:opacity-50 ${
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded-none border px-2.5 py-1 font-mono text-[11px] transition-colors duration-150 disabled:opacity-50 ${
                     drawingNewPolygon
-                      ? "border-white/[0.09] bg-[#726E97] text-white hover:bg-[#807CA6]"
-                      : "border-white/[0.09] bg-[#252320] text-zinc-100 hover:bg-[#2F2D29]"
+                      ? "border-[#F5A000] bg-[#F5A000] font-bold text-[#222222] hover:bg-[#FFC247]"
+                      : "border-white/[0.08] bg-[#3D3D41] font-medium text-[#F8F8F8] hover:bg-[#4A4A4F]"
                   }`}
                 >
                   <Pencil className="h-3 w-3" strokeWidth={1.5} />
@@ -1229,7 +1229,7 @@ export function LiveVideoMonitor({
                     type="button"
                     disabled={savingPerimeter}
                     onClick={() => void handleFinishDraftPolygon()}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-emerald-600 px-2.5 py-1 font-mono text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-emerald-500 disabled:opacity-50"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#22C98B] bg-[#22C98B] px-2.5 py-1 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#22C98B]/90 disabled:opacity-50"
                   >
                     <Check className="h-3 w-3" strokeWidth={1.5} />
                     Finish
@@ -1244,15 +1244,15 @@ export function LiveVideoMonitor({
                       ? "Wait for a brand logo detection in the current frame"
                       : "Project stand trapezoid beneath detected brand banner"
                   }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F] disabled:opacity-50"
                 >
-                  <Sparkles className="h-3 w-3 text-[#B4B0D6]" strokeWidth={1.5} /> Auto-detect stand
+                  <Sparkles className="h-3 w-3 text-[#FFE0A3]" strokeWidth={1.5} /> Auto-detect stand
                 </button>
                 <button
                   type="button"
                   disabled={savingPerimeter}
                   onClick={() => void handleSavePerimeter()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#726E97] px-2.5 py-1 font-mono text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#807CA6] disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-[#F5A000] bg-[#F5A000] px-2.5 py-1 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
                 >
                   <Check className="h-3 w-3" strokeWidth={1.5} />
                   {savingPerimeter ? "Saving..." : "Save perimeter"}
@@ -1261,7 +1261,7 @@ export function LiveVideoMonitor({
                   type="button"
                   disabled={savingPerimeter}
                   onClick={handleResetPerimeter}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 font-mono text-[11px] text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
                 >
                   <RotateCcw className="h-3 w-3" strokeWidth={1.5} /> Reset
                 </button>
@@ -1269,7 +1269,7 @@ export function LiveVideoMonitor({
                   type="button"
                   disabled={savingPerimeter}
                   onClick={handleCancelEditPerimeter}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.09] bg-[#252320] px-2 py-1 font-mono text-[11px] text-zinc-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29] hover:text-zinc-100"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#B8B8BE] transition-colors duration-150 hover:bg-[#4A4A4F] hover:text-[#F8F8F8]"
                 >
                   <X className="h-3 w-3" strokeWidth={1.5} /> Cancel
                 </button>
@@ -1278,9 +1278,9 @@ export function LiveVideoMonitor({
               <button
                 type="button"
                 onClick={() => setEditingPerimeter(true)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.09] bg-[#252320] px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors duration-150 hover:bg-[#2F2D29]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:bg-[#4A4A4F]"
               >
-                <Crop className="h-3 w-3 text-zinc-400" strokeWidth={1.5} /> Edit perimeter
+                <Crop className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} /> Edit perimeter
               </button>
             )}
           </div>
@@ -1288,50 +1288,50 @@ export function LiveVideoMonitor({
       </div>
 
       {/* Telemetry Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#141311] px-3 py-2 font-mono text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#3D3D41] px-3 py-2 font-mono text-[11px]">
         <div className="flex flex-wrap items-center gap-3 tabular-nums">
           {isPerimeterActive ? (
             <>
-              <span className="text-zinc-400">
+              <span className="text-[#B8B8BE]">
                 In perimeter:{" "}
-                <span className="font-medium text-zinc-100">{inPerimeterCount}</span>
+                <span className="font-medium text-[#F8F8F8]">{inPerimeterCount}</span>
               </span>
-              <span className="text-zinc-400">
+              <span className="text-[#B8B8BE]">
                 Counted attendees:{" "}
                 <span
                   className={`font-medium ${
-                    countedAttendees > 0 ? "text-[#80D39B]" : "text-zinc-100"
+                    countedAttendees > 0 ? "text-[#22C98B]" : "text-[#F8F8F8]"
                   }`}
                 >
                   {countedAttendees}
                 </span>{" "}
-                <span className="text-zinc-500">(min {minDwell}s)</span>
+                <span className="text-[#B8B8BE]">(min {minDwell}s)</span>
               </span>
             </>
           ) : (
             <>
-              <span className="text-zinc-400">
+              <span className="text-[#B8B8BE]">
                 People in frame:{" "}
-                <span className="font-medium text-zinc-100">{trackedPeople.length}</span>
+                <span className="font-medium text-[#F8F8F8]">{trackedPeople.length}</span>
               </span>
-              <span className="text-zinc-500">Perimeter: Off</span>
+              <span className="text-[#B8B8BE]">Perimeter: Off</span>
             </>
           )}
         </div>
 
         <div className="min-w-0 truncate tabular-nums">
           {errorMsg ? (
-            <span className="text-rose-300">{errorMsg}</span>
+            <span className="text-[#FF5757]">{errorMsg}</span>
           ) : lastHit ? (
-            <span className="text-[#B4B0D6]">Last logo hit: {lastHit}</span>
+            <span className="text-[#FFBE32]">Last logo hit: {lastHit}</span>
           ) : editingPerimeter ? (
-            <span className="text-zinc-400">
+            <span className="text-[#B8B8BE]">
               {drawingNewPolygon
                 ? `Click ${4 - draftPoints.length} more point${4 - draftPoints.length === 1 ? "" : "s"} on video to close & save`
                 : "Drag corner handles, draw 4 points, or auto-detect stand"}
             </span>
           ) : (
-            <span className="text-zinc-500">
+            <span className="text-[#B8B8BE]">
               {isScanningActive
                 ? mode === "archive"
                   ? "Scanning 550ms frames"

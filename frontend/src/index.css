@@ -7,31 +7,28 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
-    --ss-bg: #171614;
-    --ss-surface: #1d1c1a;
-    --ss-indigo: #726e97;
-    --ss-plum: #7f557d;
-    --ss-mint: #80d39b;
+    color-scheme: light;
+    --ss-bg: #F2F0EF;
+    --ss-surface: #303033;
+    --ss-graphite: #3D3D41;
+    --ss-amber: #F5A000;
+    --ss-honey: #FFC247;
+    --ss-emerald: #22C98B;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #171614;
-    background-image:
-      radial-gradient(ellipse 75% 50% at 12% 0%, rgba(114, 110, 151, 0.07), transparent 60%),
-      radial-gradient(ellipse 70% 45% at 88% 100%, rgba(127, 85, 125, 0.06), transparent 55%);
-    background-attachment: fixed;
-    color: #f4f4f5;
+    background-color: #F2F0EF;
+    color: #222222;
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Subtle obsidian scrollbar */
+  /* Subtle light scrollbar */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.14) #171614;
+    scrollbar-color: rgba(34, 34, 34, 0.22) #F2F0EF;
   }
 
   *::-webkit-scrollbar {
@@ -40,16 +37,16 @@
   }
 
   *::-webkit-scrollbar-track {
-    background: #171614;
+    background: #F2F0EF;
   }
 
   *::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(34, 34, 34, 0.22);
     border-radius: 3px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: rgba(114, 110, 151, 0.5);
+    background: rgba(245, 160, 0, 0.7);
   }
 }
 
@@ -59,81 +56,70 @@
 
 @layer components {
   .sponsurf-surface {
-    background-color: #1d1c1a;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    background-color: #303033;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.12);
   }
 
   .sponsurf-hud-corner {
     position: absolute;
     width: 14px;
     height: 14px;
-    border-color: rgba(114, 110, 151, 0.65);
+    border-color: rgba(245, 160, 0, 0.75);
     border-style: solid;
     pointer-events: none;
     z-index: 10;
   }
 
-  /* Machined neutral graphite chrome button */
+  /* Charcoal / Graphite button */
   .btn-chrome {
-    background: linear-gradient(180deg, #2f2d2a 0%, #201f1d 52%, #181715 100%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-      0 1px 2px rgba(0, 0, 0, 0.45);
+    background: #303033;
+    color: #F8F8F8;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.12);
     transition: all 140ms ease;
   }
 
   .btn-chrome:hover {
-    background: linear-gradient(180deg, #3b3834 0%, #282623 52%, #1f1e1b 100%);
-    border-color: rgba(255, 255, 255, 0.26);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.45),
-      0 2px 8px rgba(0, 0, 0, 0.5);
+    background: #3D3D41;
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.18);
   }
 
   .btn-chrome:active {
     transform: translateY(0.5px);
   }
 
-  /* Slate Indigo (#726E97) chrome button — Computer Vision */
+  /* Golden Amber (#F5A000) CTA button — Computer Vision */
   .btn-chrome-indigo {
-    background: linear-gradient(180deg, #3d3b54 0%, #2c2a3d 55%, #222030 100%);
-    border: 1px solid rgba(114, 110, 151, 0.65);
-    box-shadow:
-      inset 0 1px 0 rgba(196, 193, 224, 0.3),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-      0 1px 2px rgba(0, 0, 0, 0.45);
+    background: #F5A000;
+    color: #222222;
+    font-weight: 700;
+    border: 1px solid rgba(34, 34, 34, 0.12);
+    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.12);
     transition: all 140ms ease;
   }
 
   .btn-chrome-indigo:hover {
-    background: linear-gradient(180deg, #494766 0%, #36334a 55%, #2a283b 100%);
-    border-color: rgba(164, 160, 204, 0.85);
-    box-shadow:
-      inset 0 1px 0 rgba(218, 215, 240, 0.4),
-      0 2px 10px rgba(114, 110, 151, 0.28);
+    background: #FFC247;
+    border-color: rgba(34, 34, 34, 0.18);
+    box-shadow: 0 10px 24px rgba(245, 160, 0, 0.28);
   }
 
-  /* Dusty Plum (#7F557D) chrome button — Sponsor Status */
+  /* Golden Amber (#F5A000) CTA button — Sponsor Status */
   .btn-chrome-plum {
-    background: linear-gradient(180deg, #473046 0%, #332232 55%, #281b27 100%);
-    border: 1px solid rgba(127, 85, 125, 0.65);
-    box-shadow:
-      inset 0 1px 0 rgba(214, 178, 212, 0.28),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.5),
-      0 1px 2px rgba(0, 0, 0, 0.45);
+    background: #F5A000;
+    color: #222222;
+    font-weight: 700;
+    border: 1px solid rgba(34, 34, 34, 0.12);
+    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.12);
     transition: all 140ms ease;
   }
 
   .btn-chrome-plum:hover {
-    background: linear-gradient(180deg, #573b56 0%, #402b3e 55%, #322231 100%);
-    border-color: rgba(186, 140, 184, 0.85);
-    box-shadow:
-      inset 0 1px 0 rgba(232, 202, 230, 0.38),
-      0 2px 10px rgba(127, 85, 125, 0.28);
+    background: #FFC247;
+    border-color: rgba(34, 34, 34, 0.18);
+    box-shadow: 0 10px 24px rgba(245, 160, 0, 0.28);
   }
 }
 

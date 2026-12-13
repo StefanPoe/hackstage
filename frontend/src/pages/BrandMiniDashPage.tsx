@@ -15,18 +15,18 @@ import { EventPeriodBadge, KpiBreakdownDrawer, type KpiKey } from "./StatusPage"
 import type { BrandHealth, BrandMiniDash } from "../types/contracts";
 
 const HEALTH_STYLE: Record<BrandHealth, string> = {
-  on_track: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-  at_risk: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-  behind: "border-rose-500/40 bg-rose-500/15 text-rose-300",
-  completed: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+  on_track: "border-[#22C98B]/40 bg-[#22C98B]/15 text-[#22C98B]",
+  at_risk: "border-[#FF874D]/40 bg-[#FF874D]/15 text-[#FF874D]",
+  behind: "border-[#FF5757]/40 bg-[#FF5757]/15 text-[#FF5757]",
+  completed: "border-[#22C98B]/40 bg-[#22C98B]/15 text-[#22C98B]",
 };
 
 function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#1D1C1A] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
-      <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#22211F] px-4 py-3">
-        <span className="text-xs font-medium text-zinc-100">{title}</span>
-        <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{count}</span>
+    <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+      <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-4 py-3">
+        <span className="text-xs font-medium text-[#F8F8F8]">{title}</span>
+        <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">{count}</span>
       </div>
       {children}
     </section>
@@ -34,7 +34,7 @@ function Section({ title, count, children }: { title: string; count: number; chi
 }
 
 function Empty({ text }: { text: string }) {
-  return <div className="px-4 py-6 text-center text-xs text-zinc-500">{text}</div>;
+  return <div className="px-4 py-6 text-center text-xs text-[#B8B8BE]">{text}</div>;
 }
 
 function ExpandableMetric({
@@ -55,20 +55,20 @@ function ExpandableMetric({
       aria-expanded={open}
       className={`rounded border px-3 py-2 text-left transition-colors ${
         open
-          ? "border-[#7F557D]/80 bg-[#22211F] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
-          : "border-white/[0.06] bg-[#141311] hover:border-white/[0.14] hover:bg-[#191816]"
+          ? "border-[#F5A000]/80 bg-[#3D3D41]"
+          : "border-white/[0.08] bg-[#3D3D41] hover:border-white/[0.16] hover:bg-[#48484D]"
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="font-mono text-lg font-semibold text-zinc-100 tabular-nums">{value}</div>
+        <div className="font-mono text-lg font-semibold text-[#F8F8F8] tabular-nums">{value}</div>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform ${
-            open ? "rotate-180 text-zinc-100" : ""
+          className={`h-4 w-4 shrink-0 text-[#B8B8BE] transition-transform ${
+            open ? "rotate-180 text-[#F8F8F8]" : ""
           }`}
           strokeWidth={1.5}
         />
       </div>
-      <div className="mt-1 font-mono text-[11px] text-zinc-500">{label}</div>
+      <div className="mt-1 font-mono text-[11px] text-[#B8B8BE]">{label}</div>
     </button>
   );
 }
@@ -78,27 +78,27 @@ function getMethodBadge(method: string): { label: string; className: string } {
     case "youtube_captions":
       return {
         label: "Captions",
-        className: "border-emerald-500/35 bg-emerald-500/10 text-emerald-300",
+        className: "border-[#22C98B]/35 bg-[#22C98B]/15 text-[#22C98B]",
       };
     case "thumbnail_cv":
       return {
         label: "Visual CV",
-        className: "border-[#726E97]/50 bg-[#726E97]/15 text-zinc-100",
+        className: "border-[#FFBE32]/40 bg-[#FFBE32]/15 text-[#FFBE32]",
       };
     case "text_exact":
       return {
         label: "Metadata",
-        className: "border-white/[0.07] bg-[#141311] text-zinc-300",
+        className: "border-white/[0.08] bg-[#3D3D41] text-[#F8F8F8]",
       };
     case "demo_audit":
       return {
         label: "Preview",
-        className: "border-amber-500/35 bg-amber-500/10 text-amber-300",
+        className: "border-[#FF874D]/35 bg-[#FF874D]/15 text-[#FF874D]",
       };
     default:
       return {
         label: method,
-        className: "border-white/[0.07] bg-[#141311] text-zinc-400",
+        className: "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]",
       };
   }
 }
@@ -149,12 +149,12 @@ export function BrandMiniDashPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222222]/10 pb-4">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 text-xs font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
+          className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
         >
-          <ArrowLeft className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Back to Main Dash
+          <ArrowLeft className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Back to Main Dash
         </Link>
         <div className="flex flex-wrap gap-2">
           {brand && (
@@ -162,17 +162,17 @@ export function BrandMiniDashPage() {
               <a
                 href={`/api/status/brands/${brand.id}/report.pdf`}
                 download
-                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 font-mono text-xs font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
+                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
               >
-                <FileDown className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
+                <FileDown className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Report PDF
               </a>
               <a
                 href={`/api/status/brands/${brand.id}/report.csv`}
                 download
-                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 font-mono text-xs font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
+                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
               >
-                <FileDown className="h-3.5 w-3.5 text-zinc-400" strokeWidth={1.5} />
+                <FileDown className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Report CSV
               </a>
             </>
@@ -189,7 +189,7 @@ export function BrandMiniDashPage() {
                 setScanning(false);
               }
             }}
-            className="inline-flex items-center gap-2 rounded-none bg-[#726E97] px-3 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#807CA6] disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-none bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
           >
             <Radar className={`h-4 w-4 ${scanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
             {scanning ? "Scanning..." : "Scan Channels"}
@@ -197,45 +197,45 @@ export function BrandMiniDashPage() {
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex items-center gap-2 rounded-none border border-white/[0.1] bg-[#242320] px-3 py-2 text-xs font-medium text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
           >
-            <RefreshCw className="h-4 w-4 text-zinc-400" strokeWidth={1.5} /> Refresh
+            <RefreshCw className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Refresh
           </button>
           <Link
             to="/status"
-            className="inline-flex items-center gap-2 rounded-none bg-[#7F557D] px-3 py-2 text-xs font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#8E628C]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
           >
-            Open in Brands <ExternalLink className="h-4 w-4" strokeWidth={1.5} />
+            Open in Brands <ExternalLink className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
           </Link>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <div className="rounded-md border border-[#FF5757]/40 bg-[#303033] px-3 py-2 text-xs text-[#FF5757]">
           {error}
         </div>
       )}
-      {!data && !error && <div className="text-sm text-zinc-400">Loading brand mini-dash...</div>}
+      {!data && !error && <div className="text-sm text-[#55555C]">Loading brand mini-dash...</div>}
 
       {data && brand && (
         <>
-          <div className="rounded-lg border border-white/[0.07] bg-[#1D1C1A] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-colors hover:border-white/[0.14]">
+          <div className="rounded-lg border border-white/[0.08] bg-[#303033] p-4 shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:border-white/[0.16]">
             <div className="flex flex-wrap items-center gap-3">
               {brand.logo_url ? (
                 <img
                   src={brand.logo_url}
                   alt={brand.name}
-                  className="h-12 w-12 rounded-md border border-white/[0.07] bg-[#141311] object-contain"
+                  className="h-12 w-12 rounded-md border border-white/[0.08] bg-[#3D3D41] object-contain"
                 />
               ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded-md border border-white/[0.07] bg-[#141311] font-mono text-sm font-semibold text-zinc-100 tabular-nums">
+                <div className="flex h-12 w-12 items-center justify-center rounded-md border border-white/[0.08] bg-[#3D3D41] font-mono text-sm font-semibold text-[#F8F8F8] tabular-nums">
                   {brand.name.slice(0, 2).toUpperCase()}
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-xl font-semibold tracking-tight text-zinc-100">{brand.name}</h1>
+                <h1 className="truncate text-xl font-semibold tracking-tight text-[#F8F8F8]">{brand.name}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{brand.tier}</span>
+                  <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">{brand.tier}</span>
                   <EventPeriodBadge
                     startDate={brand.event_start_date}
                     endDate={brand.event_end_date}
@@ -253,19 +253,19 @@ export function BrandMiniDashPage() {
                 aria-expanded={openKpi === "exposure"}
                 className={`rounded border px-3 py-1.5 text-right transition-colors ${
                   openKpi === "exposure"
-                    ? "border-[#7F557D]/80 bg-[#141311]"
-                    : "border-transparent hover:border-white/[0.08] hover:bg-[#141311]"
+                    ? "border-[#F5A000]/80 bg-[#3D3D41]"
+                    : "border-transparent hover:border-white/[0.08] hover:bg-[#3D3D41]"
                 }`}
                 title="View exposure score formula breakdown"
               >
-                <div className="font-mono text-2xl font-semibold text-zinc-100 tabular-nums">
+                <div className="font-mono text-2xl font-semibold text-[#F8F8F8] tabular-nums">
                   {brand.exposure_score.toFixed(1)}
                 </div>
-                <div className="flex items-center justify-end gap-1 font-mono text-[11px] text-zinc-500">
+                <div className="flex items-center justify-end gap-1 font-mono text-[11px] text-[#B8B8BE]">
                   <span>Exposure score</span>
                   <ChevronDown
-                    className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${
-                      openKpi === "exposure" ? "rotate-180 text-zinc-100" : ""
+                    className={`h-3.5 w-3.5 text-[#B8B8BE] transition-transform ${
+                      openKpi === "exposure" ? "rotate-180 text-[#F8F8F8]" : ""
                     }`}
                     strokeWidth={1.5}
                   />
@@ -274,12 +274,12 @@ export function BrandMiniDashPage() {
             </div>
 
             <div className="mt-4">
-              <div className="flex justify-between font-mono text-[11px] text-zinc-400">
+              <div className="flex justify-between font-mono text-[11px] text-[#B8B8BE]">
                 <span>Contract completion</span>
-                <span className="tabular-nums">{brand.contract_completion_pct.toFixed(0)}%</span>
+                <span className="text-[#F8F8F8] tabular-nums">{brand.contract_completion_pct.toFixed(0)}%</span>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#141311]">
-                <div className="h-full rounded-full bg-[#7F557D]" style={{ width: `${pct}%` }} />
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#3D3D41]">
+                <div className="h-full rounded-full bg-[#22C98B]" style={{ width: `${pct}%` }} />
               </div>
             </div>
 
@@ -336,7 +336,7 @@ export function BrandMiniDashPage() {
               <Empty text="No livestream timestamps saved yet." />
             ) : (
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/[0.06] bg-[#22211F] font-mono text-[11px] font-medium text-zinc-500">
+                <thead className="border-b border-white/[0.08] bg-[#3D3D41] font-mono text-[11px] font-medium text-[#B8B8BE]">
                   <tr>
                     <th className="px-4 py-2">Timestamp</th>
                     <th className="px-2 py-2">Livestream</th>
@@ -345,15 +345,15 @@ export function BrandMiniDashPage() {
                     <th className="px-4 py-2 text-right">Jump</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06]">
+                <tbody className="divide-y divide-white/[0.08]">
                   {data.livestream_timestamps.map((t) => {
                     const methodBadge = getMethodBadge(t.method);
                     return (
-                      <tr key={t.id} className="transition-colors hover:bg-white/[0.025]">
-                        <td className="px-4 py-2 font-mono text-zinc-100 tabular-nums">
+                      <tr key={t.id} className="transition-colors hover:bg-[#3D3D41]/50">
+                        <td className="px-4 py-2 font-mono text-[#F8F8F8] tabular-nums">
                           {t.timestamp_label}
                         </td>
-                        <td className="px-2 py-2 text-zinc-100">{t.livestream_title}</td>
+                        <td className="px-2 py-2 text-[#F8F8F8]">{t.livestream_title}</td>
                         <td className="px-2 py-2">
                           <span
                             className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums ${methodBadge.className}`}
@@ -362,7 +362,7 @@ export function BrandMiniDashPage() {
                             {methodBadge.label}
                           </span>
                         </td>
-                        <td className="px-2 py-2 font-mono text-zinc-400 tabular-nums">
+                        <td className="px-2 py-2 font-mono text-[#B8B8BE] tabular-nums">
                           {(t.confidence * 100).toFixed(0)}%
                         </td>
                         <td className="px-4 py-2 text-right">
@@ -370,7 +370,7 @@ export function BrandMiniDashPage() {
                             href={t.deep_link_url ?? t.livestream_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-none bg-[#726E97] px-2 py-1 text-[11px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-[#807CA6]"
+                            className="inline-flex items-center gap-1 rounded-none bg-[#F5A000] px-2 py-1 text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247]"
                           >
                             YouTube <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                           </a>
@@ -391,13 +391,13 @@ export function BrandMiniDashPage() {
                 {data.social_captures.map((c) => (
                   <div
                     key={c.id}
-                    className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#141311] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.14]"
+                    className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#3D3D41] transition-colors hover:border-white/[0.16]"
                   >
                     {c.screenshot_url ? (
                       failedImages.has(c.screenshot_url) ? (
-                        <div className="flex h-40 flex-col items-center justify-center gap-1.5 border-b border-white/[0.06] bg-[#141311] px-3 text-center">
-                          <Camera className="h-5 w-5 text-zinc-500" strokeWidth={1.5} />
-                          <span className="text-[11px] text-zinc-400">
+                        <div className="flex h-40 flex-col items-center justify-center gap-1.5 border-b border-white/[0.08] bg-[#3D3D41] px-3 text-center">
+                          <Camera className="h-5 w-5 text-[#B8B8BE]" strokeWidth={1.5} />
+                          <span className="text-[11px] text-[#B8B8BE]">
                             Screenshot unavailable · Click Scan to refresh
                           </span>
                         </div>
@@ -418,29 +418,29 @@ export function BrandMiniDashPage() {
                         </button>
                       )
                     ) : (
-                      <div className="flex h-40 items-center justify-center border-b border-white/[0.06] bg-[#141311] text-[11px] text-zinc-500">
+                      <div className="flex h-40 items-center justify-center border-b border-white/[0.08] bg-[#3D3D41] text-[11px] text-[#B8B8BE]">
                         No screenshot
                       </div>
                     )}
                     <div className="space-y-2 p-3 text-xs">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded border border-white/[0.07] bg-[#1D1C1A] px-2 py-1 font-mono text-[11px] text-zinc-400 tabular-nums">
+                        <span className="rounded border border-white/[0.08] bg-[#303033] px-2 py-1 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                           {c.platform} · {c.content_type}
                         </span>
                         {c.hashtag_or_location && (
-                          <span className="font-mono text-[11px] text-zinc-500 tabular-nums">
+                          <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
                             {c.hashtag_or_location}
                           </span>
                         )}
                       </div>
-                      <div className="font-medium text-zinc-100">@{c.author_handle.replace(/^@/, "")}</div>
-                      <p className="line-clamp-3 text-zinc-400">{c.caption}</p>
+                      <div className="font-medium text-[#F8F8F8]">@{c.author_handle.replace(/^@/, "")}</div>
+                      <p className="line-clamp-3 text-[#B8B8BE]">{c.caption}</p>
                       {c.post_url && (
                         <a
                           href={c.post_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-zinc-400 transition-colors hover:text-zinc-100"
+                          className="inline-flex items-center gap-1 text-[#F5A000] transition-colors hover:text-[#FFC247]"
                         >
                           View post <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
@@ -461,7 +461,7 @@ export function BrandMiniDashPage() {
         >
           <button
             type="button"
-            className="absolute right-4 top-4 rounded-none border border-white/[0.1] bg-[#242320] p-2 text-zinc-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] transition-colors hover:border-white/[0.16] hover:bg-[#2C2A27]"
+            className="absolute right-4 top-4 rounded-none border border-white/[0.08] bg-[#303033] p-2 text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
             onClick={() => setLightbox(null)}
             aria-label="Close"
           >
@@ -469,11 +469,11 @@ export function BrandMiniDashPage() {
           </button>
           {failedImages.has(lightbox) ? (
             <div
-              className="flex flex-col items-center justify-center gap-2 rounded-lg border border-white/[0.07] bg-[#141311] px-8 py-10 text-center"
+              className="flex flex-col items-center justify-center gap-2 rounded-lg border border-white/[0.08] bg-[#303033] px-8 py-10 text-center"
               onClick={(e) => e.stopPropagation()}
             >
-              <Camera className="h-6 w-6 text-zinc-500" strokeWidth={1.5} />
-              <span className="text-xs text-zinc-400">
+              <Camera className="h-6 w-6 text-[#B8B8BE]" strokeWidth={1.5} />
+              <span className="text-xs text-[#B8B8BE]">
                 Screenshot unavailable · Click Scan to refresh
               </span>
             </div>
