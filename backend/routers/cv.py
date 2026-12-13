@@ -1844,6 +1844,9 @@ async def analyze_frame(
     caption: Optional[str] = Form(default=None),
     frame_interval_sec: float = Form(default=1.5),
     perimeter_enabled: bool = Form(default=True),
+    channel_id: Optional[str] = Form(default=None),
+    video_timestamp_sec: Optional[int] = Form(default=None),
+    livestream_url: Optional[str] = Form(default=None),
 ) -> dict[str, Any]:
     frame_bytes = await file.read()
     if not frame_bytes:
@@ -1872,8 +1875,8 @@ async def analyze_frame(
             conn=conn,
             source_id=resolved_source_id,
             name=(source_name or "").strip() or "Live Webcam CCTV Feed",
-            source_type="cctv",
-            url="webcam://local-browser",
+            source_type="youtube_live" if channel_id else "cctv",
+            url=livestream_url or "webcam://local-browser",
             state="live",
             fps=round(1.0 / max(0.25, frame_interval_sec), 2),
         )
@@ -2234,6 +2237,59 @@ async def analyze_frame(
                 created_events.append(ev)
     except Exception as exc:
         logger.debug("Dwell tracker skipped: %s", exc)
+
+    if channel_id:
+        logo_hits = [e for e in created_events if e.kind == "logo_screentime" and e.brand_id]
+        if logo_hits:
+            sec = max(0, int(video_timestamp_sec or 0))
+            ts_label = f"{sec // 60:02d}:{sec % 60:02d}"
+            base_url = livestream_url or source.url or ""
+            ts_url = f"{base_url}#t={sec}" if base_url else ""
+            ts_saved = 0
+            c_ts = database.get_connection()
+            try:
+                now_iso = _utc_now_iso()
+                for ev in logo_hits:
+                    dup = c_ts.execute(
+                        """
+                        SELECT 1 FROM livestream_timestamps
+                        WHERE brand_id = ? AND channel_id = ? AND ABS(timestamp_sec - ?) <= 3
+                        LIMIT 1
+                        """,
+                        (ev.brand_id, channel_id, sec),
+                    ).fetchone()
+                    if dup is not None:
+                        continue
+                    c_ts.execute(
+                        """
+                        INSERT INTO livestream_timestamps
+                          (id, brand_id, channel_id, source_id, livestream_title, livestream_url,
+                           timestamp_sec, timestamp_label, method, confidence, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'visual_logo', ?, ?)
+                        """,
+                        (
+                            f"ts_{uuid.uuid4().hex[:12]}",
+                            ev.brand_id,
+                            channel_id,
+                            source.id,
+                            source.name,
+                            ts_url,
+                            sec,
+                            ts_label,
+                            float(ev.confidence),
+                            now_iso,
+                        ),
+                    )
+                    ts_saved += 1
+                if ts_saved:
+                    c_ts.commit()
+            finally:
+                c_ts.close()
+            if ts_saved:
+                await broadcaster.broadcast(
+                    "channels.scan_completed",
+                    {"channel_id": channel_id, "livestream_timestamps_added": ts_saved},
+                )
 
     return {
         "source_id": source.id,

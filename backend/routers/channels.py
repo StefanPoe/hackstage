@@ -422,8 +422,8 @@ def _scan_local_demo_livestream(
         if fps <= 0:
             fps = 25.0
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-        step = max(1, int(round(fps * 2.0)))
-        frame_indices = list(range(0, max(1, total_frames), step))[:20]
+        step = max(1, int(round(fps * 1.0)))
+        frame_indices = list(range(0, max(1, total_frames), step))[:35]
 
         for idx in frame_indices:
             cap.set(cv2.CAP_PROP_POS_FRAMES, idx)

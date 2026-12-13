@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Calendar,
   Camera,
@@ -204,6 +204,230 @@ function getMethodBadge(method: string): { label: string; className: string } {
         className: "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]",
       };
   }
+}
+
+function LiveYoutubeStreamMonitor({
+  channel,
+  scanning,
+  onScanStream,
+  onTimestampSaved,
+}: {
+  channel: EventChannel;
+  scanning: boolean;
+  onScanStream: () => void;
+  onTimestampSaved: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const captureRef = useRef<HTMLCanvasElement | null>(null);
+  const inFlightRef = useRef(false);
+
+  const [cvLive, setCvLive] = useState(true);
+  const [boxes, setBoxes] = useState<
+    Array<{ label?: string; brand_name?: string; confidence?: number; bbox: number[] }>
+  >([]);
+  const [lastHit, setLastHit] = useState<string | null>(null);
+
+  const analyzeFrame = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || video.paused || inFlightRef.current) return;
+    const rawW = video.videoWidth || 640;
+    const rawH = video.videoHeight || 360;
+    if (rawW <= 0 || rawH <= 0) return;
+
+    inFlightRef.current = true;
+    try {
+      const scale = rawW > 640 ? 640 / rawW : 1;
+      const capW = Math.max(1, Math.round(rawW * scale));
+      const capH = Math.max(1, Math.round(rawH * scale));
+      const cap = captureRef.current ?? document.createElement("canvas");
+      captureRef.current = cap;
+      cap.width = capW;
+      cap.height = capH;
+      const ctx = cap.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, capW, capH);
+
+      const blob = await new Promise<Blob | null>((resolve) => {
+        try {
+          cap.toBlob((b) => resolve(b), "image/jpeg", 0.82);
+        } catch {
+          resolve(null);
+        }
+      });
+      if (!blob) return;
+
+      const sec = Math.max(0, Math.floor(video.currentTime || 0));
+      const form = new FormData();
+      form.append("file", blob, "yt-frame.jpg");
+      form.append("source_id", channel.id);
+      form.append(
+        "source_name",
+        channel.display_name || "Main Stage — Official YouTube Livestream",
+      );
+      form.append("channel_id", channel.id);
+      form.append("livestream_url", channel.identifier);
+      form.append("video_timestamp_sec", String(sec));
+      form.append("frame_interval_sec", "1.2");
+      form.append("perimeter_enabled", "false");
+
+      const res = await fetch("/api/cv/analyze-frame", {
+        method: "POST",
+        body: form,
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        boxes?: Array<{
+          kind?: string;
+          label?: string;
+          brand_name?: string;
+          confidence?: number;
+          bbox?: number[];
+        }>;
+        detections?: Array<{
+          kind?: string;
+          brand_name?: string;
+          confidence?: number;
+        }>;
+      };
+
+      const logoBoxes = (json.boxes ?? []).filter(
+        (b): b is { label?: string; brand_name?: string; confidence?: number; bbox: number[] } =>
+          Array.isArray(b.bbox) &&
+          b.bbox.length === 4 &&
+          b.kind !== "person" &&
+          b.kind !== "stand_people",
+      );
+      setBoxes(logoBoxes);
+
+      const hit = (json.detections ?? []).find((d) => d.kind !== "stand_people");
+      if (hit) {
+        const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+        const ss = String(sec % 60).padStart(2, "0");
+        const conf = Math.round((hit.confidence ?? 0.85) * 100);
+        setLastHit(`${mm}:${ss} · ${hit.brand_name ?? "Brand"} · ${conf}%`);
+        onTimestampSaved();
+      }
+    } catch {
+      // Transient frame errors are ignored while streaming
+    } finally {
+      inFlightRef.current = false;
+    }
+  }, [channel.display_name, channel.id, channel.identifier, onTimestampSaved]);
+
+  useEffect(() => {
+    if (!cvLive) {
+      setBoxes([]);
+      return;
+    }
+    const id = window.setInterval(() => {
+      void analyzeFrame();
+    }, 1200);
+    return () => window.clearInterval(id);
+  }, [cvLive, analyzeFrame]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cssW = rect.width;
+    const cssH = rect.height;
+    if (cssW <= 0 || cssH <= 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    if (!cvLive) return;
+    for (const b of boxes) {
+      const [nx, ny, nw, nh] = b.bbox;
+      const x = nx * cssW;
+      const y = ny * cssH;
+      const w = nw * cssW;
+      const h = nh * cssH;
+      ctx.strokeStyle = "#FFBE32";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, w, h);
+
+      const conf = Math.round((b.confidence ?? 0.85) * 100);
+      const tag = `${b.brand_name || b.label || "BRAND"} · ${conf}%`;
+      ctx.font = '600 11px "Fira Sans", sans-serif';
+      const tw = ctx.measureText(tag).width + 10;
+      const ty = Math.max(0, y - 20);
+      ctx.fillStyle = "#FFBE32";
+      ctx.fillRect(x, ty, tw, 18);
+      ctx.fillStyle = "#222222";
+      ctx.fillText(tag, x + 5, ty + 13);
+    }
+  }, [boxes, cvLive]);
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#3D3D41]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded bg-[#FF5757]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#FF5757]">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF5757]" />
+            LIVE
+          </span>
+          <Youtube className="h-4 w-4 shrink-0 text-[#FF5757]" strokeWidth={1.5} />
+          <span className="truncate text-xs font-semibold text-[#F8F8F8]">
+            {channel.display_name || "Main Stage — Official YouTube Livestream"}
+          </span>
+          {lastHit && (
+            <span className="rounded border border-[#FFBE32]/40 bg-[#FFBE32]/15 px-2 py-0.5 font-mono text-[11px] font-medium text-[#FFBE32] tabular-nums">
+              {lastHit}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCvLive((v) => !v)}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-none border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors ${
+              cvLive
+                ? "border-[#22C98B]/50 bg-[#22C98B]/20 text-[#22C98B]"
+                : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE] hover:text-[#F8F8F8]"
+            }`}
+          >
+            CV Live: {cvLive ? "ON" : "OFF"}
+          </button>
+          <button
+            type="button"
+            onClick={onScanStream}
+            disabled={scanning}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3 w-3 ${scanning ? "animate-spin" : ""}`}
+              strokeWidth={1.75}
+            />
+            {scanning ? "Scanning..." : "Scan Stream"}
+          </button>
+        </div>
+      </div>
+      <div className="bg-[#222222] p-4">
+        <div className="relative mx-auto aspect-video max-w-3xl overflow-hidden rounded border border-white/[0.08] bg-black">
+          <video
+            ref={videoRef}
+            src={channel.identifier}
+            autoPlay
+            loop
+            muted
+            playsInline
+            controls
+            className="h-full w-full object-contain"
+          />
+          <canvas
+            ref={canvasRef}
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export interface ChannelScraperPanelProps {
@@ -1166,48 +1390,13 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
             {visibleChannels
               .filter((ch) => ch.identifier.toLowerCase().endsWith(".mp4"))
               .map((ch) => (
-                <div
+                <LiveYoutubeStreamMonitor
                   key={`yt-player-${ch.id}`}
-                  className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#3D3D41]"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded bg-[#FF5757]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#FF5757]">
-                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF5757]" />
-                        LIVE
-                      </span>
-                      <Youtube className="h-4 w-4 shrink-0 text-[#FF5757]" strokeWidth={1.5} />
-                      <span className="truncate text-xs font-semibold text-[#F8F8F8]">
-                        {ch.display_name || "Main Stage — Official YouTube Livestream"}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleScanOne(ch)}
-                      disabled={scanningId === ch.id || scanningAll}
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`h-3 w-3 ${scanningId === ch.id ? "animate-spin" : ""}`}
-                        strokeWidth={1.75}
-                      />
-                      {scanningId === ch.id ? "Scanning..." : "Scan Stream"}
-                    </button>
-                  </div>
-                  <div className="bg-[#222222] p-4">
-                    <div className="mx-auto max-w-3xl overflow-hidden rounded border border-white/[0.08] bg-black">
-                      <video
-                        src={ch.identifier}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        controls
-                        className="aspect-video w-full object-cover"
-                      />
-                    </div>
-                  </div>
-                </div>
+                  channel={ch}
+                  scanning={scanningId === ch.id || scanningAll}
+                  onScanStream={() => void handleScanOne(ch)}
+                  onTimestampSaved={() => void loadAll()}
+                />
               ))}
 
             {/* Livestream Timestamps (Full-Width) */}
