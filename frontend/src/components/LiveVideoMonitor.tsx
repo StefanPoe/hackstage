@@ -196,6 +196,18 @@ export function LiveVideoMonitor({
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [videoDims, setVideoDims] = useState({ width: 0, height: 0 });
 
+  const isSourceActive = source.state === "live";
+
+  // Clear overlays and counts whenever the camera is turned OFF in Active Sources
+  useEffect(() => {
+    if (!isSourceActive) {
+      setLogoBoxes([]);
+      setTrackedPeople([]);
+      setInPerimeterCount(0);
+      setCountedAttendees(0);
+    }
+  }, [isSourceActive]);
+
   // Ensure archive mode always keeps perimeter active
   useEffect(() => {
     if (mode === "archive") {
@@ -312,6 +324,7 @@ export function LiveVideoMonitor({
 
   // Frame capture & /api/cv/analyze-frame loop
   const analyzeCurrentFrame = useCallback(async () => {
+    if (!isSourceActive) return;
     const video = videoRef.current;
     if (!video || video.readyState < 2 || inFlightRef.current) return;
     if (mode === "archive" && video.paused) return;
@@ -428,10 +441,12 @@ export function LiveVideoMonitor({
     } finally {
       inFlightRef.current = false;
     }
-  }, [brandId, brandName, mode, onDetection, source.id, source.name]);
+  }, [brandId, brandName, isSourceActive, mode, onDetection, source.id, source.name]);
 
   const isScanningActive =
-    cvScanEnabled && (mode === "webcam" ? live : archivePlaying && Boolean(source.url));
+    isSourceActive &&
+    cvScanEnabled &&
+    (mode === "webcam" ? live : archivePlaying && Boolean(source.url));
 
   const scanIntervalMs = mode === "archive" ? 550 : 1000;
 
@@ -996,18 +1011,28 @@ export function LiveVideoMonitor({
         <div className="flex min-w-0 items-center gap-2">
           <span
             className={`h-2 w-2 shrink-0 rounded-full ${
-              isFeedLive ? "bg-[#22C98B]" : "bg-[#B8B8BE]"
+              !isSourceActive
+                ? "bg-[#FF5757]"
+                : isFeedLive
+                  ? "bg-[#22C98B]"
+                  : "bg-[#B8B8BE]"
             }`}
           />
           <span className="truncate text-xs font-medium text-[#F8F8F8]">{source.name}</span>
-          <span className="font-mono text-[11px] tabular-nums text-[#B8B8BE]">
-            {mode === "webcam"
-              ? live
-                ? "Live cam"
-                : "Webcam"
-              : archivePlaying
-                ? "Archive live"
-                : "Paused"}
+          <span
+            className={`font-mono text-[11px] tabular-nums ${
+              !isSourceActive ? "text-[#FF5757]" : "text-[#B8B8BE]"
+            }`}
+          >
+            {!isSourceActive
+              ? "Camera OFF · CV paused"
+              : mode === "webcam"
+                ? live
+                  ? "Live cam"
+                  : "Webcam"
+                : archivePlaying
+                  ? "Archive live"
+                  : "Paused"}
           </span>
         </div>
 

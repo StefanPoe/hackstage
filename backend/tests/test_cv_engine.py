@@ -628,3 +628,46 @@ def test_apple_vision_ocr_reads_brand_text(monkeypatch):
     matched = [d for d in res["detections"] if d["brand_id"] == "rb1"]
     assert matched, f"Expected Apple Vision OCR to detect RedBull, got: {res}"
     assert res["boxes"], "Expected at least one OCR bounding box"
+
+
+def test_analyze_frame_skips_when_camera_offline(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import database
+    from main import app
+
+    db_file = tmp_path / "test_offline_cv.db"
+    monkeypatch.setattr(database, "DB_PATH", db_file)
+    database.init_db()
+
+    with TestClient(app) as client:
+        create_res = client.post(
+            "/api/cv/sources",
+            json={"name": "Gate Cam", "source_type": "cctv", "url": "webcam://gate"},
+        )
+        assert create_res.status_code == 201
+        source_id = create_res.json()["id"]
+
+        toggle_res = client.patch(
+            f"/api/cv/sources/{source_id}/state",
+            json={"state": "idle"},
+        )
+        assert toggle_res.status_code == 200
+        assert toggle_res.json()["state"] == "idle"
+
+        res = client.post(
+            "/api/cv/analyze-frame",
+            data={"source_id": source_id, "source_name": "Gate Cam"},
+            files={"file": ("frame.jpg", b"\xff\xd8\xff\xe0dummy-jpeg", "image/jpeg")},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["cv_paused_inactive"] is True
+        assert body["source"]["state"] == "idle"
+        assert body["people_count"] == 0
+        assert body["tracked_people"] == []
+        assert body["counted_attendees"] == 0
+        assert body["detections"] == []
+
+        dets = client.get(f"/api/cv/detections?source_id={source_id}").json()
+        assert dets == []
+

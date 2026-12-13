@@ -1764,6 +1764,14 @@ async def update_source_state(
     finally:
         conn.close()
 
+    if payload.state != "live":
+        try:
+            from cv_engine import dwell_tracker  # type: ignore
+
+            dwell_tracker.tracker.reset_source(source_id)
+        except Exception:
+            pass
+
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
     return source
 
@@ -1844,6 +1852,22 @@ async def analyze_frame(
     resolved_source_id = source_id or source_id_query or "src_webcam_live"
     conn = database.get_connection()
     try:
+        existing = _fetch_source(conn, resolved_source_id)
+        if existing is not None and existing.state != "live":
+            return {
+                "source_id": existing.id,
+                "source": existing.model_dump(mode="json"),
+                "boxes": [],
+                "people_count": 0,
+                "tracked_people": [],
+                "in_perimeter_count": 0,
+                "counted_attendees": 0,
+                "detections": [],
+                "evidence_url": None,
+                "perimeter_enabled": bool(perimeter_enabled),
+                "cv_paused_inactive": True,
+                "message": "Camera is turned off in Active Sources. Turn it ON to enable CV and people counting.",
+            }
         source = _ensure_source(
             conn=conn,
             source_id=resolved_source_id,
