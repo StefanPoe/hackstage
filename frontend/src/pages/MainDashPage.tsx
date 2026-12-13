@@ -143,7 +143,7 @@ export function MainDashPage() {
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-2 self-start rounded-[3px] border border-white/[0.08] bg-[#303033] px-2.5 py-1.5 font-mono text-[11px] text-[#B8B8BE] shadow-[0_8px_22px_rgba(34,34,34,0.12)] sm:self-auto">
+          <div className="inline-flex items-center gap-2 self-start rounded-[3px] border border-white/[0.08] bg-[#303033] px-2.5 py-1.5 font-mono text-[11px] text-[#B8B8BE] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:self-auto">
             <span className="h-1.5 w-1.5 rounded-full bg-[#22C98B] shadow-[0_0_7px_rgba(34,201,139,0.65)]" />
             <span>
               FESTIVAL DESK · <strong className="font-semibold text-[#F8F8F8]">LIVE</strong>
@@ -156,7 +156,7 @@ export function MainDashPage() {
           {/* Tile 1: Computer Vision (#F5A000 -> #FFC247) */}
           <Link
             to="/cv"
-            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-[#222222]/15 bg-[#F5A000] px-[18px] py-4 text-left text-[#222222] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#FFC247] hover:shadow-[0_12px_26px_rgba(245,160,0,0.28)]"
+            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-[#222222]/15 bg-[#F5A000] px-[18px] py-4 text-left text-[#222222] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#FFC247] hover:shadow-[0_12px_26px_rgba(245,160,0,0.28)]"
           >
             <div className="flex min-w-0 items-center gap-3.5">
               <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[3px] border border-[#222222]/15 bg-[#222222]/10 text-[#222222]">
@@ -182,7 +182,7 @@ export function MainDashPage() {
           {/* Tile 2: Channels & Scrapers (#303033 with 3px #F5A000 left accent bar) */}
           <Link
             to="/channels"
-            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-white/[0.08] border-l-[3px] border-l-[#F5A000] bg-[#303033] px-[18px] py-4 text-left text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:border-l-[#FFC247] hover:shadow-[0_12px_24px_rgba(34,34,34,0.2)]"
+            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-white/[0.08] border-l-[3px] border-l-[#F5A000] bg-[#303033] px-[18px] py-4 text-left text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:border-l-[#FFC247] hover:shadow-[0_12px_24px_rgba(34,34,34,0.2)]"
           >
             <div className="flex min-w-0 items-center gap-3.5">
               <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[3px] border border-white/[0.08] bg-[#3D3D41] text-[#F5A000]">
@@ -208,7 +208,7 @@ export function MainDashPage() {
           {/* Tile 3: Brands (#303033 with 3px #FFBE32 left accent bar) */}
           <Link
             to="/status"
-            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-white/[0.08] border-l-[3px] border-l-[#FFBE32] bg-[#303033] px-[18px] py-4 text-left text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:border-l-[#FFE0A3] hover:shadow-[0_12px_24px_rgba(34,34,34,0.2)]"
+            className="group relative flex items-center justify-between gap-3.5 overflow-hidden rounded-[3px] border border-white/[0.08] border-l-[3px] border-l-[#FFBE32] bg-[#303033] px-[18px] py-4 text-left text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:border-l-[#FFE0A3] hover:shadow-[0_12px_24px_rgba(34,34,34,0.2)]"
           >
             <div className="flex min-w-0 items-center gap-3.5">
               <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[3px] border border-white/[0.08] bg-[#3D3D41] text-[#FFBE32]">
@@ -238,7 +238,7 @@ export function MainDashPage() {
       </section>
 
       {error && (
-        <div className="rounded-[4px] border border-[#FF5757]/45 bg-[#303033] px-3.5 py-2 text-xs text-[#FF5757] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+        <div className="rounded-[4px] border border-[#FF5757]/45 bg-[#303033] px-3.5 py-2 text-xs text-[#FF5757] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
           Could not load dashboard summary: {error}
         </div>
       )}
@@ -248,7 +248,7 @@ export function MainDashPage() {
         {kpis.map((cell) => (
           <div
             key={cell.label}
-            className="relative overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] px-4 py-3.5 shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
+            className="relative overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] px-4 py-3.5 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold tracking-[0.08em] text-[#B8B8BE] uppercase">
@@ -294,51 +294,52 @@ export function MainDashPage() {
           <VenueMapSection />
         </div>
 
-        {/* Right 4 Cols: Partner Brands Card Stack */}
-        <div className="flex flex-col overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)] xl:col-span-4">
-          <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
-            <span className="text-[12.5px] font-semibold tracking-tight text-[#F8F8F8]">
-              Partner Brands
-            </span>
-            <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
-              {brands.length} active
-            </span>
-          </div>
-
-          {brands.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center">
-              <p className="text-sm font-medium text-[#F8F8F8]">
-                No brands registered yet.
-              </p>
-              <p className="mt-1 text-xs text-[#B8B8BE]">
-                Add partner brands in Brands or configure organizer channels in Channels &amp; Scrapers.
-              </p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-                <Link
-                  to="/status"
-                  className="rounded-[3px] bg-[#F5A000] px-3.5 py-2 text-xs font-bold text-[#222222] transition-colors hover:bg-[#FFC247]"
-                >
-                  Open Brands
-                </Link>
-                <Link
-                  to="/channels"
-                  className="rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3.5 py-2 text-xs font-medium text-[#F8F8F8] transition-colors hover:border-white/[0.18]"
-                >
-                  Open Channels &amp; Scrapers
-                </Link>
-              </div>
+        {/* Right 4 Cols: Partner Brands Card Stack (fixed height matching VenueMapSection, scrollable) */}
+        <div className="relative xl:col-span-4">
+          <div className="flex max-h-[480px] flex-col overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] xl:absolute xl:inset-0 xl:max-h-none">
+            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
+              <span className="text-[12.5px] font-semibold tracking-tight text-[#F8F8F8]">
+                Partner Brands
+              </span>
+              <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">
+                {brands.length} active
+              </span>
             </div>
-          ) : (
-            <div className="flex flex-1 flex-col gap-3 p-3">
-              {brands.map((b) => {
-                const progressPct = Math.min(100, Math.max(0, b.contract_completion_pct));
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => navigate(`/brands/${b.id}`)}
-                    className="group flex flex-col gap-2.5 rounded-[4px] border border-white/[0.08] bg-[#3D3D41] p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-[#F5A000]/55"
+
+            {brands.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center">
+                <p className="text-sm font-medium text-[#F8F8F8]">
+                  No brands registered yet.
+                </p>
+                <p className="mt-1 text-xs text-[#B8B8BE]">
+                  Add partner brands in Brands or configure organizer channels in Channels &amp; Scrapers.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+                  <Link
+                    to="/status"
+                    className="rounded-[3px] bg-[#F5A000] px-3.5 py-2 text-xs font-bold text-[#222222] transition-colors hover:bg-[#FFC247]"
                   >
+                    Open Brands
+                  </Link>
+                  <Link
+                    to="/channels"
+                    className="rounded-[3px] border border-white/[0.08] bg-[#3D3D41] px-3.5 py-2 text-xs font-medium text-[#F8F8F8] transition-colors hover:border-white/[0.18]"
+                  >
+                    Open Channels &amp; Scrapers
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+                {brands.map((b) => {
+                  const progressPct = Math.min(100, Math.max(0, b.contract_completion_pct));
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => navigate(`/brands/${b.id}`)}
+                      className="group flex shrink-0 flex-col gap-2.5 rounded-[4px] border border-white/[0.08] bg-[#3D3D41] p-3.5 text-left shadow-[0_4px_12px_rgba(0,0,0,0.18)] transition-all hover:-translate-y-0.5 hover:border-[#F5A000]/55"
+                    >
                     <div className="flex items-center gap-2.5">
                       <BrandLogo brand={b} />
                       <div className="min-w-0 flex-1">
@@ -407,11 +408,12 @@ export function MainDashPage() {
                         strokeWidth={1.8}
                       />
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </section>
     </div>

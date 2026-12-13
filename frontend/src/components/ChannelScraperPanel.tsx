@@ -675,7 +675,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
   };
 
   return (
-    <section className="space-y-6 rounded-lg border border-white/[0.08] bg-[#303033] p-4 shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+    <section className="space-y-6 rounded-lg border border-white/[0.08] bg-[#303033] p-4 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div className="flex items-center gap-3">
@@ -1399,7 +1399,7 @@ export function ChannelScraperPanel({ onScanComplete }: ChannelScraperPanelProps
           aria-label="Proof screenshot preview"
         >
           <div
-            className="w-full max-w-3xl overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
+            className="w-full max-w-3xl overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">

@@ -990,7 +990,7 @@ export function LiveVideoMonitor({
     : "pointer-events-none";
 
   return (
-    <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+    <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
       {/* Monitor Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#3D3D41] px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">

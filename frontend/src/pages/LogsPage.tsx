@@ -84,7 +84,7 @@ function LogPanel({
 }) {
   return (
     <section
-      className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] border-t-2 bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
+      className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] border-t-2 bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
       style={{ borderTopColor: accent }}
     >
       <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
@@ -316,14 +316,14 @@ export function LogsPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={syncing}
-            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41] disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41] disabled:opacity-60"
           >
             <RefreshCw className={`h-3.5 w-3.5 text-[#B8B8BE] ${syncing ? "animate-spin" : ""}`} strokeWidth={1.5} />
             Sync
           </button>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
             Main Dash
@@ -341,7 +341,7 @@ export function LogsPage() {
       )}
 
       {!loaded ? (
-        <div className="rounded-lg border border-white/[0.08] bg-[#303033] px-4 py-12 text-center font-mono text-xs text-[#B8B8BE] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+        <div className="rounded-lg border border-white/[0.08] bg-[#303033] px-4 py-12 text-center font-mono text-xs text-[#B8B8BE] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
           Loading logs…
         </div>
       ) : (

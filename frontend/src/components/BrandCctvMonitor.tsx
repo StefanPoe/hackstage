@@ -100,7 +100,7 @@ export function BrandCctvMonitor({
   };
 
   return (
-    <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+    <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
         <div className="flex items-center gap-2">
           <Video className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />

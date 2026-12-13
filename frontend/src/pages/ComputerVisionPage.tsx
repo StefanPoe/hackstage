@@ -598,7 +598,7 @@ export function ComputerVisionPage() {
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222222]/10 pb-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-none border border-white/[0.08] bg-[#303033] text-[#F5A000] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-none border border-white/[0.08] bg-[#303033] text-[#F5A000] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
             <Camera className="h-4 w-4" strokeWidth={1.5} />
           </div>
           <div>
@@ -632,14 +632,14 @@ export function ComputerVisionPage() {
           <button
             type="button"
             onClick={() => void fetchAll()}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors duration-150 hover:bg-[#3D3D41]"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors duration-150 hover:bg-[#3D3D41]"
           >
             <RefreshCw className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
             Sync
           </button>
           <Link
             to="/"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors duration-150 hover:bg-[#3D3D41]"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors duration-150 hover:bg-[#3D3D41]"
           >
             <ArrowLeft className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
             Main Dash
@@ -649,7 +649,7 @@ export function ComputerVisionPage() {
 
       {/* Zero-Brands Banner */}
       {showZeroBrandsBanner && (
-        <div className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.08] border-t-2 border-t-[#FF874D] bg-[#303033] px-4 py-4 shadow-[0_8px_22px_rgba(34,34,34,0.12)] sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 rounded-lg border border-white/[0.08] border-t-2 border-t-[#FF874D] bg-[#303033] px-4 py-4 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:flex-row sm:items-center">
           <div className="flex items-start gap-3">
             <AlertTriangle
               className="mt-1 h-4 w-4 shrink-0 text-[#FF874D]"
@@ -677,7 +677,7 @@ export function ComputerVisionPage() {
       )}
 
       {/* Telemetry KPI Strip */}
-      <section className="grid grid-cols-2 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         <div className="border-b-2 border-b-[#F5A000] p-4">
           <div className="flex items-center justify-between font-mono text-[11px] text-[#B8B8BE]">
             <span className="flex items-center gap-2">
@@ -745,7 +745,7 @@ export function ComputerVisionPage() {
       </section>
 
       {/* Active Sources — CCTV Fleet Control Room (Always Visible) */}
-      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
         {/* Fleet Control Room Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
           <div className="flex items-center gap-2">
@@ -1116,7 +1116,7 @@ export function ComputerVisionPage() {
       </section>
 
       {/* 2-Tab CV Console */}
-      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
         {/* Tab Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -1407,7 +1407,7 @@ export function ComputerVisionPage() {
       </section>
 
       {/* Live Detection Stream Table */}
-      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#FFBE32] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+      <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#FFBE32] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
@@ -1565,7 +1565,7 @@ export function ComputerVisionPage() {
           onClick={() => setAddCameraOpen(false)}
         >
           <div
-            className="w-full max-w-lg overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
+            className="w-full max-w-lg overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
@@ -1710,7 +1710,7 @@ export function ComputerVisionPage() {
           onClick={() => setLightboxEvent(null)}
         >
           <div
-            className="w-full max-w-3xl overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
+            className="w-full max-w-3xl overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">

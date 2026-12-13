@@ -355,7 +355,7 @@ export function VenueMapSection() {
   const zoneLabels = useMemo(() => new Set(FESTIVAL_ZONES.map((z) => z.label)), []);
 
   return (
-    <section className="sponsurf-surface flex h-full flex-col overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+    <section className="sponsurf-surface flex h-full flex-col overflow-hidden rounded-[4px] border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
       {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-2.5">
         <div className="flex items-center gap-2.5">

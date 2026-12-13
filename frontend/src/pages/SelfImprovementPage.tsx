@@ -133,7 +133,7 @@ function ReviewCardSnapshot({
         : "border-white/[0.08] hover:border-white/[0.16]";
 
   return (
-    <div className={`overflow-hidden rounded-lg border bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors ${borderClass}`}>
+    <div className={`overflow-hidden rounded-lg border bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${borderClass}`}>
       <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-4 py-3">
         <span className="truncate text-sm font-medium text-[#F8F8F8]">{review.brand_name}</span>
         <span className="rounded border border-[#FFE0A3]/30 bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#FFE0A3] tabular-nums">
@@ -441,7 +441,7 @@ export function SelfImprovementPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
           >
             <ArrowLeft className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Back to Main Dash
           </Link>
@@ -456,7 +456,7 @@ export function SelfImprovementPage() {
             <button
               type="button"
               onClick={() => void load()}
-              className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+              className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
             >
               <RefreshCw className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Refresh
             </button>
@@ -487,7 +487,7 @@ export function SelfImprovementPage() {
         </div>
       )}
 
-      <section className="grid grid-cols-2 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {kpis.map((cell) => (
           <div key={cell.label} className="relative p-4">
             <span className="flex items-center gap-2 font-mono text-[11px] text-[#B8B8BE]">
@@ -501,7 +501,7 @@ export function SelfImprovementPage() {
         ))}
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+      <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
         <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-4 py-3">
           <span className="text-xs font-medium text-[#F8F8F8]">Pending uncertain recognitions</span>
           <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">{pending.length} pending</span>
@@ -757,7 +757,7 @@ export function SelfImprovementPage() {
         )}
       </section>
 
-      <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+      <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
         <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
           <span className="mr-3 text-xs font-medium text-[#F8F8F8]">Learned knowledge bank</span>
           {tabs.map((t) => (

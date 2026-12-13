@@ -23,7 +23,7 @@ const HEALTH_STYLE: Record<BrandHealth, string> = {
 
 function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]">
+    <section className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
       <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-4 py-3">
         <span className="text-xs font-medium text-[#F8F8F8]">{title}</span>
         <span className="font-mono text-[11px] text-[#B8B8BE] tabular-nums">{count}</span>
@@ -152,7 +152,7 @@ export function BrandMiniDashPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222222]/10 pb-4">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+          className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
         >
           <ArrowLeft className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Back to Main Dash
         </Link>
@@ -162,7 +162,7 @@ export function BrandMiniDashPage() {
               <a
                 href={`/api/status/brands/${brand.id}/report.pdf`}
                 download
-                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
               >
                 <FileDown className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Report PDF
@@ -170,7 +170,7 @@ export function BrandMiniDashPage() {
               <a
                 href={`/api/status/brands/${brand.id}/report.csv`}
                 download
-                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+                className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
               >
                 <FileDown className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Report CSV
@@ -197,13 +197,13 @@ export function BrandMiniDashPage() {
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
           >
             <RefreshCw className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Refresh
           </button>
           <Link
             to="/status"
-            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
           >
             Open in Brands <ExternalLink className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
           </Link>
@@ -219,7 +219,7 @@ export function BrandMiniDashPage() {
 
       {data && brand && (
         <>
-          <div className="rounded-lg border border-white/[0.08] bg-[#303033] p-4 shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:border-white/[0.16]">
+          <div className="rounded-lg border border-white/[0.08] bg-[#303033] p-4 shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:border-white/[0.16]">
             <div className="flex flex-wrap items-center gap-3">
               {brand.logo_url ? (
                 <img
@@ -461,7 +461,7 @@ export function BrandMiniDashPage() {
         >
           <button
             type="button"
-            className="absolute right-4 top-4 rounded-none border border-white/[0.08] bg-[#303033] p-2 text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+            className="absolute right-4 top-4 rounded-none border border-white/[0.08] bg-[#303033] p-2 text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
             onClick={() => setLightbox(null)}
             aria-label="Close"
           >

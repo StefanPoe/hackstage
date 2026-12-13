@@ -130,7 +130,7 @@ export function Layout({ system }: LayoutProps) {
 
         <div className="flex items-center gap-2.5">
           {/* SYNCED pulse pill + live Fira Code clock */}
-          <div className="hidden h-[30px] items-center gap-2.5 rounded-[3px] border border-white/[0.08] bg-[#303033] px-2.5 font-mono text-[11px] text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] sm:inline-flex">
+          <div className="hidden h-[30px] items-center gap-2.5 rounded-[3px] border border-white/[0.08] bg-[#303033] px-2.5 font-mono text-[11px] text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:inline-flex">
             <span className="inline-flex items-center gap-2 font-medium tracking-[0.04em] text-[#F8F8F8]">
               <span className="relative flex h-2 w-2 items-center justify-center">
                 {isSynced && (
@@ -156,7 +156,7 @@ export function Layout({ system }: LayoutProps) {
           <Link
             to="/logs"
             title="View live system feedback and alert logs"
-            className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors ${
+            className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
               location.pathname.startsWith("/logs")
                 ? "border-[#F5A000]/75 bg-[#3D3D41]"
                 : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
@@ -175,7 +175,7 @@ export function Layout({ system }: LayoutProps) {
           <Link
             to="/learning"
             title="Review uncertain detections and train SPONSURF"
-            className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors ${
+            className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
               location.pathname.startsWith("/learning")
                 ? "border-[#F5A000]/75 bg-[#3D3D41]"
                 : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"

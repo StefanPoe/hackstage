@@ -130,7 +130,7 @@ function Panel({
 }) {
   return (
     <section
-      className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] border-t-2 bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
+      className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] border-t-2 bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
       style={{ borderTopColor: accent }}
     >
       <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
@@ -485,7 +485,7 @@ function BrandCard({
   }
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:border-white/[0.16]">
+    <article className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:border-white/[0.16]">
       <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] bg-[#303033] px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <BrandAvatar brand={brand} />
@@ -819,7 +819,7 @@ function BrandModal({
     >
       <form
         onSubmit={submit}
-        className="my-6 w-full max-w-xl overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)]"
+        className="my-6 w-full max-w-xl overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
       >
         <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-4 py-3">
           <span className="text-sm font-semibold text-[#F8F8F8]">
@@ -1186,7 +1186,7 @@ export function StatusPage() {
           </button>
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs text-[#F8F8F8] shadow-[0_8px_22px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
             Main Dash
@@ -1204,7 +1204,7 @@ export function StatusPage() {
       )}
 
       {/* KPI strip */}
-      <section className="grid grid-cols-2 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_8px_22px_rgba(34,34,34,0.12)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="grid grid-cols-2 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.08] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
         {kpis.map((k) => (
           <div key={k.label} className="relative p-4">
             <span className="flex items-center gap-2 font-mono text-[11px] text-[#B8B8BE]">
