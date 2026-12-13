@@ -3,6 +3,7 @@ import inspect
 import io
 import json
 import logging
+import math
 import random
 import re
 import uuid
@@ -222,6 +223,97 @@ def _parse_min_dwell(raw: Any) -> int:
     except (TypeError, ValueError):
         pass
     return 5
+
+
+def _box_inside_perimeter(bbox: Any, perimeter: Any) -> bool:
+    """Return True if the center or any corner of normalized bbox [nx, ny, nw, nh] falls inside perimeter."""
+    if (
+        not isinstance(bbox, (list, tuple))
+        or len(bbox) != 4
+        or not isinstance(perimeter, (list, tuple))
+        or len(perimeter) < 3
+    ):
+        return False
+    try:
+        nx = float(bbox[0])
+        ny = float(bbox[1])
+        nw = float(bbox[2])
+        nh = float(bbox[3])
+    except (TypeError, ValueError):
+        return False
+    if not all(math.isfinite(v) for v in (nx, ny, nw, nh)):
+        return False
+
+    poly: list[list[float]] = []
+    for pt in perimeter:
+        if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+            try:
+                px = float(pt[0])
+                py = float(pt[1])
+                if math.isfinite(px) and math.isfinite(py):
+                    poly.append([px, py])
+            except (TypeError, ValueError):
+                continue
+    if len(poly) < 3:
+        return False
+
+    try:
+        from cv_engine.dwell_tracker import point_in_polygon  # type: ignore
+    except Exception:
+        return False
+
+    test_points = (
+        (nx + nw * 0.5, ny + nh * 0.5),
+        (nx, ny),
+        (nx + nw, ny),
+        (nx, ny + nh),
+        (nx + nw, ny + nh),
+    )
+    return any(point_in_polygon(px, py, poly) for px, py in test_points)
+
+
+def _normalize_detector_box(raw_box: dict[str, Any], fw: float, fh: float) -> dict[str, Any]:
+    b = dict(raw_box)
+    if not (isinstance(b.get("bbox"), (list, tuple)) and len(b["bbox"]) == 4):
+        if all(k in b for k in ("x", "y", "w", "h")) and fw > 1.0 and fh > 1.0:
+            nx = max(0.0, min(1.0, float(b["x"]) / fw))
+            ny = max(0.0, min(1.0, float(b["y"]) / fh))
+            nw = max(0.0, min(1.0 - nx, float(b["w"]) / fw))
+            nh = max(0.0, min(1.0 - ny, float(b["h"]) / fh))
+            b["bbox"] = [round(nx, 4), round(ny, 4), round(nw, 4), round(nh, 4)]
+    if fw > 1.0 and fh > 1.0:
+        b.setdefault("frame_width", int(fw))
+        b.setdefault("frame_height", int(fh))
+    return b
+
+
+def _filter_boxes_by_perimeter(
+    raw_boxes: list[dict[str, Any]],
+    perimeter: Any,
+    *,
+    apply_filter: bool,
+) -> tuple[list[dict[str, Any]], set[str]]:
+    if not apply_filter:
+        return list(raw_boxes), set()
+
+    kept: list[dict[str, Any]] = []
+    brands_inside: set[str] = set()
+    brands_outside: set[str] = set()
+
+    for b in raw_boxes:
+        if b.get("kind") in ("person", "stand_people"):
+            kept.append(b)
+            continue
+        b_id = b.get("brand_id")
+        if _box_inside_perimeter(b.get("bbox"), perimeter):
+            if b_id:
+                brands_inside.add(str(b_id))
+            continue
+        if b_id:
+            brands_outside.add(str(b_id))
+        kept.append(b)
+
+    return kept, brands_inside - brands_outside
 
 
 _SOURCE_SELECT_SQL = """
@@ -1713,6 +1805,11 @@ async def analyze_frame(
         }
 
     brand_by_id = {b["id"]: b for b in brands}
+    perimeter_active = (
+        bool(perimeter_enabled)
+        and isinstance(source.perimeter, list)
+        and len(source.perimeter) >= 3
+    )
 
     # 1) Prefer cv_engine.detector once merged
     ext_result = await _run_external_detector(frame_bytes, brands, source.id, stand_brand_id=brand_id)
@@ -1721,30 +1818,27 @@ async def analyze_frame(
         fw = max(1.0, float(frame_size.get("width") or 0))
         fh = max(1.0, float(frame_size.get("height") or 0))
         ext_boxes = ext_result.get("boxes")
+        normalized_ext_boxes: list[dict[str, Any]] = []
         if isinstance(ext_boxes, list):
             for raw_box in ext_boxes:
                 if not isinstance(raw_box, dict):
                     continue
-                b = dict(raw_box)
-                if not (isinstance(b.get("bbox"), (list, tuple)) and len(b["bbox"]) == 4):
-                    if all(k in b for k in ("x", "y", "w", "h")) and fw > 1.0 and fh > 1.0:
-                        nx = max(0.0, min(1.0, float(b["x"]) / fw))
-                        ny = max(0.0, min(1.0, float(b["y"]) / fh))
-                        nw = max(0.0, min(1.0 - nx, float(b["w"]) / fw))
-                        nh = max(0.0, min(1.0 - ny, float(b["h"]) / fh))
-                        b["bbox"] = [round(nx, 4), round(ny, 4), round(nw, 4), round(nh, 4)]
-                if fw > 1.0 and fh > 1.0:
-                    b.setdefault("frame_width", int(fw))
-                    b.setdefault("frame_height", int(fh))
-                boxes.append(b)
+                normalized_ext_boxes.append(_normalize_detector_box(raw_box, fw, fh))
+
+        boxes, suppressed_brand_ids = _filter_boxes_by_perimeter(
+            normalized_ext_boxes,
+            source.perimeter,
+            apply_filter=perimeter_active,
+        )
         people_count = int(ext_result.get("people_count", 0) or 0)
         ext_detections = ext_result.get("detections") or []
-        if not boxes and isinstance(ext_detections, list):
+        if not normalized_ext_boxes and isinstance(ext_detections, list):
+            det_boxes: list[dict[str, Any]] = []
             for item in ext_detections:
                 if isinstance(item, dict) and isinstance(item.get("bbox"), list) and len(item["bbox"]) == 4:
                     b_id = item.get("brand_id")
                     b_name = brand_by_id[b_id]["name"] if b_id in brand_by_id else item.get("brand_name")
-                    boxes.append(
+                    det_boxes.append(
                         {
                             "label": b_name or item.get("label") or "MATCH",
                             "kind": item.get("kind", "logo_screentime"),
@@ -1754,10 +1848,14 @@ async def analyze_frame(
                             "bbox": item["bbox"],
                         }
                     )
-        if ext_detections:
-            evidence_url = ext_result.get("evidence_url") or _save_annotated_frame_evidence(
-                frame_bytes, boxes, banner_label=source.name.upper()[:28]
+            boxes, suppressed_brand_ids = _filter_boxes_by_perimeter(
+                det_boxes,
+                source.perimeter,
+                apply_filter=perimeter_active,
             )
+
+        filtered_ext_detections: list[dict[str, Any]] = []
+        if isinstance(ext_detections, list):
             for item in ext_detections:
                 if not isinstance(item, dict):
                     continue
@@ -1767,6 +1865,18 @@ async def analyze_frame(
                 b_id = item.get("brand_id")
                 if not b_id or b_id not in brand_by_id:
                     continue
+                if perimeter_active and item.get("kind", "logo_screentime") == "logo_screentime":
+                    if b_id in suppressed_brand_ids or _box_inside_perimeter(item.get("bbox"), source.perimeter):
+                        continue
+                filtered_ext_detections.append(item)
+
+        if filtered_ext_detections:
+            evidence_url = ext_result.get("evidence_url") or _save_annotated_frame_evidence(
+                frame_bytes, boxes, banner_label=source.name.upper()[:28]
+            )
+            for item in filtered_ext_detections:
+                b_id = item.get("brand_id")
+                assert b_id is not None
                 ev = await _record_and_broadcast_detection(
                     source_id=source.id,
                     brand_id=b_id,
@@ -1796,6 +1906,12 @@ async def analyze_frame(
                     ub_id = uitem.get("brand_id")
                     if not ub_id or ub_id not in brand_by_id:
                         continue
+                    if (
+                        perimeter_active
+                        and uitem.get("kind", "logo_screentime") not in ("person", "stand_people")
+                        and _box_inside_perimeter(uitem.get("bbox"), source.perimeter)
+                    ):
+                        continue
                     await queue_uncertain_review(
                         source_id=source.id,
                         source_name=source.name,
@@ -1821,9 +1937,23 @@ async def analyze_frame(
             img_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
 
         analysis = _analyze_cv_image(img_bgr, brands)
-        boxes = analysis["boxes"]
+        raw_boxes = analysis["boxes"]
         people_count = int(analysis["people_count"])
-        logo_hits = analysis["logo_hits"]
+        raw_logo_hits = analysis["logo_hits"]
+        if perimeter_active:
+            logo_hits = [
+                hit
+                for hit in raw_logo_hits
+                if not _box_inside_perimeter(hit.get("bbox"), source.perimeter)
+            ]
+            boxes, _ = _filter_boxes_by_perimeter(
+                raw_boxes,
+                source.perimeter,
+                apply_filter=True,
+            )
+        else:
+            logo_hits = raw_logo_hits
+            boxes = raw_boxes
 
         # Optional caption match
         caption_hits = _match_brands_in_text(caption or "", brands)
@@ -2071,6 +2201,11 @@ async def upload_media(
     evidence_url: Optional[str] = None
     frames_sampled = 0
     brand_by_id = {b["id"]: b for b in brands}
+    cctv_perimeter_active = (
+        source_type == "cctv"
+        and isinstance(source.perimeter, list)
+        and len(source.perimeter) >= 3
+    )
 
     # 1) Prefer cv_engine.detector.analyze_video_file / analyze_frame (Apple Vision OCR + Human detection + Multi-template ORB)
     detector_mod = _load_detector_module()
@@ -2090,26 +2225,48 @@ async def upload_media(
                 eng_info = vid_res.get("engine_info") or {}
                 frames_sampled = int(eng_info.get("frames_sampled", 1) or 1)
                 evidence_url = vid_res.get("evidence_url")
+                vid_boxes_raw = vid_res.get("boxes")
+                suppressed_brand_ids: set[str] = set()
+                if isinstance(vid_boxes_raw, list):
+                    frame_size = eng_info.get("frame_size") or {}
+                    vfw = max(1.0, float(frame_size.get("width") or 0))
+                    vfh = max(1.0, float(frame_size.get("height") or 0))
+                    norm_vid_boxes = [
+                        _normalize_detector_box(rb, vfw, vfh)
+                        for rb in vid_boxes_raw
+                        if isinstance(rb, dict)
+                    ]
+                    _, suppressed_brand_ids = _filter_boxes_by_perimeter(
+                        norm_vid_boxes,
+                        source.perimeter,
+                        apply_filter=cctv_perimeter_active,
+                    )
                 for item in vid_res["detections"]:
+                    if not isinstance(item, dict):
+                        continue
                     b_id = item.get("brand_id")
-                    if b_id in brand_by_id:
-                        ev = await _record_and_broadcast_detection(
-                            source_id=source.id,
-                            brand_id=b_id,
-                            brand_name=brand_by_id[b_id]["name"],
-                            kind=item.get("kind", "logo_screentime"),
-                            value=float(item.get("value", 1.5)),
-                            confidence=float(item.get("confidence", 0.85)),
-                            evidence_url=item.get("evidence_url") or evidence_url,
-                            metadata={
-                                "source_name": source.name,
-                                "source_type": source_type,
-                                "upload_url": upload_url,
-                                "engine": "cv_engine.detector.analyze_video_file",
-                                **(item.get("metadata") or {}),
-                            },
-                        )
-                        created_events.append(ev)
+                    if b_id not in brand_by_id:
+                        continue
+                    if cctv_perimeter_active and item.get("kind", "logo_screentime") == "logo_screentime":
+                        if b_id in suppressed_brand_ids or _box_inside_perimeter(item.get("bbox"), source.perimeter):
+                            continue
+                    ev = await _record_and_broadcast_detection(
+                        source_id=source.id,
+                        brand_id=b_id,
+                        brand_name=brand_by_id[b_id]["name"],
+                        kind=item.get("kind", "logo_screentime"),
+                        value=float(item.get("value", 1.5)),
+                        confidence=float(item.get("confidence", 0.85)),
+                        evidence_url=item.get("evidence_url") or evidence_url,
+                        metadata={
+                            "source_name": source.name,
+                            "source_type": source_type,
+                            "upload_url": upload_url,
+                            "engine": "cv_engine.detector.analyze_video_file",
+                            **(item.get("metadata") or {}),
+                        },
+                    )
+                    created_events.append(ev)
                 ext_handled = True
         except Exception as exc:
             logger.debug("cv_engine.detector.analyze_video_file fallback: %s", exc)
@@ -2143,25 +2300,44 @@ async def upload_media(
                 if isinstance(res, dict) and isinstance(res.get("detections"), list):
                     frames_sampled = int(res.get("frames_sampled", 1) or 1)
                     evidence_url = res.get("evidence_url")
+                    res_boxes_raw = res.get("boxes")
+                    suppressed_brand_ids = set()
+                    if isinstance(res_boxes_raw, list):
+                        norm_res_boxes = [
+                            _normalize_detector_box(rb, 1.0, 1.0)
+                            for rb in res_boxes_raw
+                            if isinstance(rb, dict)
+                        ]
+                        _, suppressed_brand_ids = _filter_boxes_by_perimeter(
+                            norm_res_boxes,
+                            source.perimeter,
+                            apply_filter=cctv_perimeter_active,
+                        )
                     for item in res["detections"]:
+                        if not isinstance(item, dict):
+                            continue
                         b_id = item.get("brand_id")
-                        if b_id in brand_by_id:
-                            ev = await _record_and_broadcast_detection(
-                                source_id=source.id,
-                                brand_id=b_id,
-                                brand_name=brand_by_id[b_id]["name"],
-                                kind=item.get("kind", "logo_screentime"),
-                                value=float(item.get("value", 1.0)),
-                                confidence=float(item.get("confidence", 0.85)),
-                                evidence_url=item.get("evidence_url") or evidence_url,
-                                metadata={
-                                    "source_name": source.name,
-                                    "source_type": source_type,
-                                    "upload_url": upload_url,
-                                    **(item.get("metadata") or {}),
-                                },
-                            )
-                            created_events.append(ev)
+                        if b_id not in brand_by_id:
+                            continue
+                        if cctv_perimeter_active and item.get("kind", "logo_screentime") == "logo_screentime":
+                            if b_id in suppressed_brand_ids or _box_inside_perimeter(item.get("bbox"), source.perimeter):
+                                continue
+                        ev = await _record_and_broadcast_detection(
+                            source_id=source.id,
+                            brand_id=b_id,
+                            brand_name=brand_by_id[b_id]["name"],
+                            kind=item.get("kind", "logo_screentime"),
+                            value=float(item.get("value", 1.0)),
+                            confidence=float(item.get("confidence", 0.85)),
+                            evidence_url=item.get("evidence_url") or evidence_url,
+                            metadata={
+                                "source_name": source.name,
+                                "source_type": source_type,
+                                "upload_url": upload_url,
+                                **(item.get("metadata") or {}),
+                            },
+                        )
+                        created_events.append(ev)
                     ext_handled = True
                     break
             except Exception as exc:
@@ -2183,9 +2359,23 @@ async def upload_media(
                 arr = np.frombuffer(raw_bytes, dtype=np.uint8)
                 img_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
                 analysis = _analyze_cv_image(img_bgr, brands)
-                boxes = analysis["boxes"]
-                logo_hits = analysis["logo_hits"]
+                raw_boxes = analysis["boxes"]
+                raw_logo_hits = analysis["logo_hits"]
                 people_count = int(analysis["people_count"])
+                if cctv_perimeter_active:
+                    logo_hits = [
+                        hit
+                        for hit in raw_logo_hits
+                        if not _box_inside_perimeter(hit.get("bbox"), source.perimeter)
+                    ]
+                    boxes, _ = _filter_boxes_by_perimeter(
+                        raw_boxes,
+                        source.perimeter,
+                        apply_filter=True,
+                    )
+                else:
+                    logo_hits = raw_logo_hits
+                    boxes = raw_boxes
 
             evidence_url = _save_annotated_frame_evidence(
                 raw_bytes, boxes, banner_label=f"{source_type.upper()} UPLOAD"
@@ -2294,16 +2484,31 @@ async def upload_media(
                         if frame_idx % step == 0:
                             frames_sampled += 1
                             analysis = _analyze_cv_image(frame, brands)
+                            if cctv_perimeter_active:
+                                analysis_logo_hits = [
+                                    hit
+                                    for hit in analysis["logo_hits"]
+                                    if not _box_inside_perimeter(hit.get("bbox"), source.perimeter)
+                                ]
+                                analysis_boxes, _ = _filter_boxes_by_perimeter(
+                                    analysis["boxes"],
+                                    source.perimeter,
+                                    apply_filter=True,
+                                )
+                            else:
+                                analysis_logo_hits = analysis["logo_hits"]
+                                analysis_boxes = analysis["boxes"]
+
                             if analysis["people_count"] > peak_people:
                                 peak_people = int(analysis["people_count"])
-                            if best_frame_bytes is None or analysis["logo_hits"] or (
-                                analysis["boxes"] and not best_frame_boxes
+                            if best_frame_bytes is None or analysis_logo_hits or (
+                                analysis_boxes and not best_frame_boxes
                             ):
                                 ok_enc, buf = cv2.imencode(".jpg", frame)
                                 if ok_enc:
                                     best_frame_bytes = buf.tobytes()
-                                    best_frame_boxes = analysis["boxes"]
-                            for hit in analysis["logo_hits"]:
+                                    best_frame_boxes = analysis_boxes
+                            for hit in analysis_logo_hits:
                                 bid = hit["brand"]["id"]
                                 brand_seconds[bid] = brand_seconds.get(bid, 0.0) + 1.0
                                 brand_best_conf[bid] = max(

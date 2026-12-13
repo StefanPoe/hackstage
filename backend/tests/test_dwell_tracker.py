@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 import sys
 import threading
+
+from fastapi.testclient import TestClient
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -19,6 +22,9 @@ from cv_engine.dwell_tracker import (  # noqa: E402
     point_in_polygon,
     tracker,
 )
+import database  # noqa: E402
+from main import app  # noqa: E402
+from routers import cv as cv_router  # noqa: E402
 
 
 def _make_person(
@@ -397,3 +403,160 @@ def test_dt_clamping_and_thread_safety() -> None:
             now_ts=56.0,
         )
         assert check["counted_attendees_total"] == 1
+
+
+def test_box_inside_perimeter_center_overlap_and_outside() -> None:
+    # Center inside DEFAULT_PERIMETER [0.15..0.85, 0.35..0.92]
+    assert cv_router._box_inside_perimeter([0.40, 0.50, 0.15, 0.10], DEFAULT_PERIMETER) is True
+
+    # Center at (0.11, 0.55) is outside, but right corners (0.17, 0.50) & (0.17, 0.60) overlap inside
+    assert cv_router._box_inside_perimeter([0.05, 0.50, 0.12, 0.10], DEFAULT_PERIMETER) is True
+
+    # Completely outside (left, above, right)
+    assert cv_router._box_inside_perimeter([0.01, 0.50, 0.10, 0.10], DEFAULT_PERIMETER) is False
+    assert cv_router._box_inside_perimeter([0.40, 0.10, 0.15, 0.15], DEFAULT_PERIMETER) is False
+    assert cv_router._box_inside_perimeter([0.88, 0.50, 0.10, 0.10], DEFAULT_PERIMETER) is False
+
+    # Invalid inputs
+    assert cv_router._box_inside_perimeter(None, DEFAULT_PERIMETER) is False
+    assert cv_router._box_inside_perimeter([0.40, 0.50], DEFAULT_PERIMETER) is False
+    assert cv_router._box_inside_perimeter([0.40, 0.50, 0.15, 0.10], [[0.1, 0.1], [0.9, 0.9]]) is False
+
+
+def test_analyze_frame_perimeter_exclusion_and_toggle(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(database, "DB_DIR", tmp_path)
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "test_hackstage.db")
+    monkeypatch.setattr(database, "LOGOS_DIR", tmp_path / "logos")
+    monkeypatch.setattr(database, "EVIDENCE_DIR", tmp_path / "evidence")
+    monkeypatch.setattr(database, "UPLOADS_DIR", tmp_path / "uploads")
+    database.init_db()
+
+    conn = database.get_connection()
+    try:
+        conn.execute(
+            "INSERT INTO brands (id, name, tier, keywords_json) VALUES (?, ?, ?, ?)",
+            ("b_in", "InsideBrand", "partner", "[]"),
+        )
+        conn.execute(
+            "INSERT INTO brands (id, name, tier, keywords_json) VALUES (?, ?, ?, ?)",
+            ("b_out", "OutsideBrand", "partner", "[]"),
+        )
+        conn.execute(
+            """
+            INSERT INTO media_sources (id, name, source_type, url, state, fps, perimeter_json, min_dwell_sec)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "src_test_perim",
+                "Test Stand Cam",
+                "cctv",
+                "webcam://test",
+                "live",
+                1.0,
+                json.dumps(DEFAULT_PERIMETER),
+                5,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    detector_payload: dict = {}
+
+    async def fake_external_detector(
+        frame_bytes: bytes,
+        brands: list[dict],
+        source_id: str,
+        stand_brand_id: str | None = None,
+    ) -> dict:
+        return detector_payload
+
+    monkeypatch.setattr(cv_router, "_run_external_detector", fake_external_detector)
+    monkeypatch.setattr(
+        cv_router,
+        "_save_annotated_frame_evidence",
+        lambda *_args, **_kwargs: "/media/evidence/test.jpg",
+    )
+
+    inside_box = {
+        "kind": "logo_screentime",
+        "label": "InsideBrand",
+        "brand_id": "b_in",
+        "brand_name": "InsideBrand",
+        "confidence": 0.91,
+        "bbox": [0.40, 0.50, 0.15, 0.10],
+    }
+    outside_box = {
+        "kind": "logo_screentime",
+        "label": "OutsideBrand",
+        "brand_id": "b_out",
+        "brand_name": "OutsideBrand",
+        "confidence": 0.89,
+        "bbox": [0.20, 0.05, 0.15, 0.10],
+    }
+    inside_det = {
+        "brand_id": "b_in",
+        "brand_name": "InsideBrand",
+        "kind": "logo_screentime",
+        "value": 1.5,
+        "confidence": 0.91,
+    }
+    outside_det = {
+        "brand_id": "b_out",
+        "brand_name": "OutsideBrand",
+        "kind": "logo_screentime",
+        "value": 1.5,
+        "confidence": 0.89,
+    }
+
+    with TestClient(app) as client:
+        # 1) Only inside logo with perimeter_enabled=True -> 0 logo_screentime detections, box omitted
+        detector_payload = {
+            "engine_info": {"frame_size": {"width": 1000, "height": 1000}},
+            "people_count": 0,
+            "boxes": [inside_box],
+            "detections": [inside_det],
+            "uncertain": [],
+        }
+        resp_only_in = client.post(
+            "/api/cv/analyze-frame",
+            files={"file": ("frame.jpg", b"\xff\xd8\xff\xe0test", "image/jpeg")},
+            data={"source_id": "src_test_perim", "perimeter_enabled": "true"},
+        )
+        assert resp_only_in.status_code == 200
+        body_only_in = resp_only_in.json()
+        assert body_only_in["boxes"] == []
+        assert [d for d in body_only_in["detections"] if d["kind"] == "logo_screentime"] == []
+
+        # 2) Both inside & outside logos with perimeter_enabled=True -> only outside logo counted & returned
+        detector_payload = {
+            "engine_info": {"frame_size": {"width": 1000, "height": 1000}},
+            "people_count": 0,
+            "boxes": [inside_box, outside_box],
+            "detections": [inside_det, outside_det],
+            "uncertain": [],
+        }
+        resp_mixed = client.post(
+            "/api/cv/analyze-frame",
+            files={"file": ("frame.jpg", b"\xff\xd8\xff\xe0test", "image/jpeg")},
+            data={"source_id": "src_test_perim", "perimeter_enabled": "true"},
+        )
+        assert resp_mixed.status_code == 200
+        body_mixed = resp_mixed.json()
+        assert len(body_mixed["boxes"]) == 1
+        assert body_mixed["boxes"][0]["brand_id"] == "b_out"
+        mixed_logos = [d for d in body_mixed["detections"] if d["kind"] == "logo_screentime"]
+        assert len(mixed_logos) == 1
+        assert mixed_logos[0]["brand_id"] == "b_out"
+
+        # 3) perimeter_enabled=False -> logo inside perimeter IS counted normally
+        resp_off = client.post(
+            "/api/cv/analyze-frame",
+            files={"file": ("frame.jpg", b"\xff\xd8\xff\xe0test", "image/jpeg")},
+            data={"source_id": "src_test_perim", "perimeter_enabled": "false"},
+        )
+        assert resp_off.status_code == 200
+        body_off = resp_off.json()
+        assert len(body_off["boxes"]) == 2
+        off_logos = [d for d in body_off["detections"] if d["kind"] == "logo_screentime"]
+        assert {d["brand_id"] for d in off_logos} == {"b_in", "b_out"}
