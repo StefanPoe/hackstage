@@ -1844,6 +1844,7 @@ async def analyze_frame(
     caption: Optional[str] = Form(default=None),
     frame_interval_sec: float = Form(default=1.5),
     perimeter_enabled: bool = Form(default=True),
+    detect_logos: bool = Form(default=True),
     channel_id: Optional[str] = Form(default=None),
     video_timestamp_sec: Optional[int] = Form(default=None),
     livestream_url: Optional[str] = Form(default=None),
@@ -1908,8 +1909,39 @@ async def analyze_frame(
         and len(source.perimeter) >= 3
     )
 
-    # 1) Prefer cv_engine.detector once merged
-    ext_result = await _run_external_detector(frame_bytes, brands, source.id, stand_brand_id=brand_id)
+    # 1) Prefer cv_engine.detector once merged (or fast YOLO-only tracking path when detect_logos=False)
+    ext_result = None
+    if not detect_logos:
+        if cv2 is not None and np is not None:
+            try:
+                from cv_engine import people as people_mod  # type: ignore
+
+                arr = np.frombuffer(frame_bytes, dtype=np.uint8)
+                img_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                if img_bgr is not None:
+                    fh = max(1.0, float(img_bgr.shape[0]))
+                    fw = max(1.0, float(img_bgr.shape[1]))
+                    for pbox in people_mod.detect_people(img_bgr):
+                        px = float(pbox.get("x", 0.0))
+                        py = float(pbox.get("y", 0.0))
+                        pw = float(pbox.get("w", 0.0))
+                        ph = float(pbox.get("h", 0.0))
+                        if pw <= 0 or ph <= 0:
+                            continue
+                        boxes.append(
+                            {
+                                "label": "person",
+                                "kind": "person",
+                                "confidence": float(pbox.get("confidence", 0.7)),
+                                "bbox": [px / fw, py / fh, pw / fw, ph / fh],
+                                "hist": pbox.get("hist"),
+                            }
+                        )
+                    people_count = len(boxes)
+            except Exception as exc:
+                logger.debug("Fast-path detect_people failed: %s", exc)
+    else:
+        ext_result = await _run_external_detector(frame_bytes, brands, source.id, stand_brand_id=brand_id)
     if ext_result is not None:
         frame_size = (ext_result.get("engine_info") or {}).get("frame_size") or {}
         fw = max(1.0, float(frame_size.get("width") or 0))
@@ -2049,7 +2081,7 @@ async def analyze_frame(
                 logger.debug("Skipping uncertain review enqueue: %s", exc)
 
     # 2) Standalone OpenCV ORB + Haar analysis when external detector did not run
-    if ext_result is None:
+    if detect_logos and ext_result is None:
         img_bgr = None
         if cv2 is not None and np is not None:
             arr = np.frombuffer(frame_bytes, dtype=np.uint8)

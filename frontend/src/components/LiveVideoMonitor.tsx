@@ -163,6 +163,7 @@ export function LiveVideoMonitor({
   const streamRef = useRef<MediaStream | null>(null);
   const inFlightRef = useRef(false);
   const lastVideoTimeRef = useRef<number | null>(null);
+  const frameCounterRef = useRef<number>(0);
   const draggingCornerRef = useRef<number | null>(null);
 
   const [live, setLive] = useState(false);
@@ -356,7 +357,7 @@ export function LiveVideoMonitor({
         }
       }
 
-      const scale = rawW > 640 ? 640 / rawW : 1;
+      const scale = rawW > 480 ? 480 / rawW : 1;
       const capW = Math.max(1, Math.round(rawW * scale));
       const capH = Math.max(1, Math.round(rawH * scale));
 
@@ -371,18 +372,22 @@ export function LiveVideoMonitor({
 
       const blob = await new Promise<Blob | null>((resolve) => {
         try {
-          cap.toBlob((b) => resolve(b), "image/jpeg", 0.82);
+          cap.toBlob((b) => resolve(b), "image/jpeg", 0.7);
         } catch {
           resolve(null);
         }
       });
       if (!blob) return;
 
+      const runLogos = frameCounterRef.current % 5 === 0;
+      frameCounterRef.current += 1;
+
       const form = new FormData();
       form.append("file", blob, "frame.jpg");
       form.append("source_id", source.id);
       form.append("source_name", source.name);
-      form.append("frame_interval_sec", "0.2");
+      form.append("detect_logos", runLogos ? "true" : "false");
+      form.append("frame_interval_sec", runLogos ? "0.5" : "0.1");
       form.append("perimeter_enabled", isPerimeterActiveRef.current ? "true" : "false");
       if (brandId) {
         form.append("brand_id", brandId);
@@ -405,7 +410,9 @@ export function LiveVideoMonitor({
           ? rawBoxes.filter((b) => b.kind !== "person" && b.kind !== "stand_people")
           : rawBoxes;
 
-      setLogoBoxes(filteredLogos);
+      if (runLogos) {
+        setLogoBoxes(filteredLogos);
+      }
       setTrackedPeople(people);
       setErrorMsg(null);
 
@@ -448,7 +455,7 @@ export function LiveVideoMonitor({
     cvScanEnabled &&
     (mode === "webcam" ? live : archivePlaying && Boolean(source.url));
 
-  const scanIntervalMs = 200;
+  const scanIntervalMs = 100;
 
   useEffect(() => {
     if (!isScanningActive) return;
