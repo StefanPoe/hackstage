@@ -268,7 +268,7 @@ function LiveYoutubeStreamMonitor({
       form.append("channel_id", channel.id);
       form.append("livestream_url", channel.identifier);
       form.append("video_timestamp_sec", String(sec));
-      form.append("frame_interval_sec", "1.2");
+      form.append("frame_interval_sec", "0.25");
       form.append("perimeter_enabled", "false");
 
       const res = await fetch("/api/cv/analyze-frame", {
@@ -322,7 +322,7 @@ function LiveYoutubeStreamMonitor({
     }
     const id = window.setInterval(() => {
       void analyzeFrame();
-    }, 1200);
+    }, 250);
     return () => window.clearInterval(id);
   }, [cvLive, analyzeFrame]);
 

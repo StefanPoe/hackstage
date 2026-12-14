@@ -1878,7 +1878,7 @@ async def analyze_frame(
             source_type="youtube_live" if channel_id else "cctv",
             url=livestream_url or "webcam://local-browser",
             state="live",
-            fps=round(1.0 / max(0.25, frame_interval_sec), 2),
+            fps=round(1.0 / max(0.1, frame_interval_sec), 2),
         )
         brands = _load_brands(conn)
     finally:

@@ -382,7 +382,7 @@ export function LiveVideoMonitor({
       form.append("file", blob, "frame.jpg");
       form.append("source_id", source.id);
       form.append("source_name", source.name);
-      form.append("frame_interval_sec", mode === "archive" ? "0.55" : "1.0");
+      form.append("frame_interval_sec", "0.2");
       form.append("perimeter_enabled", isPerimeterActiveRef.current ? "true" : "false");
       if (brandId) {
         form.append("brand_id", brandId);
@@ -448,7 +448,7 @@ export function LiveVideoMonitor({
     cvScanEnabled &&
     (mode === "webcam" ? live : archivePlaying && Boolean(source.url));
 
-  const scanIntervalMs = mode === "archive" ? 550 : 1000;
+  const scanIntervalMs = 200;
 
   useEffect(() => {
     if (!isScanningActive) return;

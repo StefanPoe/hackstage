@@ -1170,7 +1170,7 @@ export function ComputerVisionPage() {
                   </span>
                 </div>
                 <span className="rounded border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
-                  1.5s auto-scan
+                  5 FPS auto-scan
                 </span>
               </div>
 
