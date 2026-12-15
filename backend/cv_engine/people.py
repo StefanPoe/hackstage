@@ -25,10 +25,11 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import sys
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 logger = logging.getLogger("sponsurf.cv_engine.people")
 
@@ -76,7 +77,21 @@ _DATA_DIR: Path = Path(
     or (Path(__file__).resolve().parent.parent / "data")
 )
 MODELS_DIR: Path = _DATA_DIR / "models"
-_YOLO_MODEL_FILENAMES: tuple[str, ...] = ("yolo11s_960.onnx", "yolo11n.onnx")
+DEFAULT_DETECTOR_MODEL: str = "yolo11n.onnx"
+SUPPORTED_DETECTOR_MODELS: tuple[str, ...] = (
+    "rtdetr-l.onnx",
+    "yolo11s.onnx",
+    "yolo11m.onnx",
+    "yolo11s_960.onnx",
+    "yolo11n.onnx",
+)
+_YOLO_MODEL_FILENAMES: tuple[str, ...] = (
+    "yolo11n.onnx",
+    "yolo11s_960.onnx",
+    "yolo11s.onnx",
+    "yolo11m.onnx",
+    "rtdetr-l.onnx",
+)
 
 try:  # pragma: no cover - macOS PyObjC frameworks
     import objc as _objc  # type: ignore[import-not-found]
@@ -356,8 +371,19 @@ def _appearance_hist(
 # --------------------------------------------------------------------------- #
 
 
-def _find_yolo_onnx_model() -> Optional[Path]:
-    """Return the first available YOLO11 ONNX model file in ``MODELS_DIR``."""
+def is_rtdetr_model_path(path: Optional[Path]) -> bool:
+    """Return True if ``path`` refers to an RT-DETR / DETR ONNX model."""
+    if path is None:
+        return False
+    name = path.name.lower()
+    return "rtdetr" in name or "detr" in name
+
+
+def _fallback_detector_model_path() -> Optional[Path]:
+    """Return the default ``yolo11n.onnx`` or first available ONNX model in ``MODELS_DIR``."""
+    default_candidate = MODELS_DIR / DEFAULT_DETECTOR_MODEL
+    if default_candidate.is_file():
+        return default_candidate
     for filename in _YOLO_MODEL_FILENAMES:
         candidate = MODELS_DIR / filename
         if candidate.is_file():
@@ -365,13 +391,344 @@ def _find_yolo_onnx_model() -> Optional[Path]:
     return None
 
 
+def resolve_detector_model_path(model_spec: Optional[str] = None) -> Optional[Path]:
+    """Resolve ``SPONSURF_DETECTOR_MODEL`` (or ``model_spec``) with safe fallback to ``yolo11n.onnx``."""
+    raw = (
+        model_spec
+        if model_spec is not None
+        else os.environ.get("SPONSURF_DETECTOR_MODEL", "")
+    ).strip()
+    if raw:
+        direct = Path(raw)
+        if direct.is_file():
+            return direct
+        filename = raw if raw.lower().endswith(".onnx") else f"{raw}.onnx"
+        for candidate in (MODELS_DIR / filename, MODELS_DIR / Path(filename).name):
+            if candidate.is_file():
+                return candidate
+        fallback = _fallback_detector_model_path()
+        logger.warning(
+            "Configured SPONSURF_DETECTOR_MODEL=%s not found in %s; falling back to %s",
+            raw,
+            MODELS_DIR,
+            fallback.name if fallback is not None else "unavailable",
+        )
+        return fallback
+    return _fallback_detector_model_path()
+
+
+def _find_yolo_onnx_model() -> Optional[Path]:
+    """Return the configured or default ONNX model file in ``MODELS_DIR``."""
+    return resolve_detector_model_path()
+
+
+def _sigmoid(x: "np.ndarray") -> "np.ndarray":
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -60.0, 60.0)))
+
+
+def _clip_xyxy_rows(
+    x1: "np.ndarray",
+    y1: "np.ndarray",
+    x2: "np.ndarray",
+    y2: "np.ndarray",
+    scores: "np.ndarray",
+    orig_w: int,
+    orig_h: int,
+) -> list[tuple[float, float, float, float, float]]:
+    cx1 = np.clip(x1, 0.0, float(orig_w))
+    cy1 = np.clip(y1, 0.0, float(orig_h))
+    cx2 = np.clip(x2, 0.0, float(orig_w))
+    cy2 = np.clip(y2, 0.0, float(orig_h))
+    rows: list[tuple[float, float, float, float, float]] = []
+    for i in range(len(scores)):
+        bx1 = float(cx1[i])
+        by1 = float(cy1[i])
+        bx2 = float(cx2[i])
+        by2 = float(cy2[i])
+        if bx2 > bx1 and by2 > by1:
+            rows.append((bx1, by1, bx2, by2, float(scores[i])))
+    return rows
+
+
+def decode_onnx_person_outputs(
+    outputs: Sequence[Any],
+    *,
+    orig_w: int,
+    orig_h: int,
+    input_w: int,
+    input_h: int,
+    scale_x: float,
+    scale_y: float,
+    pad_left: float = 0.0,
+    pad_top: float = 0.0,
+    conf_thr: float = 0.20,
+    model_format: str = "auto",
+    output_names: Optional[Sequence[str]] = None,
+    orig_target_sizes_used: bool = False,
+) -> tuple[list[tuple[float, float, float, float, float]], str]:
+    """Auto-detect RT-DETR vs YOLO ONNX output tensors and decode person boxes.
+
+    Returns ``(boxes_xyxy_score, detected_format)`` where each box is
+    ``(x1, y1, x2, y2, score)`` in original image pixels and
+    ``detected_format`` is ``"rtdetr"`` or ``"yolo"``.
+    """
+    if not outputs or not NUMPY_AVAILABLE or orig_w <= 0 or orig_h <= 0:
+        return [], "rtdetr" if model_format == "rtdetr" else "yolo"
+
+    sx = max(1e-6, float(scale_x))
+    sy = max(1e-6, float(scale_y))
+    names_l = [str(n).lower() for n in (output_names or ())]
+
+    # 1) 3-output RT-DETR: (labels, boxes, scores)
+    if len(outputs) >= 3:
+        arrays = [np.asarray(o) for o in outputs[:3]]
+        labels_arr = boxes_arr = scores_arr = None
+        for idx, arr in enumerate(arrays):
+            name = names_l[idx] if idx < len(names_l) else ""
+            if "label" in name:
+                labels_arr = arr
+            elif "box" in name:
+                boxes_arr = arr
+            elif "score" in name:
+                scores_arr = arr
+
+        if labels_arr is None or boxes_arr is None or scores_arr is None:
+            remaining = list(arrays)
+            for arr in list(remaining):
+                if arr.ndim >= 2 and arr.shape[-1] == 4 and boxes_arr is None:
+                    boxes_arr = arr
+                    remaining.remove(arr)
+            for arr in list(remaining):
+                if np.issubdtype(arr.dtype, np.integer) and labels_arr is None:
+                    labels_arr = arr
+                    remaining.remove(arr)
+            for arr in list(remaining):
+                if labels_arr is None and arr.size > 0 and float(np.max(arr)) > 1.0:
+                    labels_arr = arr
+                    remaining.remove(arr)
+                elif scores_arr is None:
+                    scores_arr = arr
+                    remaining.remove(arr)
+            if labels_arr is None and remaining:
+                labels_arr = remaining.pop(0)
+            if scores_arr is None and remaining:
+                scores_arr = remaining.pop(0)
+
+        if boxes_arr is not None and scores_arr is not None and labels_arr is not None:
+            labels = np.asarray(labels_arr).reshape(-1)
+            scores = np.asarray(scores_arr, dtype=np.float32).reshape(-1)
+            boxes = np.asarray(boxes_arr, dtype=np.float32).reshape(-1, 4)
+            n = min(len(labels), len(scores), len(boxes))
+            if n == 0:
+                return [], "rtdetr"
+            labels = labels[:n]
+            scores = scores[:n]
+            boxes = boxes[:n]
+            mask = (np.rint(labels).astype(np.int64) == 0) & (scores >= conf_thr)
+            if not np.any(mask):
+                return [], "rtdetr"
+            boxes = boxes[mask]
+            scores = scores[mask]
+            if float(np.max(np.abs(boxes))) <= 2.0:
+                x1 = (boxes[:, 0] * float(input_w) - pad_left) / sx
+                y1 = (boxes[:, 1] * float(input_h) - pad_top) / sy
+                x2 = (boxes[:, 2] * float(input_w) - pad_left) / sx
+                y2 = (boxes[:, 3] * float(input_h) - pad_top) / sy
+            elif orig_target_sizes_used:
+                x1, y1, x2, y2 = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
+            else:
+                x1 = (boxes[:, 0] - pad_left) / sx
+                y1 = (boxes[:, 1] - pad_top) / sy
+                x2 = (boxes[:, 2] - pad_left) / sx
+                y2 = (boxes[:, 3] - pad_top) / sy
+            return _clip_xyxy_rows(x1, y1, x2, y2, scores, orig_w, orig_h), "rtdetr"
+
+    # 2) 2-output RT-DETR (HuggingFace / DETR): (logits, pred_boxes)
+    if len(outputs) == 2:
+        a0 = np.asarray(outputs[0], dtype=np.float32)
+        a1 = np.asarray(outputs[1], dtype=np.float32)
+        if a0.ndim >= 2 and a0.shape[-1] == 4 and (a1.ndim < 2 or a1.shape[-1] != 4):
+            boxes_arr, logits_arr = a0, a1
+        elif a1.ndim >= 2 and a1.shape[-1] == 4:
+            logits_arr, boxes_arr = a0, a1
+        else:
+            logits_arr, boxes_arr = a0, a1
+
+        if boxes_arr.ndim >= 3:
+            boxes_arr = np.squeeze(boxes_arr, axis=0)
+        if logits_arr.ndim >= 3:
+            logits_arr = np.squeeze(logits_arr, axis=0)
+        if (
+            boxes_arr.ndim == 2
+            and boxes_arr.shape[1] == 4
+            and logits_arr.ndim == 2
+            and logits_arr.shape[0] == boxes_arr.shape[0]
+            and logits_arr.shape[1] >= 1
+        ):
+            probs = (
+                _sigmoid(logits_arr)
+                if (float(np.min(logits_arr)) < 0.0 or float(np.max(logits_arr)) > 1.0)
+                else logits_arr
+            )
+            if probs.shape[1] > 1:
+                cls_ids = np.argmax(probs, axis=1)
+                scores = probs[:, 0]
+                mask = (cls_ids == 0) & (scores >= conf_thr)
+            else:
+                scores = probs[:, 0]
+                mask = scores >= conf_thr
+            if not np.any(mask):
+                return [], "rtdetr"
+            boxes = boxes_arr[mask]
+            scores = scores[mask]
+            cx = boxes[:, 0] * float(input_w)
+            cy = boxes[:, 1] * float(input_h)
+            bw = boxes[:, 2] * float(input_w)
+            bh = boxes[:, 3] * float(input_h)
+            x1 = (cx - bw / 2.0 - pad_left) / sx
+            y1 = (cy - bh / 2.0 - pad_top) / sy
+            x2 = (cx + bw / 2.0 - pad_left) / sx
+            y2 = (cy + bh / 2.0 - pad_top) / sy
+            return _clip_xyxy_rows(x1, y1, x2, y2, scores, orig_w, orig_h), "rtdetr"
+
+    # 3) Single-output tensor: YOLO (1, 84, 8400), RT-DETR (1, 300, 84), or NMS (1, N, 6)
+    preds = np.asarray(outputs[0], dtype=np.float32)
+    while preds.ndim >= 3 and preds.shape[0] == 1:
+        preds = np.squeeze(preds, axis=0)
+    if preds.ndim != 2 or preds.shape[0] == 0 or preds.shape[1] < 5:
+        return [], "rtdetr" if model_format == "rtdetr" else "yolo"
+
+    # 3a) End-to-end NMS output (N, 6): [x1, y1, x2, y2, score, class_id]
+    if preds.shape[1] == 6 and preds.shape[0] != 6:
+        cls_col = preds[:, 5]
+        is_cls_ids = bool(
+            np.all(cls_col >= -1.0)
+            and np.all(np.abs(cls_col - np.rint(cls_col)) < 1e-3)
+        )
+        if is_cls_ids:
+            scores = preds[:, 4]
+            mask = (np.rint(cls_col).astype(np.int64) == 0) & (scores >= conf_thr)
+            fmt = "rtdetr" if model_format == "rtdetr" else "yolo"
+            if not np.any(mask):
+                return [], fmt
+            boxes = preds[mask, :4]
+            scores = scores[mask]
+            if float(np.max(np.abs(boxes))) <= 2.0:
+                x1 = (boxes[:, 0] * float(input_w) - pad_left) / sx
+                y1 = (boxes[:, 1] * float(input_h) - pad_top) / sy
+                x2 = (boxes[:, 2] * float(input_w) - pad_left) / sx
+                y2 = (boxes[:, 3] * float(input_h) - pad_top) / sy
+            else:
+                x1 = (boxes[:, 0] - pad_left) / sx
+                y1 = (boxes[:, 1] - pad_top) / sy
+                x2 = (boxes[:, 2] - pad_left) / sx
+                y2 = (boxes[:, 3] - pad_top) / sy
+            return _clip_xyxy_rows(x1, y1, x2, y2, scores, orig_w, orig_h), fmt
+
+    # 3b) Standard YOLO (4+C, N) where rows < cols (e.g. (84, 8400))
+    if preds.shape[0] < preds.shape[1]:
+        preds = preds.T
+        if preds.shape[1] > 5:
+            cls_scores = preds[:, 4:]
+            cls_ids = np.argmax(cls_scores, axis=1)
+            scores = cls_scores[:, 0]
+            mask = (cls_ids == 0) & (scores >= conf_thr)
+        else:
+            scores = preds[:, 4]
+            mask = scores >= conf_thr
+        if not np.any(mask):
+            return [], "yolo"
+        preds = preds[mask]
+        scores = scores[mask]
+        cx, cy, bw, bh = preds[:, 0], preds[:, 1], preds[:, 2], preds[:, 3]
+        x1 = (cx - bw / 2.0 - pad_left) / sx
+        y1 = (cy - bh / 2.0 - pad_top) / sy
+        x2 = (cx + bw / 2.0 - pad_left) / sx
+        y2 = (cy + bh / 2.0 - pad_top) / sy
+        return _clip_xyxy_rows(x1, y1, x2, y2, scores, orig_w, orig_h), "yolo"
+
+    # 3c) Single-output RT-DETR (Q, 4+C) e.g. (300, 84) or transposed YOLO (N, 4+C)
+    is_rtdetr = model_format == "rtdetr" or (
+        model_format == "auto"
+        and preds.shape[0] <= 1000
+        and float(np.max(np.abs(preds[:, :4]))) <= 2.0
+    )
+    if is_rtdetr:
+        cls_raw = preds[:, 4:]
+        cls_probs = (
+            _sigmoid(cls_raw)
+            if (float(np.min(cls_raw)) < 0.0 or float(np.max(cls_raw)) > 1.0)
+            else cls_raw
+        )
+        if cls_probs.shape[1] > 1:
+            cls_ids = np.argmax(cls_probs, axis=1)
+            scores = cls_probs[:, 0]
+            mask = (cls_ids == 0) & (scores >= conf_thr)
+        else:
+            scores = cls_probs[:, 0]
+            mask = scores >= conf_thr
+        if not np.any(mask):
+            return [], "rtdetr"
+        boxes = preds[mask, :4]
+        scores = scores[mask]
+        if float(np.max(np.abs(boxes))) <= 2.0:
+            cx = boxes[:, 0] * float(input_w)
+            cy = boxes[:, 1] * float(input_h)
+            bw = boxes[:, 2] * float(input_w)
+            bh = boxes[:, 3] * float(input_h)
+        else:
+            cx, cy, bw, bh = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
+        x1 = (cx - bw / 2.0 - pad_left) / sx
+        y1 = (cy - bh / 2.0 - pad_top) / sy
+        x2 = (cx + bw / 2.0 - pad_left) / sx
+        y2 = (cy + bh / 2.0 - pad_top) / sy
+        return _clip_xyxy_rows(x1, y1, x2, y2, scores, orig_w, orig_h), "rtdetr"
+
+    # Fallback: already-transposed YOLO (N, 4+C) in pixel coordinates
+    if preds.shape[1] > 5:
+        cls_scores = preds[:, 4:]
+        cls_ids = np.argmax(cls_scores, axis=1)
+        scores = cls_scores[:, 0]
+        mask = (cls_ids == 0) & (scores >= conf_thr)
+    else:
+        scores = preds[:, 4]
+        mask = scores >= conf_thr
+    if not np.any(mask):
+        return [], "yolo"
+    preds = preds[mask]
+    scores = scores[mask]
+    cx, cy, bw, bh = preds[:, 0], preds[:, 1], preds[:, 2], preds[:, 3]
+    x1 = (cx - bw / 2.0 - pad_left) / sx
+    y1 = (cy - bh / 2.0 - pad_top) / sy
+    x2 = (cx + bw / 2.0 - pad_left) / sx
+    y2 = (cy + bh / 2.0 - pad_top) / sy
+    return _clip_xyxy_rows(x1, y1, x2, y2, scores, orig_w, orig_h), "yolo"
+
+
+def _select_ort_providers() -> list[str]:
+    preferred = ["CUDAExecutionProvider", "CoreMLExecutionProvider", "CPUExecutionProvider"]
+    if _ort is not None and hasattr(_ort, "get_available_providers"):
+        try:
+            avail = set(_ort.get_available_providers())
+            selected = [p for p in preferred if p in avail]
+            if selected:
+                return selected
+        except Exception:
+            pass
+    return ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+
+
 class OnnxYoloPersonDetector:
-    """Thread-safe lazy YOLO11 ONNX person detector."""
+    """Thread-safe lazy ONNX person detector (RT-DETR-L / YOLO11s / YOLO11m / YOLO11n)."""
 
     def __init__(self, model_path: Optional[Path] = None) -> None:
         self._model_path = model_path
+        self._resolved_model_path: Optional[Path] = None
         self._session: Any = None
         self._input_name: str = ""
+        self._orig_target_sizes_input: Optional[str] = None
+        self._output_names: list[str] = []
+        self._model_format: str = "auto"
         self._input_h: int = 640
         self._input_w: int = 640
         self._lock = threading.Lock()
@@ -393,10 +750,9 @@ class OnnxYoloPersonDetector:
                 sess_opts = (
                     _ort.SessionOptions() if hasattr(_ort, "SessionOptions") else None
                 )
+                providers = _select_ort_providers()
                 try:
-                    kwargs: dict[str, Any] = {
-                        "providers": ["CoreMLExecutionProvider", "CPUExecutionProvider"]
-                    }
+                    kwargs: dict[str, Any] = {"providers": providers}
                     if sess_opts is not None:
                         kwargs["sess_options"] = sess_opts
                     sess = _ort.InferenceSession(str(model_path), **kwargs)
@@ -406,8 +762,19 @@ class OnnxYoloPersonDetector:
                         kwargs["sess_options"] = sess_opts
                     sess = _ort.InferenceSession(str(model_path), **kwargs)
 
-                inp = sess.get_inputs()[0]
+                inputs = sess.get_inputs()
+                inp = inputs[0]
                 self._input_name = str(inp.name)
+                self._orig_target_sizes_input = None
+                for extra_inp in inputs[1:]:
+                    ename = str(getattr(extra_inp, "name", ""))
+                    if "size" in ename.lower() or len(inputs) == 2:
+                        self._orig_target_sizes_input = ename
+                        break
+
+                outputs_meta = sess.get_outputs() if hasattr(sess, "get_outputs") else []
+                self._output_names = [str(getattr(o, "name", "")) for o in outputs_meta]
+
                 default_dim = 960 if "960" in model_path.name else 640
                 self._input_h = default_dim
                 self._input_w = default_dim
@@ -419,11 +786,29 @@ class OnnxYoloPersonDetector:
                     if isinstance(iw, int) and iw > 0:
                         self._input_w = iw
 
+                rtdetr_by_shape = False
+                if len(outputs_meta) == 1:
+                    oshape = getattr(outputs_meta[0], "shape", None) or ()
+                    if len(oshape) >= 3 and isinstance(oshape[1], int) and isinstance(oshape[2], int):
+                        if 0 < oshape[1] <= 1000 and oshape[1] > oshape[2]:
+                            rtdetr_by_shape = True
+
+                if (
+                    is_rtdetr_model_path(model_path)
+                    or len(inputs) >= 2
+                    or len(outputs_meta) in (2, 3)
+                    or rtdetr_by_shape
+                ):
+                    self._model_format = "rtdetr"
+                else:
+                    self._model_format = "yolo"
+
+                self._resolved_model_path = model_path
                 self._session = sess
                 return self._session
             except Exception as exc:  # pragma: no cover - runtime / corrupt model
                 logger.warning(
-                    "YOLO11 ONNX model load failed (%s), falling back: %s",
+                    "ONNX person model load failed (%s), falling back: %s",
                     model_path,
                     exc,
                 )
@@ -435,7 +820,7 @@ class OnnxYoloPersonDetector:
         frame_bgr: "np.ndarray",
         conf_thr: float = 0.20,
     ) -> list[dict[str, Any]]:
-        """Detect people in ``frame_bgr`` using YOLO11 ONNX."""
+        """Detect people in ``frame_bgr`` using RT-DETR or YOLO11 ONNX."""
         global _ONNX_FAILED
         if not (ONNX_AVAILABLE and CV2_AVAILABLE and NUMPY_AVAILABLE) or _ONNX_FAILED:
             return []
@@ -446,84 +831,98 @@ class OnnxYoloPersonDetector:
 
         h0, w0 = frame_bgr.shape[:2]
         in_h, in_w = self._input_h, self._input_w
-        scale = min(in_w / float(w0), in_h / float(h0))
-        new_w = max(1, int(round(w0 * scale)))
-        new_h = max(1, int(round(h0 * scale)))
-        pad_w = (in_w - new_w) / 2.0
-        pad_h = (in_h - new_h) / 2.0
-        top = int(round(pad_h - 0.1))
-        bottom = int(round(pad_h + 0.1))
-        left = int(round(pad_w - 0.1))
-        right = int(round(pad_w + 0.1))
+        if self._model_format == "rtdetr":
+            resized = (
+                frame_bgr
+                if (in_w, in_h) == (w0, h0)
+                else cv2.resize(frame_bgr, (in_w, in_h), interpolation=cv2.INTER_LINEAR)
+            )
+            scale_x = in_w / float(w0)
+            scale_y = in_h / float(h0)
+            pad_left = 0.0
+            pad_top = 0.0
+            rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+        else:
+            scale = min(in_w / float(w0), in_h / float(h0))
+            new_w = max(1, int(round(w0 * scale)))
+            new_h = max(1, int(round(h0 * scale)))
+            pad_w = (in_w - new_w) / 2.0
+            pad_h = (in_h - new_h) / 2.0
+            top = int(round(pad_h - 0.1))
+            bottom = int(round(pad_h + 0.1))
+            left = int(round(pad_w - 0.1))
+            right = int(round(pad_w + 0.1))
 
-        resized = (
-            frame_bgr
-            if (new_w, new_h) == (w0, h0)
-            else cv2.resize(frame_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
-        )
-        padded = cv2.copyMakeBorder(
-            resized,
-            top,
-            bottom,
-            left,
-            right,
-            cv2.BORDER_CONSTANT,
-            value=(114, 114, 114),
-        )
-        rgb = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB)
+            resized = (
+                frame_bgr
+                if (new_w, new_h) == (w0, h0)
+                else cv2.resize(frame_bgr, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+            )
+            padded = cv2.copyMakeBorder(
+                resized,
+                top,
+                bottom,
+                left,
+                right,
+                cv2.BORDER_CONSTANT,
+                value=(114, 114, 114),
+            )
+            scale_x = scale
+            scale_y = scale
+            pad_left = float(left)
+            pad_top = float(top)
+            rgb = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB)
+
         blob = np.ascontiguousarray(
             np.transpose(rgb.astype(np.float32) / 255.0, (2, 0, 1))[None, ...]
         )
+        feed: dict[str, Any] = {self._input_name: blob}
+        if self._orig_target_sizes_input:
+            feed[self._orig_target_sizes_input] = np.array([[w0, h0]], dtype=np.int64)
 
         try:
-            outputs = sess.run(None, {self._input_name: blob})
+            outputs = sess.run(None, feed)
         except Exception as exc:  # pragma: no cover - runtime inference failure
-            logger.warning("YOLO11 ONNX inference failed, falling back: %s", exc)
+            logger.warning("ONNX person inference failed, falling back: %s", exc)
             _ONNX_FAILED = True
             return []
 
-        if not outputs:
+        decoded, detected_fmt = decode_onnx_person_outputs(
+            outputs,
+            orig_w=w0,
+            orig_h=h0,
+            input_w=in_w,
+            input_h=in_h,
+            scale_x=scale_x,
+            scale_y=scale_y,
+            pad_left=pad_left,
+            pad_top=pad_top,
+            conf_thr=conf_thr,
+            model_format=self._model_format,
+            output_names=self._output_names,
+            orig_target_sizes_used=bool(self._orig_target_sizes_input),
+        )
+        if not decoded:
             return []
-        preds = np.asarray(outputs[0])
-        if preds.ndim >= 3:
-            preds = np.squeeze(preds, axis=0)
-        if preds.ndim == 2 and preds.shape[0] < preds.shape[1]:
-            preds = preds.T
-        if preds.ndim != 2 or preds.shape[1] < 5 or preds.shape[0] == 0:
-            return []
-
-        scores = preds[:, 4]
-        mask = scores >= conf_thr
-        preds = preds[mask]
-        scores = scores[mask]
-        if len(preds) == 0:
-            return []
-
-        cx = preds[:, 0]
-        cy = preds[:, 1]
-        bw = preds[:, 2]
-        bh = preds[:, 3]
-        x1 = np.clip((cx - bw / 2.0 - left) / scale, 0.0, float(w0))
-        y1 = np.clip((cy - bh / 2.0 - top) / scale, 0.0, float(h0))
-        x2 = np.clip((cx + bw / 2.0 - left) / scale, 0.0, float(w0))
-        y2 = np.clip((cy + bh / 2.0 - top) / scale, 0.0, float(h0))
 
         boxes_xywh = [
-            [float(x1[i]), float(y1[i]), float(x2[i] - x1[i]), float(y2[i] - y1[i])]
-            for i in range(len(preds))
+            [x1, y1, x2 - x1, y2 - y1]
+            for x1, y1, x2, y2, _ in decoded
         ]
-        confs = [float(s) for s in scores]
+        confs = [score for _, _, _, _, score in decoded]
         indices = cv2.dnn.NMSBoxes(boxes_xywh, confs, float(conf_thr), 0.45)
         if indices is None or len(indices) == 0:
             return []
 
+        detector_tag = "rtdetr-onnx" if detected_fmt == "rtdetr" else "yolo11-onnx"
         flat_indices = np.asarray(indices, dtype=np.int64).reshape(-1).tolist()
         detections: list[dict[str, Any]] = []
         for idx in flat_indices:
-            bx1 = max(0, min(w0, int(round(float(x1[idx])))))
-            by1 = max(0, min(h0, int(round(float(y1[idx])))))
-            bx2 = max(0, min(w0, int(round(float(x2[idx])))))
-            by2 = max(0, min(h0, int(round(float(y2[idx])))))
+            dx1, dy1, dx2, dy2, dscore = decoded[idx]
+            bx1 = max(0, min(w0, int(round(dx1))))
+            by1 = max(0, min(h0, int(round(dy1))))
+            bx2 = max(0, min(w0, int(round(dx2))))
+            by2 = max(0, min(h0, int(round(dy2))))
             pw = bx2 - bx1
             ph = by2 - by1
             if pw <= 0 or ph <= 0:
@@ -536,8 +935,8 @@ class OnnxYoloPersonDetector:
                     "y": by1,
                     "w": pw,
                     "h": ph,
-                    "confidence": round(float(scores[idx]), 4),
-                    "detector": "yolo11-onnx",
+                    "confidence": round(float(dscore), 4),
+                    "detector": detector_tag,
                     "hist": _appearance_hist(frame_bgr, bx1, by1, bx2, by2),
                 }
             )
@@ -550,12 +949,22 @@ _ONNX_DETECTOR_LOCK = threading.Lock()
 _ONNX_DETECTOR: Optional[OnnxYoloPersonDetector] = None
 
 
+def reset_onnx_detector() -> None:
+    """Reset the cached ONNX detector singleton (e.g. after env/model change)."""
+    global _ONNX_DETECTOR, _ONNX_FAILED
+    with _ONNX_DETECTOR_LOCK:
+        _ONNX_DETECTOR = None
+        _ONNX_FAILED = False
+
+
 def _get_onnx_detector() -> OnnxYoloPersonDetector:
     global _ONNX_DETECTOR
-    if _ONNX_DETECTOR is None:
-        with _ONNX_DETECTOR_LOCK:
-            if _ONNX_DETECTOR is None:
-                _ONNX_DETECTOR = OnnxYoloPersonDetector()
+    resolved = _find_yolo_onnx_model()
+    with _ONNX_DETECTOR_LOCK:
+        if _ONNX_DETECTOR is None or (
+            resolved is not None and _ONNX_DETECTOR._model_path != resolved
+        ):
+            _ONNX_DETECTOR = OnnxYoloPersonDetector(model_path=resolved)
     return _ONNX_DETECTOR
 
 
@@ -774,11 +1183,12 @@ def _detect_haar(
 def get_people_detector_name() -> str:
     """Return the active people-detector backend identifier.
 
-    Returns one of ``"yolo11_onnx"``, ``"apple_vision_human"``,
-    ``"opencv_haar"``, or ``"unavailable"``.
+    Returns one of ``"rtdetr_onnx"``, ``"yolo11_onnx"``,
+    ``"apple_vision_human"``, ``"opencv_haar"``, or ``"unavailable"``.
     """
     if _is_onnx_ready():
-        return "yolo11_onnx"
+        model_path = _find_yolo_onnx_model()
+        return "rtdetr_onnx" if is_rtdetr_model_path(model_path) else "yolo11_onnx"
     if (
         APPLE_VISION_HUMAN_AVAILABLE
         and CV2_AVAILABLE
@@ -830,14 +1240,20 @@ def detect_people(
 
 __all__ = [
     "APPLE_VISION_HUMAN_AVAILABLE",
+    "DEFAULT_DETECTOR_MODEL",
     "HAAR_AVAILABLE",
     "MODELS_DIR",
     "ONNX_AVAILABLE",
     "OnnxYoloPersonDetector",
+    "SUPPORTED_DETECTOR_MODELS",
     "compute_iou",
+    "decode_onnx_person_outputs",
     "deduplicate_detections",
     "detect_people",
     "expand_face_to_upper_body",
     "get_people_detector_name",
+    "is_rtdetr_model_path",
+    "reset_onnx_detector",
+    "resolve_detector_model_path",
     "vision_bbox_to_pixels",
 ]

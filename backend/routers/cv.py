@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import math
+import os
 import random
 import re
 import uuid
@@ -50,6 +51,34 @@ try:
     from rapidfuzz import fuzz  # type: ignore
 except ImportError:  # pragma: no cover
     fuzz = None
+
+try:
+    from cv_engine.privacy import (  # type: ignore
+        blur_faces_and_heads as _blur_faces_and_heads,
+        blur_faces_pil as _blur_faces_pil,
+        is_gdpr_face_blur_enabled as _is_gdpr_face_blur_enabled,
+    )
+except Exception:  # pragma: no cover
+    _blur_faces_and_heads = None  # type: ignore[assignment]
+    _blur_faces_pil = None  # type: ignore[assignment]
+    _is_gdpr_face_blur_enabled = None  # type: ignore[assignment]
+
+
+def is_gdpr_face_blur_enabled() -> bool:
+    if _is_gdpr_face_blur_enabled is not None:
+        return bool(_is_gdpr_face_blur_enabled())
+    raw = os.environ.get("SPONSURF_GDPR_FACE_BLUR", "true").strip().lower()
+    return raw not in ("0", "false", "no", "off")
+
+
+def apply_gdpr_face_blur(
+    img: Any,
+    boxes: Optional[list[dict[str, Any]]] = None,
+) -> Any:
+    if _blur_faces_and_heads is not None:
+        return _blur_faces_and_heads(img, boxes=boxes)
+    return img
+
 
 router = APIRouter(prefix="/api/cv", tags=["computer-vision"])
 
@@ -654,6 +683,8 @@ def _save_frame_jpeg(
             arr = np.frombuffer(frame_bytes, dtype=np.uint8)
             img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
             if img is not None:
+                if is_gdpr_face_blur_enabled():
+                    img = apply_gdpr_face_blur(img, boxes=boxes)
                 h, w = img.shape[:2]
                 # Draw subtle industrial top telemetry bar
                 bar_h = min(32, max(22, int(h * 0.06)))
@@ -711,6 +742,8 @@ def _save_frame_jpeg(
     if Image is not None:
         try:
             pil_img = Image.open(io.BytesIO(frame_bytes)).convert("RGB")
+            if is_gdpr_face_blur_enabled() and _blur_faces_pil is not None:
+                pil_img = _blur_faces_pil(pil_img, boxes=boxes)
             pil_img.save(str(out_path), format="JPEG", quality=84)
             if prune:
                 _prune_old_evidence()
@@ -1133,6 +1166,11 @@ async def _run_external_detector(
             kwargs["band_uncertain"] = True
         if "evidence_only_on_hits" in param_names:
             kwargs["evidence_only_on_hits"] = True
+        if "temporal_smoothing" in param_names:
+            kwargs["temporal_smoothing"] = (
+                os.environ.get("SPONSURF_TEMPORAL_SMOOTHING", "true").strip().lower()
+                not in ("0", "false", "no", "off")
+            )
         if stand_brand_id and "stand_brand_id" in param_names:
             kwargs["stand_brand_id"] = stand_brand_id
 
