@@ -11,6 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { BrandCctvMonitor } from "../components/BrandCctvMonitor";
+import { useAuth } from "../context/AuthContext";
+import { downloadWithAuth } from "../lib/auth";
 import { EventPeriodBadge, KpiBreakdownDrawer, type KpiKey } from "./StatusPage";
 import type { BrandHealth, BrandMiniDash } from "../types/contracts";
 
@@ -105,6 +107,7 @@ function getMethodBadge(method: string): { label: string; className: string } {
 
 export function BrandMiniDashPage() {
   const { brandId } = useParams<{ brandId: string }>();
+  const { isSponsor } = useAuth();
   const [data, setData] = useState<BrandMiniDash | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -150,50 +153,68 @@ export function BrandMiniDashPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#222222]/10 pb-4">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
-        >
-          <ArrowLeft className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Back to Main Dash
-        </Link>
+        {!isSponsor ? (
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+          >
+            <ArrowLeft className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Back to Main Dash
+          </Link>
+        ) : (
+          <div className="text-xs font-medium text-[#55555C]">
+            Live Sponsor Performance Portal · Read-Only
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {brand && (
             <>
-              <a
-                href={`/api/status/brands/${brand.id}/report.pdf`}
-                download
-                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadWithAuth(
+                    `/api/status/brands/${encodeURIComponent(brand.id)}/report.pdf`,
+                    `${brand.name.toLowerCase().replace(/\s+/g, "-")}-report.pdf`,
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
               >
                 <FileDown className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Report PDF
-              </a>
-              <a
-                href={`/api/status/brands/${brand.id}/report.csv`}
-                download
-                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadWithAuth(
+                    `/api/status/brands/${encodeURIComponent(brand.id)}/report.csv`,
+                    `${brand.name.toLowerCase().replace(/\s+/g, "-")}-report.csv`,
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 font-mono text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
               >
                 <FileDown className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.5} />
                 Report CSV
-              </a>
+              </button>
             </>
           )}
-          <button
-            type="button"
-            disabled={scanning}
-            onClick={async () => {
-              setScanning(true);
-              try {
-                await fetch("/api/channels/scan-all", { method: "POST" });
-                await load();
-              } finally {
-                setScanning(false);
-              }
-            }}
-            className="inline-flex items-center gap-2 rounded-none bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
-          >
-            <Radar className={`h-4 w-4 ${scanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
-            {scanning ? "Scanning..." : "Scan Channels"}
-          </button>
+          {!isSponsor && (
+            <button
+              type="button"
+              disabled={scanning}
+              onClick={async () => {
+                setScanning(true);
+                try {
+                  await fetch("/api/channels/scan-all", { method: "POST" });
+                  await load();
+                } finally {
+                  setScanning(false);
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-none bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
+            >
+              <Radar className={`h-4 w-4 ${scanning ? "animate-spin" : ""}`} strokeWidth={1.5} />
+              {scanning ? "Scanning..." : "Scan Channels"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void load()}
@@ -201,12 +222,14 @@ export function BrandMiniDashPage() {
           >
             <RefreshCw className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} /> Refresh
           </button>
-          <Link
-            to="/status"
-            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
-          >
-            Open in Brands <ExternalLink className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
-          </Link>
+          {!isSponsor && (
+            <Link
+              to="/status"
+              className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#303033] px-3 py-2 text-xs font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:bg-[#3D3D41]"
+            >
+              Open in Brands <ExternalLink className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
+            </Link>
+          )}
         </div>
       </div>
 
@@ -326,6 +349,7 @@ export function BrandMiniDashPage() {
             detections={data.cctv_detections}
             onRefresh={load}
             onOpenLightbox={(url) => setLightbox(url)}
+            readOnly={isSponsor}
           />
 
           <Section

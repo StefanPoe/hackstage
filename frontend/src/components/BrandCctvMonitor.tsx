@@ -14,6 +14,7 @@ interface BrandCctvMonitorProps {
   detections: DetectionEvent[];
   onRefresh: () => Promise<void>;
   onOpenLightbox: (url: string) => void;
+  readOnly?: boolean;
 }
 
 function isWebcamSource(s: MediaSource): boolean {
@@ -35,16 +36,21 @@ export function BrandCctvMonitor({
   detections,
   onRefresh,
   onOpenLightbox,
+  readOnly = false,
 }: BrandCctvMonitorProps) {
-  const [selecting, setSelecting] = useState(assignedIds.length === 0);
+  const [selecting, setSelecting] = useState(!readOnly && assignedIds.length === 0);
   const [saving, setSaving] = useState(false);
   const [camName, setCamName] = useState("");
   const [camMode, setCamMode] = useState<"webcam" | "rtsp">("webcam");
   const [camUrl, setCamUrl] = useState("");
 
   useEffect(() => {
-    if (assignedIds.length === 0) setSelecting(true);
-  }, [assignedIds.length]);
+    if (readOnly) {
+      setSelecting(false);
+    } else if (assignedIds.length === 0) {
+      setSelecting(true);
+    }
+  }, [assignedIds.length, readOnly]);
 
   const toggleSource = async (sourceId: string) => {
     setSaving(true);
@@ -112,18 +118,20 @@ export function BrandCctvMonitor({
             {assignedSources.length} assigned
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => setSelecting((v) => !v)}
-          className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
-        >
-          <Settings2 className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
-          {selecting ? "Done Selecting" : "Select CCTVs"}
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() => setSelecting((v) => !v)}
+            className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-3 py-1 font-mono text-[11px] font-medium text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+          >
+            <Settings2 className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
+            {selecting ? "Done Selecting" : "Select CCTVs"}
+          </button>
+        )}
       </div>
 
       {/* Organizer Camera Selector Drawer */}
-      {selecting && (
+      {!readOnly && selecting && (
         <div className="space-y-4 border-b border-white/[0.08] bg-[#3D3D41] p-4">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[11px] text-[#B8B8BE]">
@@ -211,7 +219,15 @@ export function BrandCctvMonitor({
       {/* Live Camera Feeds Grid */}
       {assignedSources.length === 0 ? (
         <div className="px-4 py-8 text-center text-xs text-[#B8B8BE]">
-          Select one or more CCTV cameras above to monitor <span className="text-[#F8F8F8]">{brandName}</span> live here.
+          {readOnly ? (
+            <>
+              No live cameras are assigned to <span className="text-[#F8F8F8]">{brandName}</span> yet.
+            </>
+          ) : (
+            <>
+              Select one or more CCTV cameras above to monitor <span className="text-[#F8F8F8]">{brandName}</span> live here.
+            </>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2">
@@ -226,7 +242,7 @@ export function BrandCctvMonitor({
                   brandName={brandName}
                   latestEvidence={latestEvidenceFor(src.id)}
                   onDetection={() => void onRefresh()}
-                  showCvHubLink={!isWebcamSource(src)}
+                  showCvHubLink={!readOnly && !isWebcamSource(src)}
                 />
               );
             }
@@ -264,12 +280,14 @@ export function BrandCctvMonitor({
                         {src.state}
                       </span>
                     </div>
-                    <Link
-                      to="/cv"
-                      className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
-                    >
-                      CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-                    </Link>
+                    {!readOnly && (
+                      <Link
+                        to="/cv"
+                        className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+                      >
+                        CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                      </Link>
+                    )}
                   </div>
 
                   <RemoteStreamPreview
@@ -297,12 +315,14 @@ export function BrandCctvMonitor({
                     <span className="truncate text-xs font-medium text-[#F8F8F8]">{src.name}</span>
                     <span className="font-mono text-[11px] text-[#B8B8BE]">{src.state}</span>
                   </div>
-                  <Link
-                    to="/cv"
-                    className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
-                  >
-                    CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
-                  </Link>
+                  {!readOnly && (
+                    <Link
+                      to="/cv"
+                      className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+                    >
+                      CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                    </Link>
+                  )}
                 </div>
 
                 <div className="relative aspect-video w-full bg-[#3D3D41]">
