@@ -14,15 +14,21 @@ import asyncio
 import csv
 import io
 import json
+import logging
 import os
 import re
 import sqlite3
+import urllib.request
 import uuid
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Optional
 
+import database
 from database import get_connection, init_db
 from ws_manager import broadcaster
+
+logger = logging.getLogger("sponsurf.status_engine")
 
 try:
     from cv_engine.dwell_tracker import tracker as dwell_tracker
@@ -1122,12 +1128,104 @@ def evaluate_brand_alerts(brand_id: Optional[str] = None, cooldown_sec: float = 
         for brand_id_ in {a["brand_id"] for a in created if a["brand_id"]}:
             _refresh_brand(conn, brand_id_)
         conn.commit()
-        return created
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
+
+    for alert in created:
+        if alert.get("severity") == "critical":
+            notify_critical_sla_alert(alert)
+    return created
+
+
+# --------------------------------------------------------------------------- #
+# Optional Slack / Telegram Alert Webhook (SPONSURF_ALERT_WEBHOOK_URL)
+# --------------------------------------------------------------------------- #
+
+def send_alert_webhook(
+    text: str,
+    *,
+    severity: str = "critical",
+    event_type: str = "alert",
+    metadata: Optional[dict[str, Any]] = None,
+) -> bool:
+    """POST a Slack/Telegram compatible JSON payload to ``SPONSURF_ALERT_WEBHOOK_URL``."""
+    url = os.environ.get("SPONSURF_ALERT_WEBHOOK_URL", "").strip()
+    if not url or not url.startswith(("http://", "https://")):
+        return False
+
+    payload: dict[str, Any] = {
+        "text": text,
+        "severity": severity,
+        "event_type": event_type,
+        "timestamp": _now_iso(),
+    }
+    if metadata:
+        payload["metadata"] = metadata
+    chat_id = os.environ.get("SPONSURF_TELEGRAM_CHAT_ID", "").strip()
+    if chat_id:
+        payload["chat_id"] = chat_id
+
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json", "User-Agent": "SPONSURF-Alerts/1.0"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=4.0) as resp:
+            status = getattr(resp, "status", 200)
+            return 200 <= int(status) < 300
+    except Exception as exc:
+        logger.warning("Alert webhook delivery failed (%s): %s", event_type, exc)
+        return False
+
+
+def notify_camera_offline(
+    source_id: str,
+    source_name: str,
+    *,
+    reason: str = "offline",
+    state: str = "error",
+    brand_id: Optional[str] = None,
+) -> bool:
+    """Trigger webhook when a live camera goes offline or enters an error state."""
+    label = (source_name or source_id).strip()
+    text = f"[SPONSURF ALERT] Camera offline/error: {label} ({source_id}) -> state={state} ({reason})"
+    return send_alert_webhook(
+        text,
+        severity="critical",
+        event_type="camera_offline",
+        metadata={
+            "source_id": source_id,
+            "source_name": label,
+            "state": state,
+            "reason": reason,
+            "brand_id": brand_id,
+        },
+    )
+
+
+def notify_critical_sla_alert(alert: dict[str, Any]) -> bool:
+    """Trigger webhook when a critical SLA alert is raised."""
+    brand_label = alert.get("brand_name") or alert.get("brand_id") or "Sponsor"
+    title = alert.get("title") or "Critical SLA Alert"
+    message = alert.get("message") or ""
+    text = f"[SPONSURF CRITICAL SLA] {brand_label} - {title}: {message}".strip()
+    return send_alert_webhook(
+        text,
+        severity="critical",
+        event_type="sla_critical",
+        metadata={
+            "alert_id": alert.get("id"),
+            "brand_id": alert.get("brand_id"),
+            "brand_name": alert.get("brand_name"),
+            "title": title,
+        },
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -1224,6 +1322,8 @@ def record_detection_event(
     publish("status.feedback", {"entry": feedback})
     for alert in alerts:
         publish("status.alert", {"action": "created", "alert": alert})
+        if alert.get("severity") == "critical":
+            notify_critical_sla_alert(alert)
     return {"event": event, "brand": brand, "feedback": feedback, "alerts": alerts}
 
 
@@ -1250,6 +1350,63 @@ def _report_slug(name: str, fallback: str) -> str:
     return slug or fallback
 
 
+def _resolve_evidence_file(evidence_url: Optional[str]) -> Optional[Path]:
+    raw = str(evidence_url or "").strip()
+    if not raw:
+        return None
+    name = Path(raw).name
+    if not name or name in (".", ".."):
+        return None
+    candidate = database.EVIDENCE_DIR / name
+    try:
+        if candidate.is_file():
+            return candidate
+    except OSError:
+        return None
+    return None
+
+
+def _is_gdpr_blur_enabled() -> bool:
+    try:
+        from cv_engine import privacy as gdpr_privacy  # type: ignore
+
+        return bool(gdpr_privacy.is_gdpr_face_blur_enabled())
+    except Exception:
+        raw = os.environ.get("SPONSURF_GDPR_FACE_BLUR", "true").strip().lower()
+        return raw not in ("0", "false", "no", "off")
+
+
+def _load_gdpr_blurred_snapshot(file_path: str, max_size: tuple[int, int]) -> Optional[Any]:
+    """Load an evidence image as a PIL RGB Image and ensure GDPR face/head blur."""
+    try:
+        from PIL import Image  # type: ignore
+    except ImportError:
+        return None
+
+    try:
+        pil_img = Image.open(file_path).convert("RGB")
+    except Exception:
+        return None
+
+    if _is_gdpr_blur_enabled():
+        try:
+            import numpy as np  # type: ignore
+            from cv_engine import privacy as gdpr_privacy  # type: ignore
+
+            if gdpr_privacy.CV2_AVAILABLE and gdpr_privacy.NUMPY_AVAILABLE:
+                rgb = np.asarray(pil_img)
+                bgr = rgb[:, :, ::-1].copy()
+                blurred_bgr = gdpr_privacy.blur_faces_and_heads(bgr, force=True)
+                if blurred_bgr is not None:
+                    pil_img = Image.fromarray(blurred_bgr[:, :, ::-1])
+        except Exception:
+            pass
+
+    resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
+    pil_img.thumbnail(max_size, resample)
+    return pil_img
+
+
 def _fetch_brand_report_data(brand_id: str) -> Optional[dict[str, Any]]:
     init_db()
     conn = get_connection()
@@ -1258,6 +1415,9 @@ def _fetch_brand_report_data(brand_id: str) -> Optional[dict[str, Any]]:
         if row is None:
             return None
         brand = _build_brand(conn, row)
+        client_name = os.environ.get("SPONSURF_CLIENT_NAME", "").strip() or brand["name"]
+        event_name = os.environ.get("SPONSURF_EVENT_NAME", "").strip() or "SPONSURF Live Event"
+
         timestamps = [
             {
                 "id": r["id"],
@@ -1291,8 +1451,146 @@ def _fetch_brand_report_data(brand_id: str) -> Optional[dict[str, Any]]:
                 (brand_id,),
             ).fetchall()
         ]
+
+        # Per-camera uptime % across all sources linked to this brand
+        source_ids: set[str] = set()
+        for r in conn.execute(
+            "SELECT source_id FROM brand_sources WHERE brand_id = ?", (brand_id,)
+        ).fetchall():
+            if r["source_id"]:
+                source_ids.add(str(r["source_id"]))
+        for r in conn.execute(
+            "SELECT source_id FROM venue_cameras WHERE brand_id = ? AND source_id IS NOT NULL AND source_id != ''",
+            (brand_id,),
+        ).fetchall():
+            source_ids.add(str(r["source_id"]))
+        for r in conn.execute(
+            "SELECT DISTINCT source_id FROM detection_events WHERE brand_id = ?",
+            (brand_id,),
+        ).fetchall():
+            if r["source_id"]:
+                source_ids.add(str(r["source_id"]))
+
+        camera_uptime: list[dict[str, Any]] = []
+        for sid in sorted(source_ids):
+            ms = conn.execute(
+                "SELECT id, name, source_type, role, state, last_checked_at FROM media_sources WHERE id = ?",
+                (sid,),
+            ).fetchone()
+            det_agg = conn.execute(
+                """
+                SELECT COUNT(*) AS detections_count,
+                       COALESCE(SUM(CASE WHEN kind = 'logo_screentime' THEN value ELSE 0.0 END), 0.0) AS screentime_sec
+                FROM detection_events
+                WHERE brand_id = ? AND source_id = ?
+                """,
+                (brand_id, sid),
+            ).fetchone()
+            state = str(ms["state"]) if ms and ms["state"] else "unknown"
+            uptime_pct = 100.0 if state == "live" else 0.0
+            camera_uptime.append(
+                {
+                    "source_id": sid,
+                    "source_name": str(ms["name"]) if ms and ms["name"] else sid,
+                    "role": str(ms["role"]) if ms and ms["role"] else "stand",
+                    "state": state,
+                    "uptime_pct": uptime_pct,
+                    "screentime_sec": round(float(det_agg["screentime_sec"] or 0.0), 1) if det_agg else 0.0,
+                    "detections_count": int(det_agg["detections_count"] or 0) if det_agg else 0,
+                    "last_checked_at": _iso(ms["last_checked_at"]) if ms and ms["last_checked_at"] else "",
+                }
+            )
+        camera_uptime.sort(key=lambda c: (-c["uptime_pct"], -c["screentime_sec"], c["source_id"]))
+
+        # Hourly visitor & dwell summary
+        stand_info = (brand.get("kpi_breakdown") or {}).get("stand_visitors") or {}
+        fallback_dwell = float(stand_info.get("avg_dwell_sec", 0.0) or 0.0)
+        hourly_buckets: dict[str, dict[str, Any]] = {}
+        for r in conn.execute(
+            """
+            SELECT value, metadata_json, created_at
+            FROM detection_events
+            WHERE brand_id = ? AND kind = 'stand_people'
+            ORDER BY created_at ASC, rowid ASC
+            """,
+            (brand_id,),
+        ).fetchall():
+            dt = _parse_ts(r["created_at"]).astimezone(timezone.utc)
+            bucket_key = dt.strftime("%Y-%m-%d %H:00")
+            bucket = hourly_buckets.setdefault(
+                bucket_key,
+                {"visitors": 0.0, "passersby": 0.0, "events_count": 0, "dwell_samples": []},
+            )
+            bucket["visitors"] += float(r["value"] or 0.0)
+            bucket["events_count"] += 1
+            meta = _json_loads(r["metadata_json"], {})
+            if isinstance(meta, dict):
+                pb = meta.get("uncounted_passersby", meta.get("passersby", 0))
+                try:
+                    bucket["passersby"] += float(pb or 0.0)
+                except (TypeError, ValueError):
+                    pass
+                dw = meta.get("avg_dwell_sec", meta.get("dwell_sec"))
+                try:
+                    if dw is not None and float(dw) > 0:
+                        bucket["dwell_samples"].append(float(dw))
+                except (TypeError, ValueError):
+                    pass
+
+        hourly_visitors: list[dict[str, Any]] = []
+        for hour_utc in sorted(hourly_buckets):
+            b = hourly_buckets[hour_utc]
+            samples = b["dwell_samples"]
+            avg_dwell = sum(samples) / len(samples) if samples else fallback_dwell
+            hourly_visitors.append(
+                {
+                    "hour_utc": hour_utc,
+                    "visitors": int(round(b["visitors"])),
+                    "avg_dwell_sec": round(avg_dwell, 1),
+                    "passersby": int(round(b["passersby"])),
+                    "events_count": int(b["events_count"]),
+                }
+            )
+
+        # Top GDPR-blurred proof snapshots
+        gdpr_enabled = _is_gdpr_blur_enabled()
+        proof_snapshots: list[dict[str, Any]] = []
+        for r in conn.execute(
+            """
+            SELECT d.id, d.source_id, COALESCE(m.name, d.source_id) AS source_name,
+                   d.kind, d.value, d.confidence, d.evidence_url, d.created_at
+            FROM detection_events d
+            LEFT JOIN media_sources m ON m.id = d.source_id
+            WHERE d.brand_id = ? AND d.evidence_url IS NOT NULL AND d.evidence_url != ''
+            ORDER BY d.confidence DESC, d.value DESC, d.rowid DESC
+            LIMIT 4
+            """,
+            (brand_id,),
+        ).fetchall():
+            ev_url = str(r["evidence_url"] or "").strip()
+            local_file = _resolve_evidence_file(ev_url)
+            proof_snapshots.append(
+                {
+                    "id": r["id"],
+                    "source_id": r["source_id"],
+                    "source_name": str(r["source_name"] or r["source_id"]),
+                    "kind": r["kind"],
+                    "value": round(float(r["value"] or 0.0), 1),
+                    "confidence": round(float(r["confidence"] or 0.0), 3),
+                    "evidence_url": ev_url,
+                    "file_path": str(local_file) if local_file else None,
+                    "gdpr_blurred": gdpr_enabled,
+                    "created_at": _iso(r["created_at"]),
+                }
+            )
+
         return {
             "brand": brand,
+            "client_name": client_name,
+            "event_name": event_name,
+            "camera_uptime": camera_uptime,
+            "hourly_visitors": hourly_visitors,
+            "proof_snapshots": proof_snapshots,
             "livestream_timestamps": timestamps,
             "social_captures": captures,
             "generated_at": _now_iso(),
@@ -1317,9 +1615,11 @@ def build_brand_report_csv(brand_id: str) -> Optional[tuple[str, str]]:
     buf = io.StringIO()
     w = csv.writer(buf)
 
-    # 1. Brand Summary
+    # 1. Brand Summary & Client/Event Header
     w.writerow(["[Brand Summary]"])
     w.writerow(["Field", "Value"])
+    w.writerow(["Client", data["client_name"]])
+    w.writerow(["Event", data["event_name"]])
     w.writerow(["Brand ID", brand["id"]])
     w.writerow(["Brand Name", brand["name"]])
     w.writerow(["Tier", brand["tier"]])
@@ -1347,14 +1647,30 @@ def build_brand_report_csv(brand_id: str) -> Optional[tuple[str, str]]:
     w.writerow(["Total Exposure Score", formula.get("total_score", 0.0), "100.0"])
     w.writerow([])
 
-    # 3. Logo Screentime by Camera %
+    # 3. Camera Uptime %
+    w.writerow(["[Camera Uptime %]"])
+    w.writerow(["Source ID", "Camera / Source Name", "Role", "State", "Uptime (%)", "Screentime (sec)", "Detections", "Last Checked (UTC)"])
+    for cam in data["camera_uptime"]:
+        w.writerow([
+            cam["source_id"],
+            cam["source_name"],
+            cam["role"],
+            cam["state"],
+            cam["uptime_pct"],
+            cam["screentime_sec"],
+            cam["detections_count"],
+            cam["last_checked_at"],
+        ])
+    w.writerow([])
+
+    # 4. Logo Screentime by Camera %
     w.writerow(["[Logo Screentime by Camera %]"])
     w.writerow(["Source ID", "Camera / Source Name", "Screentime (sec)", "Share (%)"])
     for cam in logo_info.get("cameras") or []:
         w.writerow([cam["source_id"], cam["source_name"], cam["screentime_sec"], cam["share_pct"]])
     w.writerow([])
 
-    # 4. Stand Visitors Statistical Pool
+    # 5. Stand Visitors Statistical Pool & Hourly Summary
     w.writerow(["[Stand Visitors Statistical Pool]"])
     w.writerow(["Metric", "Value"])
     w.writerow(["Counted Visitors", stand_info.get("counted_visitors", 0)])
@@ -1364,7 +1680,19 @@ def build_brand_report_csv(brand_id: str) -> Optional[tuple[str, str]]:
     w.writerow(["Avg Dwell (sec)", stand_info.get("avg_dwell_sec", 0.0)])
     w.writerow([])
 
-    # 5. Social Mentions by Platform
+    w.writerow(["[Hourly Visitor & Dwell Summary]"])
+    w.writerow(["Hour (UTC)", "Counted Visitors", "Avg Dwell (sec)", "Passersby", "Detection Events"])
+    for hv in data["hourly_visitors"]:
+        w.writerow([
+            hv["hour_utc"],
+            hv["visitors"],
+            hv["avg_dwell_sec"],
+            hv["passersby"],
+            hv["events_count"],
+        ])
+    w.writerow([])
+
+    # 6. Social Mentions by Platform
     w.writerow(["[Social Mentions by Platform]"])
     w.writerow(["Platform", "Total Mentions"])
     for plat in social_info.get("platforms") or []:
@@ -1372,7 +1700,7 @@ def build_brand_report_csv(brand_id: str) -> Optional[tuple[str, str]]:
     w.writerow(["Total", social_info.get("total_mentions", 0)])
     w.writerow([])
 
-    # 6. Contract Obligations
+    # 7. Contract Obligations
     w.writerow(["[Contract Obligations]"])
     w.writerow(["Label", "Metric Kind", "Current Value", "Target Value", "Unit", "Progress (%)"])
     for ob in brand.get("obligations") or []:
@@ -1380,7 +1708,23 @@ def build_brand_report_csv(brand_id: str) -> Optional[tuple[str, str]]:
         w.writerow([ob["label"], ob["metric_kind"], ob["current_value"], ob["target_value"], ob["unit"], pct])
     w.writerow([])
 
-    # 7. Livestream Timestamps
+    # 8. Top GDPR-Blurred Proof Snapshots
+    w.writerow(["[Top GDPR-Blurred Proof Snapshots]"])
+    w.writerow(["Source ID", "Camera / Source Name", "Kind", "Value", "Confidence", "GDPR Blurred", "Evidence URL", "Captured At"])
+    for snap in data["proof_snapshots"]:
+        w.writerow([
+            snap["source_id"],
+            snap["source_name"],
+            snap["kind"],
+            snap["value"],
+            snap["confidence"],
+            "yes" if snap["gdpr_blurred"] else "no",
+            snap["evidence_url"],
+            snap["created_at"],
+        ])
+    w.writerow([])
+
+    # 9. Livestream Timestamps
     w.writerow(["[Livestream Timestamps]"])
     w.writerow(["Title", "Timestamp", "Method", "Confidence", "URL", "Created At"])
     for ts in data["livestream_timestamps"]:
@@ -1394,7 +1738,7 @@ def build_brand_report_csv(brand_id: str) -> Optional[tuple[str, str]]:
         ])
     w.writerow([])
 
-    # 8. Social Captures
+    # 10. Social Captures
     w.writerow(["[Social Captures]"])
     w.writerow(["Platform", "Content Type", "Author", "Hashtag / Location", "Confidence", "Caption", "Post URL", "Captured At"])
     for cap in data["social_captures"]:
@@ -1502,8 +1846,8 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
         from PIL import Image, ImageDraw, ImageFont  # type: ignore
     except ImportError:
         lines = [
-            f"SPONSURF // BRAND EXECUTIVE BRIEF - {brand['name']}",
-            f"Tier: {brand['tier']} | Health: {brand['health']} | Event Period: {event_period} | Generated: {data['generated_at']}",
+            f"SPONSURF // CLIENT & EVENT REPORT - {data['client_name']} ({data['event_name']})",
+            f"Brand: {brand['name']} | Tier: {brand['tier']} | Health: {brand['health']} | Period: {event_period} | Generated: {data['generated_at']}",
             f"Exposure Score: {brand['exposure_score']}/100 | Completion: {brand['contract_completion_pct']}%",
             f"Formula: {formula.get('formula_text', '')}",
             (
@@ -1512,18 +1856,28 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
                 f"Social: {formula.get('social_points', 0)}/25, "
                 f"Audio: {formula.get('audio_points', 0)}/5"
             ),
-            f"Logo Screentime: {logo_info.get('total_sec', 0)}s across {len(logo_info.get('cameras') or [])} source(s)",
-            (
-                f"Stand Visitors: {stand_info.get('counted_visitors', 0)} counted, "
-                f"{stand_info.get('uncounted_passersby', 0)} passersby, "
-                f"{stand_info.get('conversion_pct', 0)}% conv, "
-                f"{stand_info.get('avg_dwell_sec', 0)}s avg dwell"
-            ),
+            f"Camera Uptime ({len(data['camera_uptime'])}):",
+        ]
+        for cam in data["camera_uptime"]:
+            lines.append(f"  - {cam['source_name']} ({cam['role']}): {cam['uptime_pct']:.1f}% [{cam['state']}]")
+        lines.append(f"Logo Screentime: {logo_info.get('total_sec', 0)}s across {len(logo_info.get('cameras') or [])} source(s)")
+        lines.append(
+            f"Stand Visitors: {stand_info.get('counted_visitors', 0)} counted, "
+            f"{stand_info.get('uncounted_passersby', 0)} passersby, "
+            f"{stand_info.get('conversion_pct', 0)}% conv, "
+            f"{stand_info.get('avg_dwell_sec', 0)}s avg dwell"
+        )
+        for hv in data["hourly_visitors"][:6]:
+            lines.append(f"  - {hv['hour_utc']}: {hv['visitors']} visitors, {hv['avg_dwell_sec']}s avg dwell")
+        lines.append(
             "Social Mentions: " + ", ".join(
                 f"{p['platform']}={p['total_mentions']}" for p in (social_info.get("platforms") or [])
-            ),
-            f"Obligations ({len(brand.get('obligations') or [])}):",
-        ]
+            )
+        )
+        lines.append(f"Proof Snapshots ({len(data['proof_snapshots'])} GDPR-blurred):")
+        for snap in data["proof_snapshots"]:
+            lines.append(f"  - {snap['source_name']} ({snap['kind']}): {int(round(snap['confidence'] * 100))}% {snap['evidence_url']}")
+        lines.append(f"Obligations ({len(brand.get('obligations') or [])}):")
         for ob in brand.get("obligations") or []:
             lines.append(f"  - {ob['label']}: {ob['current_value']}/{ob['target_value']} {ob['unit']}")
         return filename, _minimal_pdf_bytes(lines)
@@ -1578,17 +1932,23 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
     _im0, dr0, y = _new_page()
     dr_ref = [dr0]
 
-    # Top executive banner
-    dr0.rounded_rectangle([M, y, W - M, y + 124], radius=12, fill=NAVY)
-    dr0.text((M + 26, y + 18), "SPONSURF // BRAND EXECUTIVE BRIEF", font=f_tag, fill=(147, 197, 253))
-    dr0.text((M + 26, y + 46), _truncate(brand["name"], 42), font=f_title, fill=(255, 255, 255))
+    # Top executive banner (Client & Event Header)
+    dr0.rounded_rectangle([M, y, W - M, y + 136], radius=12, fill=NAVY)
+    dr0.text((M + 26, y + 16), "SPONSURF // CLIENT & EVENT EXECUTIVE REPORT", font=f_tag, fill=(147, 197, 253))
+    dr0.text(
+        (M + 26, y + 44),
+        _truncate(f"{data['client_name']} — {data['event_name']}", 46),
+        font=f_title,
+        fill=(255, 255, 255),
+    )
     meta_line = (
-        f"Tier: {brand['tier'].upper()}   |   Health: {brand['health'].replace('_', ' ').upper()}   |   "
+        f"Brand: {brand['name']} ({brand['tier'].upper()})   |   "
+        f"Health: {brand['health'].replace('_', ' ').upper()}   |   "
         f"Event Period: {event_period}   |   "
         f"Generated: {data['generated_at'][:19].replace('T', ' ')} UTC"
     )
-    dr0.text((M + 26, y + 92), meta_line, font=f_small, fill=(203, 213, 225))
-    y += 146
+    dr0.text((M + 26, y + 98), _truncate(meta_line, 118), font=f_small, fill=(203, 213, 225))
+    y += 156
 
     # 4 KPI Summary Cards
     card_gap = 16
@@ -1643,6 +2003,24 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
     )
     y += 38
 
+    # Camera Uptime & Health
+    y = _section_header(dr_ref, y, "Per-Camera Uptime & Health")
+    uptime_cams = data["camera_uptime"]
+    if not uptime_cams:
+        dr_ref[0].text((M, y), "No cameras linked to this brand yet.", font=f_body, fill=MUTED)
+        y += 28
+    else:
+        for cam in uptime_cams[:10]:
+            y = _ensure_space(dr_ref, y, 28)
+            dr = dr_ref[0]
+            state_col = EMERALD if cam["state"] == "live" else (ROSE if cam["state"] == "error" else AMBER)
+            dr.text((M, y), _truncate(f"{cam['source_name']} ({cam['source_id']})", 48), font=f_body, fill=NAVY)
+            dr.text((M + 540, y), f"Role: {cam['role']}", font=f_small, fill=MUTED)
+            dr.text((M + 690, y), f"State: {cam['state'].upper()}", font=f_bold, fill=state_col)
+            dr.text((M + 870, y), f"Uptime: {cam['uptime_pct']:.1f}%", font=f_bold, fill=state_col)
+            y += 26
+    y += 12
+
     # Logo Screentime by Camera %
     y = _section_header(dr_ref, y, "Logo Screentime by Camera")
     cams = logo_info.get("cameras") or []
@@ -1657,6 +2035,32 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
             dr.text((M + 680, y), f"{cam['screentime_sec']:.1f} sec", font=f_bold, fill=NAVY)
             dr.text((M + 860, y), f"{cam['share_pct']:.1f}%", font=f_body, fill=ACCENT)
             y += 26
+    y += 12
+
+    # Hourly Visitor & Dwell Summary
+    y = _section_header(dr_ref, y, "Hourly Visitor & Dwell Summary")
+    hourly_rows = data["hourly_visitors"]
+    if not hourly_rows:
+        dr_ref[0].text((M, y), "No hourly stand visitor detections recorded yet.", font=f_body, fill=MUTED)
+        y += 28
+    else:
+        y = _ensure_space(dr_ref, y, 30)
+        dr = dr_ref[0]
+        dr.text((M, y), "Hour (UTC)", font=f_bold, fill=MUTED)
+        dr.text((M + 260, y), "Visitors", font=f_bold, fill=MUTED)
+        dr.text((M + 440, y), "Avg Dwell", font=f_bold, fill=MUTED)
+        dr.text((M + 630, y), "Passersby", font=f_bold, fill=MUTED)
+        dr.text((M + 820, y), "Detections", font=f_bold, fill=MUTED)
+        y += 24
+        for hv in hourly_rows[:12]:
+            y = _ensure_space(dr_ref, y, 26)
+            dr = dr_ref[0]
+            dr.text((M, y), hv["hour_utc"], font=f_body, fill=NAVY)
+            dr.text((M + 260, y), str(hv["visitors"]), font=f_bold, fill=ACCENT)
+            dr.text((M + 440, y), f"{hv['avg_dwell_sec']:.1f}s", font=f_body, fill=NAVY)
+            dr.text((M + 630, y), str(hv["passersby"]), font=f_body, fill=MUTED)
+            dr.text((M + 820, y), str(hv["events_count"]), font=f_body, fill=MUTED)
+            y += 24
     y += 12
 
     # Stand Visitors Statistical Pool & Social Mentions by Platform
@@ -1704,6 +2108,67 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
             dr.text((M + 520, y), f"{_fmt_num(ob['current_value'])} / {_fmt_num(ob['target_value'])} {ob['unit']}", font=f_body, fill=MUTED)
             dr.text((M + 860, y), f"{pct:.1f}%", font=f_bold, fill=EMERALD if pct >= 100.0 else ACCENT)
             y += 26
+    y += 12
+
+    # Top GDPR-Blurred Proof Snapshots
+    snaps = data["proof_snapshots"]
+    y = _section_header(dr_ref, y, f"Top GDPR-Blurred Proof Snapshots ({len(snaps)})")
+    if not snaps:
+        dr_ref[0].text((M, y), "No proof snapshots with evidence images recorded yet.", font=f_body, fill=MUTED)
+        y += 28
+    else:
+        col_gap = 20
+        card_w = (CW - col_gap) // 2
+        card_h = 310
+        img_box_w = card_w - 24
+        img_box_h = 200
+        for idx in range(0, len(snaps), 2):
+            y = _ensure_space(dr_ref, y, card_h + 16)
+            dr = dr_ref[0]
+            page_im = pages[-1]
+            for col_i in range(2):
+                if idx + col_i >= len(snaps):
+                    break
+                snap = snaps[idx + col_i]
+                sx = M + col_i * (card_w + col_gap)
+                dr.rounded_rectangle([sx, y, sx + card_w, y + card_h], radius=8, fill=CARD_BG, outline=BORDER, width=1)
+                loaded_img = (
+                    _load_gdpr_blurred_snapshot(snap["file_path"], (img_box_w, img_box_h))
+                    if snap.get("file_path")
+                    else None
+                )
+                if loaded_img is not None:
+                    paste_x = sx + 12 + (img_box_w - loaded_img.width) // 2
+                    paste_y = y + 12 + (img_box_h - loaded_img.height) // 2
+                    page_im.paste(loaded_img, (paste_x, paste_y))
+                else:
+                    dr.rounded_rectangle(
+                        [sx + 12, y + 12, sx + 12 + img_box_w, y + 12 + img_box_h],
+                        radius=6,
+                        fill=BAR_BG,
+                    )
+                    dr.text((sx + 28, y + 100), _truncate(snap["evidence_url"], 44), font=f_small, fill=MUTED)
+
+                badge = "GDPR FACE-BLURRED" if snap["gdpr_blurred"] else "GDPR BLUR OFF"
+                dr.text(
+                    (sx + 14, y + img_box_h + 22),
+                    _truncate(f"{snap['source_name']} ({snap['kind']})", 40),
+                    font=f_bold,
+                    fill=NAVY,
+                )
+                dr.text(
+                    (sx + 14, y + img_box_h + 48),
+                    f"Confidence: {int(round(snap['confidence'] * 100))}%   |   Value: {snap['value']}   |   {badge}",
+                    font=f_small,
+                    fill=EMERALD if snap["gdpr_blurred"] else AMBER,
+                )
+                dr.text(
+                    (sx + 14, y + img_box_h + 72),
+                    f"Captured: {snap['created_at'][:19].replace('T', ' ')} UTC",
+                    font=f_small,
+                    fill=MUTED,
+                )
+            y += card_h + 16
     y += 12
 
     # Livestream Timestamps

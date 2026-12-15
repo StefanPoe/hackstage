@@ -152,6 +152,7 @@ class Worker:
         self._frame = None
         self._ready = threading.Event()
         self._tracking = threading.Lock()
+        self._offline_notified = False
         self.reader = threading.Thread(target=contextvars.copy_context().run, args=(self._read,), daemon=True, name=f"read-{source.id}")
         self.consumer = threading.Thread(target=contextvars.copy_context().run, args=(self._run,), daemon=True, name=f"cv-{source.id}")
 
@@ -177,12 +178,22 @@ class Worker:
                             raise OSError
                         self._frame = frame
                         self._ready.set()
+                        self._offline_notified = False
                         if time.monotonic() - started > 10:
                             delay = 1
             except Exception as exc:
                 if not self.stop.is_set():
                     log.warning("Stream %s disconnected (%s), retry in %ds",
                                 self.source.id, type(exc).__name__, delay)
+                    if not self._offline_notified:
+                        self._offline_notified = True
+                        status_engine.notify_camera_offline(
+                            self.source.id,
+                            self.source.name,
+                            reason=type(exc).__name__,
+                            state="error",
+                            brand_id=self.source.brand_id,
+                        )
             self.stop.wait(delay)
             delay = min(delay * 2, 60)
 
