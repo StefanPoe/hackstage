@@ -1,33 +1,35 @@
-# SPONSURF — 7-Day Pilot Sprint Roadmap
+# SPONSURF — Production Pilot Sprint (3 Parallel Lanes)
 
-**Goal:** Ship two deployable modes from one codebase on a rented EU GPU VM:
-1. **Live Showcase (`demo.sponsurf.ro`):** 5–10 public live cameras running 24/7.
-2. **Client Trial (`pilot.sponsurf.ro`):** Password-protected sandbox capped at **5 camera slots** (`SPONSURF_MAX_CAMERAS=5`) for Beach, Please! / NIBIRU to test their own RTSP/HLS cameras.
+**Goal:** Ship the production-architecture Pilot in 5–7 days (`PostgreSQL` + `MediaMTX WebRTC` + `RT-DETR-L / BoT-SORT / SigLIP` + `Multi-Tenant Auth & 5-Cam Cap` + `GDPR Face Blur` + `Docker GPU Deploy`) ready for **Beach, Please!** and **NIBIRU**.
 
-> **Kickoff prompt for any fresh AI chat:**
-> *"Read `AGENTS.md` and `PILOT_TASKS.md`, then implement Task `<ID>` on branch `<branch>`."*
+> See `PROMPTS.md` for copy-paste kickoff prompts for every task.
 
 ---
 
-## Day 1 — 24/7 Server-Side Live Stream Worker
-- [ ] **Task 1.1 (`backend/rtsp-worker` · ChatGPT Plus `High`):** Build `backend/services/stream_worker.py` to pull live `rtsp://`, `.m3u8` (HLS), and YouTube Live streams headlessly (FFmpeg/OpenCV/`yt-dlp`) with auto-reconnect, decoupled 5–10 FPS person tracking + 1–2 FPS logo/OCR, and `GET /api/cv/sources/{id}/stream` (annotated MJPEG) + `POST /api/cv/sources/test-stream`.
-- [ ] **Task 1.2 (`frontend/live-stream-ui` · Antigravity):** Add per-camera `role` (`stand` vs `stage`), `Test Camera` connection checker, and server-side MJPEG live stream viewer in `ComputerVisionPage.tsx` and `BrandCctvMonitor.tsx`.
+## Wave 1 — Core Live Pipeline & Production CV *(Start All 3 in Parallel)*
+- [ ] **Task 1.1 (`backend/infra-stream-worker` · Lane 1: ChatGPT Plus `GPT-6.3 Astra High`)**
+  PostgreSQL support (`DATABASE_URL` + SQLite fallback), `docker-compose.yml` + `mediamtx.yml` (30 FPS WebRTC), `backend/services/stream_worker.py` (24/7 RTSP/HLS/YouTube Live with auto-reconnect), `role` (`stand`/`stage`), `POST /api/cv/sources/test-stream`, and `GET /api/cv/sources/{id}/stream` (MJPEG).
+- [ ] **Task 1.2 (`frontend/live-stream-ui` · Lane 2: Antigravity Pro)**
+  `contracts.ts`, `Camera Role` (`Stand` / `Stage`) selector, `Test Connection` button + preview in `ComputerVisionPage.tsx`, and WebRTC/MJPEG live stream player in `ComputerVisionPage.tsx` & `BrandCctvMonitor.tsx`.
+- [ ] **Task 2.1 (`cv/rtdetr-botsort-siglip-gdpr` · Lane 3: Antigravity Pro)**
+  Swappable `RT-DETR-L`/`YOLO11s/m` ONNX in `people.py`, BoT-SORT appearance Re-ID in `dwell_tracker.py`, Stage-2 `SigLIP` verifier + temporal smoothing in `detector.py`, Linux `RapidOCR` check, and automatic GDPR face blurring on saved evidence snapshots.
 
-## Day 2 — Crowd CV Upgrade & GDPR Face Blurring
-- [ ] **Task 2.1 (`backend/crowd-cv-gdpr` · ChatGPT Plus `Medium`):** Support swappable `YOLO11s/m` weights (`SPONSURF_YOLO_MODEL`), skip person tracking on `stage` role cameras, verify Linux `RapidOCR` path, and auto-blur faces/heads on all saved evidence snapshots in `backend/routers/cv.py` & `backend/cv_engine/`.
+---
 
-## Day 3 — 5-Camera Slot Cap & Pilot Login
-- [ ] **Task 3.1 (`backend/pilot-auth-cap` · ChatGPT Plus `Medium`):** Add `SPONSURF_MAX_CAMERAS` enforcement (`403` when full) in `backend/routers/cv.py` + optional single-tenant/workspace token auth (`SPONSURF_PILOT_PASSWORD`) in `backend/main.py`.
-- [ ] **Task 3.2 (`frontend/pilot-slots` · Antigravity):** Add `X / 5 Pilot Camera Slots` meter in Active Sources and clean Pilot Login gate in `Layout.tsx` / `App.tsx`.
+## Wave 2 — Client Sandbox, Multi-Tenant Auth & Reports *(Parallel After Wave 1 Merge)*
+- [ ] **Task 3.1 (`backend/tenant-auth-cap` · Lane 1: ChatGPT Plus `GPT-6.3 Astra Medium`)**
+  `tenants` (`max_cameras=5`) + `users` (`organizer` / `sponsor`), JWT auth (`/api/auth/login`, `/api/auth/me`, `SPONSURF_AUTH_ENABLED`), `403` enforcement on camera creation/activation, and `GET /api/cv/sources/quota`.
+- [ ] **Task 3.2 (`frontend/pilot-auth-slots` · Lane 2: Antigravity Pro)**
+  Clean Login screen, read-only Sponsor Portal mode (redirect `sponsor` users straight to their `/brands/:brandId` mini-dash), and `X / 5 Pilot Camera Slots` meter in Active Sources.
+- [ ] **Task 5.1 (`backend/reports-alerts` · Lane 3: Antigravity Pro)**
+  Pilot PDF/CSV report upgrades in `status_engine.py` (client header, camera uptime %, hourly visitor/dwell breakdown, blurred proof snapshots) + Telegram/Slack webhook on camera offline alerts.
 
-## Day 4 — 5–10 Public Live Showcase Cameras
-- [ ] **Task 4.1 (`backend/demo-cams` · Antigravity):** Seed/configure 5–10 reliable 24/7 public live cameras (busy squares, beaches, venues), tune stand perimeters, and verify real crowd/dwell/OCR telemetry.
+---
 
-## Day 5 — Pilot PDF/CSV Report & Offline Camera Alerts
-- [ ] **Task 5.1 (`backend/pilot-alerts` · Antigravity / ChatGPT Plus `Light`):** Add camera uptime %, hourly visitor/dwell summary, and blurred proof frames to `status_engine.py` PDF/CSV exports + optional Telegram/Slack webhook on camera offline alerts.
-
-## Day 6 — Docker & Rented Cloud GPU Deployment
-- [ ] **Task 6.1 (`infra/docker-gpu` · ChatGPT Plus `Medium/High`):** Add `Dockerfile`, `docker-compose.yml` (API + Stream Worker + Caddy auto-SSL), and deploy `demo` + `pilot` instances onto 1× rented EU NVIDIA L4/T4 VM.
-
-## Day 7 — 12-Hour Live Burn-In & Final Review
-- [ ] **Task 7.1 (`qa/burn-in` · ChatGPT Plus `High` + Antigravity Browser):** Run 10+ live streams for 12 hours, fix memory/reconnect leaks, run security/concurrency review, and verify exported PDF reports.
+## Wave 3 — Live Showcase, Rented EU GPU Deploy & 12h Burn-In
+- [ ] **Task 4.1 (`demo/public-cameras` · Lane 2: Antigravity Pro)**
+  Configure 5–10 reliable 24/7 public live event/street/beach cameras, tune stand perimeters, and run full live browser verification.
+- [ ] **Task 6.1 (`infra/gpu-deploy` · Lane 1: ChatGPT Plus `GPT-6.3 Astra Medium/High`)**
+  CUDA/ONNX `Dockerfile.backend`, `docker-compose.prod.yml` (`postgres` + `mediamtx` + `api` + `stream-worker` + `caddy` HTTPS), deploy `demo.sponsurf.ro` & `pilot.sponsurf.ro` on 1× rented EU NVIDIA L4 GPU.
+- [ ] **Task 7.1 (`qa/burn-in` · All Lanes)**
+  12-hour live burn-in test on the rented L4 GPU, memory/reconnect audit, final `GPT-6.3 Astra High` security/concurrency review, and exported PDF report verification.
