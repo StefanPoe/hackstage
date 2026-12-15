@@ -18,6 +18,7 @@ active capabilities are reported in ``engine_info``.
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import json
 import logging
@@ -45,6 +46,11 @@ try:
     from cv_engine import people as _people_mod
 except Exception:  # pragma: no cover
     _people_mod = None  # type: ignore[assignment]
+
+try:
+    from cv_engine import privacy as _privacy
+except Exception:  # pragma: no cover
+    _privacy = None  # type: ignore[assignment]
 
 logger = logging.getLogger("sponsurf.cv_engine.detector")
 
@@ -108,6 +114,15 @@ except Exception:  # pragma: no cover
     _NSData = None
     APPLE_VISION_AVAILABLE = False
 
+_TORCH_AVAILABLE = importlib.util.find_spec("torch") is not None
+OPEN_CLIP_AVAILABLE = bool(
+    _TORCH_AVAILABLE and importlib.util.find_spec("open_clip") is not None
+)
+TRANSFORMERS_AVAILABLE = bool(
+    _TORCH_AVAILABLE and importlib.util.find_spec("transformers") is not None
+)
+SIGLIP_AVAILABLE = OPEN_CLIP_AVAILABLE or TRANSFORMERS_AVAILABLE
+
 # ``database`` lives in backend/ which is the app's working directory. Fall back
 # to adding it to sys.path when imported as ``backend.cv_engine.detector``.
 try:
@@ -140,6 +155,11 @@ MIN_INLIERS = 12
 MIN_INLIER_RATIO = 0.4
 MIN_INLIERS_NON_GEOMETRIC = 25  # accept a degenerate homography only with strong support
 MIN_LOGO_CONFIDENCE = 0.35
+
+SIGLIP_MIN_CONF = 0.35
+SIGLIP_MAX_CONF = 0.75
+SIGLIP_IMAGE_SIM_THRESHOLD = 0.55
+SIGLIP_TEXT_SIM_THRESHOLD = 0.20
 
 HOG_MAX_WIDTH = 640
 HOG_MIN_WEIGHT = 0.5
@@ -202,7 +222,7 @@ def engine_capabilities() -> dict[str, Any]:
     """Which optional backends are active in this process."""
     ocr_disabled = os.environ.get("SPONSURF_DISABLE_OCR", "") == "1"
     apple_ok = APPLE_VISION_AVAILABLE and CV2_AVAILABLE and not ocr_disabled and not _APPLE_VISION_FAILED
-    rapid_ok = RAPIDOCR_AVAILABLE and not ocr_disabled
+    rapid_ok = RAPIDOCR_AVAILABLE and not ocr_disabled and not _OCR_FAILED
     ocr_backend = "apple_vision" if apple_ok else ("rapidocr" if rapid_ok else "none")
     return {
         "numpy": NUMPY_AVAILABLE,
@@ -212,8 +232,12 @@ def engine_capabilities() -> dict[str, Any]:
         "ocr": apple_ok or rapid_ok,
         "ocr_backend": ocr_backend,
         "apple_vision_ocr": apple_ok,
+        "rapidocr_ocr": rapid_ok,
         "orb_logo_matching": CV2_AVAILABLE,
         "hog_people": HOG_AVAILABLE,
+        "siglip_verifier": _SIGLIP_VERIFIER.is_enabled(),
+        "siglip_backend": _SIGLIP_VERIFIER.backend_name,
+        "temporal_smoothing": True,
     }
 
 
@@ -816,25 +840,320 @@ def _run_ocr(frame: "np.ndarray") -> list[dict[str, Any]]:
         logger.debug("OCR failed: %s", exc)
         return []
     result = output[0] if isinstance(output, tuple) else output
+    if result is None and hasattr(output, "txts") and hasattr(output, "boxes"):
+        txts = getattr(output, "txts", None) or ()
+        boxes_attr = getattr(output, "boxes", None) or ()
+        scores_attr = getattr(output, "scores", None) or ()
+        result = [
+            [b, t, scores_attr[idx] if idx < len(scores_attr) else 1.0]
+            for idx, (b, t) in enumerate(zip(boxes_attr, txts))
+        ]
     items: list[dict[str, Any]] = []
     for item in result or []:
         try:
-            box, text, score = item[0], str(item[1]), float(item[2])
+            box, text, raw_score = item[0], str(item[1]), item[2]
+            score = float(raw_score)
             pts = np.asarray(box, dtype=np.float32).reshape(-1, 2) / scale
         except Exception:
             continue
-        if not text.strip() or score < OCR_MIN_SCORE:
+        if not text.strip() or not math.isfinite(score) or score < OCR_MIN_SCORE:
             continue
         x0, y0 = pts.min(axis=0)
         x1, y1 = pts.max(axis=0)
+        ix0 = max(0, min(w, int(round(float(x0)))))
+        iy0 = max(0, min(h, int(round(float(y0)))))
+        ix1 = max(ix0 + 1, min(w, int(round(float(x1)))))
+        iy1 = max(iy0 + 1, min(h, int(round(float(y1)))))
         items.append(
             {
-                "text": text,
+                "text": text.strip(),
                 "score": score,
-                "box": {"x": int(max(0, x0)), "y": int(max(0, y0)), "w": int(x1 - x0), "h": int(y1 - y0)},
+                "box": {"x": ix0, "y": iy0, "w": ix1 - ix0, "h": iy1 - iy0},
             }
         )
     return items
+
+
+# --------------------------------------------------------------------------- #
+# Stage-2 SigLIP Crop Verifier & 2-Hit Temporal Smoothing
+# --------------------------------------------------------------------------- #
+
+
+def _crop_with_padding(
+    frame: "np.ndarray",
+    box: dict[str, Any],
+    pad_ratio: float = 0.10,
+) -> Optional["np.ndarray"]:
+    if frame is None or not isinstance(box, dict):
+        return None
+    fh, fw = frame.shape[:2]
+    try:
+        bx = float(box.get("x", 0))
+        by = float(box.get("y", 0))
+        bw = float(box.get("w", 0))
+        bh = float(box.get("h", 0))
+    except (TypeError, ValueError):
+        return None
+    if bw <= 0 or bh <= 0:
+        return None
+    pad_x = bw * pad_ratio
+    pad_y = bh * pad_ratio
+    x1 = max(0, min(fw, int(round(bx - pad_x))))
+    y1 = max(0, min(fh, int(round(by - pad_y))))
+    x2 = max(0, min(fw, int(round(bx + bw + pad_x))))
+    y2 = max(0, min(fh, int(round(by + bh + pad_y))))
+    if x2 - x1 < 4 or y2 - y1 < 4:
+        return None
+    crop = frame[y1:y2, x1:x2]
+    return crop if crop.size > 0 else None
+
+
+class SigLIPCropVerifier:
+    """Optional Stage-2 SigLIP embedding verifier for borderline logo hits."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._model: Any = None
+        self._preprocess: Any = None
+        self._tokenizer: Any = None
+        self._processor: Any = None
+        self._torch: Any = None
+        self._device: str = "cpu"
+        self._backend: str = "none"
+        self._failed: bool = False
+        self._ref_cache: dict[str, Any] = {}
+
+    @property
+    def backend_name(self) -> str:
+        if self._backend != "none":
+            return self._backend
+        if OPEN_CLIP_AVAILABLE:
+            return "open_clip"
+        if TRANSFORMERS_AVAILABLE:
+            return "transformers"
+        return "none"
+
+    def is_enabled(self) -> bool:
+        raw = os.environ.get("SPONSURF_SIGLIP_ENABLED", "true").strip().lower()
+        if raw in ("0", "false", "no", "off"):
+            return False
+        if self._failed:
+            return False
+        return bool(SIGLIP_AVAILABLE and PIL_AVAILABLE and NUMPY_AVAILABLE)
+
+    def _ensure_model(self) -> bool:
+        if self._model is not None:
+            return True
+        if not self.is_enabled():
+            return False
+        with self._lock:
+            if self._model is not None:
+                return True
+            if self._failed:
+                return False
+            try:
+                import torch  # type: ignore[import-not-found]
+
+                self._torch = torch
+                self._device = "cuda" if torch.cuda.is_available() else "cpu"
+                if OPEN_CLIP_AVAILABLE:
+                    import open_clip  # type: ignore[import-not-found]
+
+                    model_name = os.environ.get("SPONSURF_SIGLIP_MODEL", "ViT-B-16-SigLIP")
+                    pretrained = os.environ.get("SPONSURF_SIGLIP_PRETRAINED", "webli")
+                    model, _, preprocess = open_clip.create_model_and_transforms(
+                        model_name, pretrained=pretrained, device=self._device
+                    )
+                    model.eval()
+                    self._model = model
+                    self._preprocess = preprocess
+                    self._tokenizer = open_clip.get_tokenizer(model_name)
+                    self._backend = "open_clip"
+                    return True
+                if TRANSFORMERS_AVAILABLE:
+                    from transformers import AutoModel, AutoProcessor  # type: ignore[import-not-found]
+
+                    model_id = os.environ.get(
+                        "SPONSURF_SIGLIP_MODEL", "google/siglip-base-patch16-224"
+                    )
+                    local_only = os.environ.get("SPONSURF_OFFLINE", "") == "1"
+                    processor = AutoProcessor.from_pretrained(model_id, local_files_only=local_only)
+                    model = AutoModel.from_pretrained(model_id, local_files_only=local_only)
+                    model.to(self._device)
+                    model.eval()
+                    self._processor = processor
+                    self._model = model
+                    self._backend = "transformers"
+                    return True
+            except Exception as exc:
+                logger.warning("SigLIP verifier unavailable, disabling Stage-2 check: %s", exc)
+                self._failed = True
+                return False
+        return False
+
+    def _encode_image(self, crop_bgr: "np.ndarray") -> Optional[Any]:
+        if not PIL_AVAILABLE or crop_bgr is None or crop_bgr.size == 0:
+            return None
+        pil_img = Image.fromarray(np.ascontiguousarray(crop_bgr[:, :, ::-1]))
+        torch = self._torch
+        with torch.no_grad():
+            if self._backend == "open_clip":
+                tensor = self._preprocess(pil_img).unsqueeze(0).to(self._device)
+                feats = self._model.encode_image(tensor)
+            elif self._backend == "transformers":
+                inputs = self._processor(images=pil_img, return_tensors="pt").to(self._device)
+                feats = self._model.get_image_features(**inputs)
+            else:
+                return None
+            feats = feats / feats.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+            return feats[0].detach().cpu().numpy()
+
+    def _encode_text(self, prompt: str) -> Optional[Any]:
+        torch = self._torch
+        with torch.no_grad():
+            if self._backend == "open_clip":
+                tokens = self._tokenizer([prompt]).to(self._device)
+                feats = self._model.encode_text(tokens)
+            elif self._backend == "transformers":
+                inputs = self._processor(text=[prompt], padding="max_length", return_tensors="pt").to(self._device)
+                feats = self._model.get_text_features(**inputs)
+            else:
+                return None
+            feats = feats / feats.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+            return feats[0].detach().cpu().numpy()
+
+    def verify_crop(
+        self,
+        crop_bgr: Optional["np.ndarray"],
+        brand: dict[str, Any],
+        reference_logo_path: Optional[Path] = None,
+    ) -> dict[str, Any]:
+        """Verify a borderline logo crop via SigLIP similarity. Graceful no-op if disabled."""
+        if not self.is_enabled() or crop_bgr is None:
+            return {"verified": True, "score": 0.0, "backend": "none", "skipped": True}
+        if not self._ensure_model():
+            return {"verified": True, "score": 0.0, "backend": "none", "skipped": True}
+
+        try:
+            crop_emb = self._encode_image(crop_bgr)
+            if crop_emb is None:
+                return {"verified": True, "score": 0.0, "backend": self._backend, "skipped": True}
+
+            ref_emb = None
+            threshold = SIGLIP_TEXT_SIM_THRESHOLD
+            if reference_logo_path is not None and reference_logo_path.is_file():
+                cache_key = str(reference_logo_path.resolve())
+                ref_emb = self._ref_cache.get(cache_key)
+                if ref_emb is None:
+                    ref_bgr = _read_image_unchanged(reference_logo_path)
+                    if ref_bgr is not None:
+                        ref_emb = self._encode_image(ref_bgr)
+                        if ref_emb is not None:
+                            self._ref_cache[cache_key] = ref_emb
+                if ref_emb is not None:
+                    threshold = SIGLIP_IMAGE_SIM_THRESHOLD
+
+            if ref_emb is None:
+                brand_name = str(brand.get("name") or brand.get("id") or "sponsor")
+                prompt_key = f"text:{brand_name.lower()}"
+                ref_emb = self._ref_cache.get(prompt_key)
+                if ref_emb is None:
+                    ref_emb = self._encode_text(f"a logo of {brand_name}")
+                    if ref_emb is not None:
+                        self._ref_cache[prompt_key] = ref_emb
+
+            if ref_emb is None:
+                return {"verified": True, "score": 0.0, "backend": self._backend, "skipped": True}
+
+            sim = float(np.dot(crop_emb, ref_emb))
+            return {
+                "verified": sim >= threshold,
+                "score": round(_clamp01(sim), 4),
+                "backend": self._backend,
+                "skipped": False,
+            }
+        except Exception as exc:  # pragma: no cover - runtime safety
+            logger.warning("SigLIP crop verification failed, skipping: %s", exc)
+            self._failed = True
+            return {"verified": True, "score": 0.0, "backend": "none", "skipped": True}
+
+
+_SIGLIP_VERIFIER = SigLIPCropVerifier()
+
+
+class TemporalDetectionSmoother:
+    """Thread-safe consecutive-hit temporal smoother to eliminate strobe flicker."""
+
+    def __init__(self, min_hits: int = 2, window_sec: float = 5.0) -> None:
+        self._lock = threading.Lock()
+        self._min_hits = max(1, int(min_hits))
+        self._window_sec = float(window_sec)
+        self._sources: dict[str, dict[str, Any]] = {}
+
+    def reset_source(self, source_id: str) -> None:
+        with self._lock:
+            self._sources.pop(str(source_id), None)
+
+    def reset_all(self) -> None:
+        with self._lock:
+            self._sources.clear()
+
+    def filter_hits(
+        self,
+        source_id: str,
+        hits: dict[str, dict[str, Any]],
+        *,
+        now_ts: Optional[float] = None,
+        min_hits: Optional[int] = None,
+    ) -> tuple[dict[str, dict[str, Any]], list[str]]:
+        target_hits = max(1, int(min_hits if min_hits is not None else self._min_hits))
+        if target_hits <= 1:
+            return dict(hits), []
+
+        now = time.monotonic() if now_ts is None else float(now_ts)
+        src_key = str(source_id)
+        with self._lock:
+            state = self._sources.setdefault(src_key, {"frame_seq": 0, "brands": {}})
+            state["frame_seq"] += 1
+            seq = state["frame_seq"]
+            brand_states: dict[str, dict[str, Any]] = state["brands"]
+
+            confirmed: dict[str, dict[str, Any]] = {}
+            suppressed: list[str] = []
+
+            # Reset brands absent on this frame so [hit, miss, hit] never triggers
+            for bid in list(brand_states.keys()):
+                if bid not in hits:
+                    del brand_states[bid]
+
+            for bid, entry in hits.items():
+                prev = brand_states.get(bid)
+                if (
+                    prev is not None
+                    and prev["last_seq"] == seq - 1
+                    and (now - prev["last_ts"]) <= self._window_sec
+                ):
+                    streak = prev["streak"] + 1
+                else:
+                    streak = 1
+                brand_states[bid] = {"streak": streak, "last_seq": seq, "last_ts": now}
+                if streak >= target_hits:
+                    confirmed[bid] = entry
+                else:
+                    suppressed.append(bid)
+
+            return confirmed, suppressed
+
+
+temporal_smoother = TemporalDetectionSmoother(min_hits=2)
+
+
+def reset_temporal_smoother(source_id: Optional[str] = None) -> None:
+    """Reset temporal smoothing state for ``source_id`` or all sources."""
+    if source_id is None:
+        temporal_smoother.reset_all()
+    else:
+        temporal_smoother.reset_source(source_id)
 
 
 # --------------------------------------------------------------------------- #
@@ -1036,6 +1355,9 @@ def analyze_frame(
     detect_people: bool = True,
     evidence_only_on_hits: bool = False,
     band_uncertain: bool = False,
+    temporal_smoothing: Optional[bool] = None,
+    min_temporal_hits: int = 2,
+    now_ts: Optional[float] = None,
 ) -> dict[str, Any]:
     """Analyse a single frame (encoded image bytes or a BGR numpy array).
 
@@ -1096,22 +1418,23 @@ def analyze_frame(
     # 1) Logo matching (primary logo + learned positive templates) ----------
     t = time.perf_counter()
     logos_checked, logos_missing = 0, []
+    siglip_rejected = 0
     if run_logos and CV2_AVAILABLE and norm:
-        logo_jobs: list[tuple[dict[str, Any], list[tuple[dict[str, Any], bool]]]] = []
+        logo_jobs: list[tuple[dict[str, Any], list[tuple[dict[str, Any], bool, Optional[Path]]]]] = []
         for brand in norm:
-            brand_entries: list[tuple[dict[str, Any], bool]] = []
+            brand_entries: list[tuple[dict[str, Any], bool, Optional[Path]]] = []
             primary_path = _resolve_logo_path(brand)
             if primary_path is not None:
                 primary_entry = _load_logo_features(primary_path)
                 if primary_entry is not None:
-                    brand_entries.append((primary_entry, False))
+                    brand_entries.append((primary_entry, False, primary_path))
             learned_urls = (rules_by_brand.get(brand["id"], {}).get("positive_templates") or [])[:12]
             for tmpl_url in learned_urls:
                 tmpl_path = _resolve_template_path(tmpl_url)
                 if tmpl_path is not None:
                     tmpl_entry = _load_logo_features(tmpl_path)
                     if tmpl_entry is not None:
-                        brand_entries.append((tmpl_entry, True))
+                        brand_entries.append((tmpl_entry, True, tmpl_path))
             if not brand_entries:
                 logos_missing.append(brand["id"])
             else:
@@ -1123,7 +1446,8 @@ def analyze_frame(
                 logos_checked += 1
                 best_match: Optional[dict[str, Any]] = None
                 best_is_learned = False
-                for entry, is_learned in entries:
+                best_logo_path: Optional[Path] = None
+                for entry, is_learned, entry_path in entries:
                     match = _match_logo(entry, frame_pts, frame_des, frame.shape)
                     if not match:
                         continue
@@ -1134,6 +1458,7 @@ def analyze_frame(
                     if best_match is None or eff_conf > best_match["confidence"]:
                         best_match = {**match, "confidence": round(eff_conf, 4)}
                         best_is_learned = is_learned
+                        best_logo_path = entry_path
                 if not best_match:
                     continue
 
@@ -1142,6 +1467,35 @@ def analyze_frame(
                     cand_crop = _learning.crop_region(frame, best_match["box"])
                     if _learning.is_visually_suppressed(cand_crop, neg_hashes):
                         continue
+
+                siglip_meta: Optional[dict[str, Any]] = None
+                if (
+                    SIGLIP_MIN_CONF <= best_match["confidence"] <= SIGLIP_MAX_CONF
+                    and _SIGLIP_VERIFIER.is_enabled()
+                ):
+                    crop = _crop_with_padding(frame, best_match["box"])
+                    verdict = _SIGLIP_VERIFIER.verify_crop(
+                        crop, brand, reference_logo_path=best_logo_path
+                    )
+                    if not verdict.get("skipped", True):
+                        if not verdict.get("verified", True):
+                            siglip_rejected += 1
+                            continue
+                        s_score = float(verdict.get("score", 0.0))
+                        best_match["confidence"] = round(
+                            _clamp01(
+                                max(
+                                    best_match["confidence"],
+                                    0.5 * best_match["confidence"] + 0.5 * s_score,
+                                )
+                            ),
+                            4,
+                        )
+                        siglip_meta = {
+                            "verified": True,
+                            "score": round(s_score, 4),
+                            "backend": verdict.get("backend", "siglip"),
+                        }
 
                 band = (
                     _learning.classify_confidence(best_match["confidence"], is_learned_template=False)
@@ -1189,8 +1543,12 @@ def analyze_frame(
                         "inliers": best_match["inliers"],
                         "learned_template": best_is_learned,
                     }
+                    if siglip_meta is not None:
+                        h["meta"]["siglip"] = siglip_meta
     info["logos_checked"] = logos_checked
     info["logos_missing"] = logos_missing
+    if siglip_rejected:
+        info["siglip_rejected"] = siglip_rejected
     timings["logo_ms"] = round((time.perf_counter() - t) * 1000, 2)
 
     # 2) OCR keyword matching -----------------------------------------------
@@ -1253,6 +1611,33 @@ def analyze_frame(
     info["ocr_texts"] = ocr_texts[:50]
     timings["ocr_ms"] = round((time.perf_counter() - t) * 1000, 2)
 
+    # 2b) Optional 2-hit temporal smoothing to eliminate strobe flicker -----
+    use_smoothing = (
+        bool(temporal_smoothing)
+        if temporal_smoothing is not None
+        else os.environ.get("SPONSURF_TEMPORAL_SMOOTHING", "0").strip().lower()
+        in ("1", "true", "yes", "on")
+    )
+    if use_smoothing:
+        hits, suppressed_brands = temporal_smoother.filter_hits(
+            source_id, hits, now_ts=now_ts, min_hits=min_temporal_hits
+        )
+        if suppressed_brands:
+            suppressed_set = set(suppressed_brands)
+            boxes = [
+                bx
+                for bx in boxes
+                if not (
+                    bx.get("kind") in ("logo", "text")
+                    and bx.get("brand_id") in suppressed_set
+                )
+            ]
+        info["temporal_smoothing"] = {
+            "enabled": True,
+            "min_hits": max(1, int(min_temporal_hits)),
+            "suppressed_brands": suppressed_brands,
+        }
+
     # 3) People ---------------------------------------------------------------
     t = time.perf_counter()
     people = _detect_people(frame) if detect_people else []
@@ -1295,7 +1680,12 @@ def analyze_frame(
     if save_evidence and (not evidence_only_on_hits or detections or boxes or uncertain):
         t = time.perf_counter()
         header = f"SPONSURF | {source_id} | logos: {len(hits)} | people: {len(people)}"
-        url = _save_evidence(_annotate(frame, boxes, header), source_id)
+        evidence_frame = (
+            _privacy.blur_faces_and_heads(frame, boxes)
+            if (_privacy is not None and _privacy.is_gdpr_face_blur_enabled())
+            else frame
+        )
+        url = _save_evidence(_annotate(evidence_frame, boxes, header), source_id)
         result["evidence_url"] = url
         for det in detections:
             det["evidence_url"] = url
@@ -1440,7 +1830,12 @@ def analyze_video_file(
     if save_evidence and best is not None:
         _, frame, boxes, people_n = best
         header = f"SPONSURF | {source_id} | video best frame | people: {people_n}"
-        url = _save_evidence(_annotate(frame, boxes, header), source_id)
+        evidence_frame = (
+            _privacy.blur_faces_and_heads(frame, boxes)
+            if (_privacy is not None and _privacy.is_gdpr_face_blur_enabled())
+            else frame
+        )
+        url = _save_evidence(_annotate(evidence_frame, boxes, header), source_id)
         result["evidence_url"] = url
         result["boxes"] = boxes
         for det in detections:
@@ -1457,9 +1852,16 @@ __all__ = [
     "CV2_AVAILABLE",
     "DETECTION_KINDS",
     "HOG_AVAILABLE",
+    "OPEN_CLIP_AVAILABLE",
     "PIL_AVAILABLE",
     "RAPIDFUZZ_AVAILABLE",
     "RAPIDOCR_AVAILABLE",
+    "SIGLIP_AVAILABLE",
+    "SIGLIP_MAX_CONF",
+    "SIGLIP_MIN_CONF",
+    "SigLIPCropVerifier",
+    "TRANSFORMERS_AVAILABLE",
+    "TemporalDetectionSmoother",
     "analyze_frame",
     "analyze_video_file",
     "brand_terms",
@@ -1472,4 +1874,6 @@ __all__ = [
     "match_brands_in_text",
     "normalize_brand",
     "normalize_brands",
+    "reset_temporal_smoother",
+    "temporal_smoother",
 ]

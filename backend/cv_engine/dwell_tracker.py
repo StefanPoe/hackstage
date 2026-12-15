@@ -36,6 +36,9 @@ _MAX_LOST_SEC: float = 4.0
 _EXIT_GRACE_SEC: float = 4.0
 _MIN_IOU: float = 0.14
 _MAX_CENTROID_DIST: float = 0.18
+_MIN_APP_SIM: float = 0.45
+_REID_APP_THR: float = 0.65
+_HIST_GALLERY_MAX: int = 5
 _MIN_DT_SEC: float = 0.1
 _MAX_DT_SEC: float = 5.0
 _DWELL_EPS: float = 1e-9
@@ -273,6 +276,172 @@ def _cosine_similarity(hist_a: list[float], hist_b: list[float]) -> float:
     return max(0.0, min(1.0, dot))
 
 
+def histogram_similarity(hist_a: Sequence[float], hist_b: Sequence[float]) -> float:
+    """Compute BoT-SORT appearance similarity blending cosine and Bhattacharyya."""
+    if not hist_a or not hist_b or len(hist_a) != len(hist_b):
+        return 0.0
+    cos_sim = _cosine_similarity(list(hist_a), list(hist_b))
+    if any(v < 0.0 for v in hist_a) or any(v < 0.0 for v in hist_b):
+        return cos_sim
+    sum_a = sum(hist_a)
+    sum_b = sum(hist_b)
+    if sum_a <= 0.0 or sum_b <= 0.0:
+        return cos_sim
+    bhatt = sum(math.sqrt((a / sum_a) * (b / sum_b)) for a, b in zip(hist_a, hist_b))
+    return max(0.0, min(1.0, 0.5 * cos_sim + 0.5 * bhatt))
+
+
+def compute_appearance_hist(
+    frame_bgr: Any,
+    bbox: Sequence[float],
+    *,
+    normalized: bool = True,
+) -> Optional[list[float]]:
+    """Compute an L2-normalized 8x4 HSV torso appearance histogram from ``frame_bgr``."""
+    if cv2 is None or np is None or frame_bgr is None or len(bbox) != 4:
+        return None
+    fh, fw = frame_bgr.shape[:2]
+    if fh < 2 or fw < 2:
+        return None
+    bx, by, bw, bh = (float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3]))
+    if normalized:
+        bx *= fw
+        by *= fh
+        bw *= fw
+        bh *= fh
+    if bw <= 0.0 or bh <= 0.0:
+        return None
+    tx1 = max(0, min(fw, int(round(bx + 0.20 * bw))))
+    tx2 = max(0, min(fw, int(round(bx + 0.80 * bw))))
+    ty1 = max(0, min(fh, int(round(by + 0.20 * bh))))
+    ty2 = max(0, min(fh, int(round(by + 0.75 * bh))))
+    if tx2 - tx1 < 2 or ty2 - ty1 < 2:
+        return None
+    crop = frame_bgr[ty1:ty2, tx1:tx2]
+    if crop.size == 0:
+        return None
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    hist = cv2.calcHist([hsv], [0, 1], None, [8, 4], [0, 180, 0, 256])
+    flat = hist.flatten().astype(np.float32)
+    norm = float(np.linalg.norm(flat))
+    if norm <= 0.0:
+        return None
+    return [float(v) for v in (flat / norm).tolist()]
+
+
+def _track_appearance_similarity(
+    tr: dict[str, Any],
+    det_hist: Optional[list[float]],
+) -> Optional[float]:
+    if det_hist is None:
+        return None
+    sims: list[float] = []
+    tr_hist: Optional[list[float]] = tr.get("hist")
+    if tr_hist is not None and len(tr_hist) == len(det_hist):
+        sims.append(histogram_similarity(tr_hist, det_hist))
+    for g_hist in tr.get("hist_gallery") or ():
+        if g_hist is not None and len(g_hist) == len(det_hist):
+            sims.append(histogram_similarity(g_hist, det_hist))
+    return max(sims) if sims else None
+
+
+def _kalman_gate_distance(
+    tr: dict[str, Any],
+    pred_bbox: list[float],
+    det_bbox: list[float],
+) -> float:
+    """Normalized Kalman innovation distance between predicted track and detection."""
+    kf = tr.get("kf")
+    if kf is not None and np is not None:
+        try:
+            cov_pre = getattr(kf, "errorCovPre", None)
+            meas_cov = getattr(kf, "measurementNoiseCov", None)
+            if cov_pre is not None and meas_cov is not None:
+                px, py, pw, ph = pred_bbox
+                dx, dy, dw, dh = det_bbox
+                pcx, pcy = px + pw * 0.5, py + ph * 0.5
+                dcx, dcy = dx + dw * 0.5, dy + dh * 0.5
+                innov = [dcx - pcx, dcy - pcy, dw - pw, dh - ph]
+                s_diag = [
+                    max(1e-4, float(cov_pre[i, i]) + float(meas_cov[i, i]))
+                    for i in range(4)
+                ]
+                return math.sqrt(sum((v * v) / s for v, s in zip(innov, s_diag)))
+        except Exception:
+            pass
+    dist = _centroid_distance(pred_bbox, det_bbox)
+    diag = max(0.05, math.hypot(pred_bbox[2], pred_bbox[3]))
+    return (dist / diag) * 2.0
+
+
+def _linear_assignment(cost_matrix: list[list[float]]) -> list[tuple[int, int]]:
+    """Exact pure-Python Hungarian algorithm minimizing total cost."""
+    n_rows = len(cost_matrix)
+    if n_rows == 0:
+        return []
+    n_cols = len(cost_matrix[0])
+    if n_cols == 0:
+        return []
+
+    transposed = False
+    mat = cost_matrix
+    if n_rows > n_cols:
+        transposed = True
+        mat = [[cost_matrix[r][c] for r in range(n_rows)] for c in range(n_cols)]
+        n_rows, n_cols = n_cols, n_rows
+
+    u = [0.0] * (n_rows + 1)
+    v = [0.0] * (n_cols + 1)
+    p = [0] * (n_cols + 1)
+    way = [0] * (n_cols + 1)
+
+    for i in range(1, n_rows + 1):
+        p[0] = i
+        j0 = 0
+        minv = [float("inf")] * (n_cols + 1)
+        used = [False] * (n_cols + 1)
+        row_vals = mat[i - 1]
+        while True:
+            used[j0] = True
+            i0 = p[j0]
+            delta = float("inf")
+            j1 = 0
+            row_i0 = mat[i0 - 1] if i0 > 0 else row_vals
+            for j in range(1, n_cols + 1):
+                if not used[j]:
+                    cur = row_i0[j - 1] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j] = cur
+                        way[j] = j0
+                    if minv[j] < delta:
+                        delta = minv[j]
+                        j1 = j
+            for j in range(n_cols + 1):
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while True:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+            if j0 == 0:
+                break
+
+    pairs: list[tuple[int, int]] = []
+    for j in range(1, n_cols + 1):
+        if p[j] > 0:
+            r_idx = p[j] - 1
+            c_idx = j - 1
+            pairs.append((c_idx, r_idx) if transposed else (r_idx, c_idx))
+    pairs.sort()
+    return pairs
+
+
 def _parse_detection(idx: int, box: Any) -> Optional[_Detection]:
     if not isinstance(box, dict):
         return None
@@ -310,6 +479,8 @@ class DwellTracker:
         exit_grace_sec: float = _EXIT_GRACE_SEC,
         iou_thr: float = _MIN_IOU,
         dist_thr: float = _MAX_CENTROID_DIST,
+        min_app_sim: float = _MIN_APP_SIM,
+        reid_app_thr: float = _REID_APP_THR,
     ) -> None:
         self._lock = threading.Lock()
         self._sources: dict[str, dict[str, Any]] = {}
@@ -319,6 +490,8 @@ class DwellTracker:
         self._exit_grace_sec = float(exit_grace_sec)
         self._iou_thr = float(iou_thr)
         self._dist_thr = float(dist_thr)
+        self._min_app_sim = float(min_app_sim)
+        self._reid_app_thr = float(reid_app_thr)
 
     def _get_source_state(self, source_id: str) -> dict[str, Any]:
         state = self._sources.get(source_id)
@@ -374,38 +547,72 @@ class DwellTracker:
         tracks: dict[int, dict[str, Any]],
         pred_bboxes: dict[int, list[float]],
         dets: Sequence[_Detection],
+        *,
+        mode: str = "active",
     ) -> tuple[dict[int, int], set[int]]:
-        """Greedy bipartite matching returning (det_idx -> track_id, matched_track_ids)."""
-        candidates: list[tuple[float, int, int]] = []
-        for tid in track_ids:
+        """BoT-SORT optimal bipartite matching returning (det_idx -> track_id, matched_track_ids)."""
+        if not track_ids or not dets:
+            return {}, set()
+
+        tids = list(track_ids)
+        det_list = list(dets)
+        invalid_cost = 1e6
+        cost_matrix: list[list[float]] = []
+
+        for tid in tids:
             tr = tracks[tid]
             tr_bbox = pred_bboxes[tid]
-            tr_hist: Optional[list[float]] = tr.get("hist")
-            for det in dets:
+            missed = int(tr.get("missed_frames", 0))
+            if mode == "reid":
+                dist_gate = min(0.36, self._dist_thr * (1.0 + 0.25 * min(max(missed, 1), 4)))
+                kalman_gate_limit = 6.0
+            else:
+                dist_gate = self._dist_thr
+                kalman_gate_limit = 4.0
+
+            row: list[float] = []
+            for det in det_list:
                 iou = _compute_iou(tr_bbox, det.bbox)
                 dist = _centroid_distance(tr_bbox, det.bbox)
-                if iou < self._iou_thr and dist > self._dist_thr:
-                    continue
-                if (
-                    tr_hist is not None
-                    and det.hist is not None
-                    and len(tr_hist) == len(det.hist)
-                ):
-                    app_sim = _cosine_similarity(tr_hist, det.hist)
-                else:
-                    app_sim = 0.5
-                dist_score = max(0.0, 1.0 - dist / self._dist_thr) * 0.35
-                score = iou + dist_score + app_sim * 0.25
-                candidates.append((score, tid, det.idx))
+                kalman_gate = _kalman_gate_distance(tr, tr_bbox, det.bbox)
 
-        candidates.sort(key=lambda item: (-item[0], item[1], item[2]))
+                spatial_ok = (iou >= self._iou_thr) or (
+                    dist <= dist_gate and kalman_gate <= kalman_gate_limit
+                )
+                if not spatial_ok:
+                    row.append(invalid_cost)
+                    continue
+
+                app_sim = _track_appearance_similarity(tr, det.hist)
+                if app_sim is not None:
+                    min_sim = self._reid_app_thr if mode == "reid" else self._min_app_sim
+                    if app_sim < min_sim:
+                        row.append(invalid_cost)
+                        continue
+                    dist_score = max(0.0, 1.0 - dist / max(1e-6, dist_gate))
+                    if mode == "reid":
+                        sim_score = 0.60 * app_sim + 0.20 * iou + 0.20 * dist_score
+                    else:
+                        sim_score = 0.45 * iou + 0.20 * dist_score + 0.35 * app_sim
+                else:
+                    if mode == "reid" and iou < self._iou_thr and dist > self._dist_thr:
+                        row.append(invalid_cost)
+                        continue
+                    dist_score = max(0.0, 1.0 - dist / max(1e-6, dist_gate))
+                    sim_score = 0.65 * iou + 0.35 * dist_score
+
+                row.append(max(0.0, 1.5 - sim_score))
+            cost_matrix.append(row)
+
         matched_tracks: set[int] = set()
         matched_dets: dict[int, int] = {}
-        for _score, tid, det_idx in candidates:
-            if tid in matched_tracks or det_idx in matched_dets:
+        for r_idx, c_idx in _linear_assignment(cost_matrix):
+            if cost_matrix[r_idx][c_idx] >= invalid_cost * 0.5:
                 continue
+            tid = tids[r_idx]
+            det = det_list[c_idx]
             matched_tracks.add(tid)
-            matched_dets[det_idx] = tid
+            matched_dets[det.idx] = tid
         return matched_dets, matched_tracks
 
     def update(
@@ -455,24 +662,67 @@ class DwellTracker:
             for tid in stale_ids:
                 del tracks[tid]
 
-            # Predict Kalman state for all remaining active tracks
+            # Dampen velocity for lost/occluded tracks so they don't drift away
+            for tr in tracks.values():
+                if tr.get("missed_frames", 0) >= 1 and tr.get("kf") is not None:
+                    try:
+                        tr["kf"].statePost[4:, 0] *= 0.80
+                    except Exception:
+                        pass
+
+            # Predict Kalman state for all remaining active/lost tracks
             pred_bboxes: dict[int, list[float]] = {
                 tid: _predict_bbox(tr) for tid, tr in tracks.items()
             }
 
-            # Stage 1: match high-confidence detections against all active tracks
+            active_track_ids = [
+                tid for tid, tr in tracks.items() if tr.get("missed_frames", 0) == 0
+            ]
+            lost_track_ids = [
+                tid for tid, tr in tracks.items() if tr.get("missed_frames", 0) >= 1
+            ]
+
+            # Stage 1: match high-confidence detections against active tracks
             matched_dets, matched_tracks = self._match_stage(
-                list(tracks.keys()), tracks, pred_bboxes, high_dets
+                active_track_ids, tracks, pred_bboxes, high_dets, mode="active"
             )
 
-            # Stage 2: match low-confidence detections against unmatched tracks
-            unmatched_tracks = [tid for tid in tracks if tid not in matched_tracks]
-            if unmatched_tracks and low_dets:
+            # Stage 2: ByteTrack recovery — match low-conf dets against remaining active tracks
+            unmatched_active = [tid for tid in active_track_ids if tid not in matched_tracks]
+            if unmatched_active and low_dets:
                 stage2_dets, stage2_tracks = self._match_stage(
-                    unmatched_tracks, tracks, pred_bboxes, low_dets
+                    unmatched_active, tracks, pred_bboxes, low_dets, mode="low"
                 )
                 matched_dets.update(stage2_dets)
                 matched_tracks.update(stage2_tracks)
+
+            # Stage 3: BoT-SORT Re-ID — match lost/occluded tracks against remaining detections
+            if lost_track_ids:
+                reid_pool = [
+                    d
+                    for d in (high_dets + (low_dets if allow_low_spawn else []))
+                    if d.idx not in matched_dets
+                ]
+                if reid_pool:
+                    stage3_dets, stage3_tracks = self._match_stage(
+                        lost_track_ids, tracks, pred_bboxes, reid_pool, mode="reid"
+                    )
+                    matched_dets.update(stage3_dets)
+                    matched_tracks.update(stage3_tracks)
+
+            # Mark tracks that were not matched this frame as lost
+            for tid, tr in tracks.items():
+                if tid not in matched_tracks:
+                    tr["missed_frames"] = int(tr.get("missed_frames", 0)) + 1
+                    tr["state"] = "lost"
+
+            # Identify crowded/overlapping detections so occluder colors don't pollute histograms
+            crowded_det_indices: set[int] = set()
+            for i in range(len(detections)):
+                for j in range(i + 1, len(detections)):
+                    if _compute_iou(detections[i].bbox, detections[j].bbox) >= 0.35:
+                        crowded_det_indices.add(detections[i].idx)
+                        crowded_det_indices.add(detections[j].idx)
 
             tracked_people: list[dict[str, Any]] = []
             in_perimeter_count = 0
@@ -492,6 +742,9 @@ class DwellTracker:
                         "bbox": list(det.bbox),
                         "kf": _make_kalman(nx + nw * 0.5, ny + nh * 0.5, nw, nh),
                         "hist": det.hist,
+                        "hist_gallery": [det.hist] if det.hist is not None else [],
+                        "missed_frames": 0,
+                        "state": "tracked",
                         "last_seen": now,
                         "last_in_zone_ts": None,
                         "dwell_sec": 0.0,
@@ -503,8 +756,10 @@ class DwellTracker:
                     tr = tracks[tid]
                     tr["bbox"] = list(det.bbox)
                     tr["last_seen"] = now
+                    tr["missed_frames"] = 0
+                    tr["state"] = "tracked"
                     _correct_kalman(tr.get("kf"), det.bbox)
-                    if det.hist is not None:
+                    if det.hist is not None and det.idx not in crowded_det_indices:
                         prev_hist = tr.get("hist")
                         if prev_hist is not None and len(prev_hist) == len(det.hist):
                             blended = [
@@ -513,6 +768,10 @@ class DwellTracker:
                             tr["hist"] = _normalize_hist(blended)
                         else:
                             tr["hist"] = det.hist
+                        gallery: list[list[float]] = tr.setdefault("hist_gallery", [])
+                        gallery.append(det.hist)
+                        if len(gallery) > _HIST_GALLERY_MAX:
+                            del gallery[0 : len(gallery) - _HIST_GALLERY_MAX]
 
                 nx, ny, nw, nh = det.bbox
                 fx = nx + nw * 0.5
