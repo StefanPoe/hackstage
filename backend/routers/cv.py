@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 import database
+from services import status_engine
 from schemas import (
     DEFAULT_PERIMETER,
     DetectionEvent,
@@ -1702,6 +1703,7 @@ async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> Med
         ).fetchone()
         if existing is None:
             raise HTTPException(status_code=404, detail="Media source not found")
+        prev_state = existing["state"]
 
         fields_set = payload.model_fields_set
         updates: list[str] = []
@@ -1779,6 +1781,15 @@ async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> Med
         conn.close()
 
     stream_worker.sync(source)
+    if prev_state == "live" and source.state == "error":
+        await asyncio.to_thread(
+            status_engine.notify_camera_offline,
+            source.id,
+            source.name,
+            reason="state_changed",
+            state=source.state,
+            brand_id=source.brand_id,
+        )
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
     return source
 
@@ -1825,6 +1836,7 @@ async def update_source_state(
         ).fetchone()
         if existing is None:
             raise HTTPException(status_code=404, detail="Media source not found")
+        prev_state = existing["state"]
 
         now_iso = _utc_now_iso()
         if payload.fps is not None:
@@ -1852,6 +1864,15 @@ async def update_source_state(
             pass
 
     stream_worker.sync(source)
+    if prev_state == "live" and source.state == "error":
+        await asyncio.to_thread(
+            status_engine.notify_camera_offline,
+            source.id,
+            source.name,
+            reason="state_changed",
+            state=source.state,
+            brand_id=source.brand_id,
+        )
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
     return source
 
@@ -1900,6 +1921,15 @@ async def update_source_perimeter(
         conn.close()
 
     stream_worker.sync(source)
+    if prev_state == "live" and source.state == "error":
+        await asyncio.to_thread(
+            status_engine.notify_camera_offline,
+            source.id,
+            source.name,
+            reason="state_changed",
+            state=source.state,
+            brand_id=source.brand_id,
+        )
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
     return source
 
