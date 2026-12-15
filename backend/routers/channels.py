@@ -28,7 +28,7 @@ from schemas import (
     MediaSource,
     SocialCapture,
 )
-from services import status_engine, stream_worker
+from services import status_engine, stream_worker, tenancy
 from ws_manager import broadcaster
 
 router = APIRouter(tags=["channels"])
@@ -1048,7 +1048,9 @@ async def assign_brand_cctvs(brand_id: str, payload: BrandCctvAssignment) -> dic
         conn.commit()
         from routers.cv import _fetch_source
 
-        for sid in valid_ids.intersection(stream_worker.workers):
+        for sid in valid_ids:
+            if not stream_worker.get_worker(sid):
+                continue
             if source := _fetch_source(conn, sid):
                 stream_worker.sync(source)
     finally:
@@ -1096,6 +1098,12 @@ async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
         assigned_cctv_ids = [r["source_id"] for r in assigned_rows]
         assigned_set = set(assigned_cctv_ids)
         cctv_sources = [s for s in all_cctv_sources if s.id in assigned_set]
+
+        if (tenancy.principal.get() or {}).get("role") == "sponsor":
+            cctv_sources = [s.model_copy(update={"url": None, "webrtc_url": None, "mjpeg_url": None})
+                            for s in cctv_sources]
+            all_cctv_sources = cctv_sources
+            assigned_cctv_ids = [s.id for s in cctv_sources]
 
         det_rows = conn.execute(
             """

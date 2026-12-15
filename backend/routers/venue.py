@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from database import get_connection, init_db
+from services.quota import admit
 
 router = APIRouter(prefix="/api/venue", tags=["venue"])
 
@@ -304,6 +305,8 @@ async def update_venue_camera(camera_id: str, payload: VenueCameraUpsert) -> Ven
         # Keep linked media_sources state in sync when organizer toggles status
         if source_id and payload.status is not None:
             mapped_state = "live" if payload.status == "live" else "paused"
+            if mapped_state == "live":
+                admit(conn, source_id=source_id)
             conn.execute("UPDATE media_sources SET state = ? WHERE id = ?", (mapped_state, source_id))
 
         conn.commit()

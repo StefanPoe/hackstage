@@ -87,7 +87,7 @@ DEFAULT_APIFY_PROXY_URL = "https://sponsurf-apify-proxy.stefanpoenaru111.workers
 
 
 def _evidence_dir() -> Path:
-    path = Path(getattr(_database, "EVIDENCE_DIR", _DEFAULT_EVIDENCE_DIR))
+    path = _database.media_dir(_database.EVIDENCE_DIR) if _database else _DEFAULT_EVIDENCE_DIR
     path.mkdir(parents=True, exist_ok=True)
     return path
 

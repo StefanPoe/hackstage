@@ -1,6 +1,7 @@
 import os
 import re
 import sqlite3
+from services import tenancy
 from pathlib import Path
 
 DB_DIR = Path(__file__).resolve().parent / "data"
@@ -100,15 +101,24 @@ class PostgresConnection:
 Connection = sqlite3.Connection | PostgresConnection
 
 
-def get_connection() -> Connection:
+def media_dir(path: Path) -> Path:
+    return path if tenancy.tenant.get() == "default" else path / tenancy.namespace()
+
+
+def get_connection(*, central=False) -> Connection:
     DB_DIR.mkdir(parents=True, exist_ok=True)
     LOGOS_DIR.mkdir(parents=True, exist_ok=True)
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     DEMO_CCTV_DIR.mkdir(parents=True, exist_ok=True)
+    scoped = not central and tenancy.tenant.get() != "default"
     if url := os.getenv("DATABASE_URL"):
-        return PostgresConnection(url)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+        conn = PostgresConnection(url)
+        if scoped:
+            conn.execute(f"SET search_path TO {tenancy.namespace()}")
+        return conn
+    path = DB_PATH.with_name(tenancy.namespace() + ".db") if scoped else DB_PATH
+    conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.execute("PRAGMA foreign_keys=ON;")
@@ -124,18 +134,41 @@ def _ensure_column(conn: Connection, table: str, column: str, definition: str) -
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
-_initialized_url = None
+_initialized = set()
 
 
 def init_db() -> None:
     # Many existing request handlers call init_db. Avoid repeated exclusive
     # ALTER TABLE locks once this process has migrated the PostgreSQL database.
-    global _initialized_url
     url = os.getenv("DATABASE_URL")
-    if url and url == _initialized_url:
+    key = (url, tenancy.tenant.get())
+    if url and key in _initialized:
         return
     conn = get_connection()
     try:
+        if url and tenancy.tenant.get() != "default":
+            conn.execute(f"CREATE SCHEMA IF NOT EXISTS {tenancy.namespace()}")
+        if tenancy.tenant.get() == "default":
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS tenants (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                    max_cameras INTEGER CHECK (max_cameras >= 0),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK (role IN ('organizer','sponsor')),
+                    tenant_id TEXT NOT NULL REFERENCES tenants(id),
+                    brand_id TEXT,
+                    CHECK (role != 'sponsor' OR brand_id IS NOT NULL)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS users_email_ci ON users (LOWER(email));
+            """)
+            conn.execute(
+                "INSERT INTO tenants (id,name,max_cameras) VALUES ('default','Default',?) "
+                "ON CONFLICT(id) DO NOTHING", (tenancy.default_limit(),)
+            )
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS brands (
@@ -333,10 +366,12 @@ def init_db() -> None:
         _ensure_column(conn, "media_sources", "role", "TEXT NOT NULL DEFAULT 'stand'")
         _ensure_column(conn, "media_sources", "webrtc_url", "TEXT")
         _ensure_column(conn, "media_sources", "mjpeg_url", "TEXT")
-        _seed_default_demo_cctvs(conn)
-        _seed_default_youtube_livestream(conn)
+        if tenancy.tenant.get() == "default" and not tenancy.enabled() and tenancy.default_limit() is None:
+            _seed_default_demo_cctvs(conn)
+            _seed_default_youtube_livestream(conn)
         conn.commit()
-        _initialized_url = url
+        if url:
+            _initialized.add(key)
     finally:
         conn.close()
 

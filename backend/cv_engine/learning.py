@@ -229,13 +229,13 @@ def save_detection_crop(
     box: dict[str, Any],
     prefix: str = "crop",
 ) -> Optional[str]:
-    """Save a cropped region JPEG into database.EVIDENCE_DIR and return /media/evidence/... URL."""
+    """Save a cropped region JPEG into the tenant evidence directory and return /media/evidence/... URL."""
     crop = crop_region(frame_bgr, box)
     if crop is None:
         return None
-    database.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+    database.media_dir(database.EVIDENCE_DIR).mkdir(parents=True, exist_ok=True)
     filename = f"{prefix}_{uuid.uuid4().hex[:12]}.jpg"
-    out_path = database.EVIDENCE_DIR / filename
+    out_path = database.media_dir(database.EVIDENCE_DIR) / filename
 
     if CV2_AVAILABLE:
         try:

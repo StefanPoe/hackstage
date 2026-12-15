@@ -33,7 +33,7 @@ def _http(exc: engine.StatusError) -> HTTPException:
 def _remove_logo_file(logo_url: Optional[str]) -> None:
     if not logo_url or not logo_url.startswith("/media/logos/"):
         return
-    target = database.LOGOS_DIR / Path(logo_url).name
+    target = database.media_dir(database.LOGOS_DIR) / Path(logo_url).name
     try:
         target.unlink(missing_ok=True)
     except OSError:
@@ -141,13 +141,13 @@ async def upload_brand_logo(brand_id: str, file: UploadFile = File(...)) -> dict
     if len(data) > MAX_LOGO_BYTES:
         raise HTTPException(status_code=413, detail="Logo exceeds 5 MB limit")
 
-    database.LOGOS_DIR.mkdir(parents=True, exist_ok=True)
+    database.media_dir(database.LOGOS_DIR).mkdir(parents=True, exist_ok=True)
     filename = f"{brand_id}-{uuid.uuid4().hex[:8]}{ext}"
-    (database.LOGOS_DIR / filename).write_bytes(data)
+    (database.media_dir(database.LOGOS_DIR) / filename).write_bytes(data)
     try:
         brand, previous = engine.set_brand_logo(brand_id, filename)
     except engine.StatusError as exc:
-        (database.LOGOS_DIR / filename).unlink(missing_ok=True)
+        (database.media_dir(database.LOGOS_DIR) / filename).unlink(missing_ok=True)
         raise _http(exc)
     _remove_logo_file(previous)
     await broadcaster.broadcast(

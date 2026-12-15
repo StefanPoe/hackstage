@@ -1,0 +1,154 @@
+"""Central identity store and fail-closed authorization for API, media and events."""
+import os
+import secrets
+import time
+import uuid
+from contextlib import closing
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers
+
+import database
+from services import tenancy
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+_hasher = PasswordHasher()
+_local_key = secrets.token_bytes(32)
+_USER = "SELECT id,email,role,tenant_id,brand_id FROM users WHERE id = ?"
+
+
+def signing_key():
+    key = os.getenv("SPONSURF_JWT_SECRET")
+    if not key and tenancy.environment() not in {"pilot", "prod", "production"}:
+        return _local_key
+    if not key or len(key.encode()) < 32:
+        raise RuntimeError("Set SPONSURF_JWT_SECRET to at least 32 random bytes")
+    return key
+
+
+def seed():
+    if tenancy.enabled():
+        signing_key()
+    with closing(database.get_connection(central=True)) as conn:
+        conn.execute("UPDATE tenants SET max_cameras = ? WHERE id = 'default'", (tenancy.default_limit(),))
+        for prefix, role in (("ADMIN", "organizer"), ("SPONSOR", "sponsor")):
+            email = os.getenv(f"SPONSURF_{prefix}_EMAIL", "").strip().lower()
+            password = os.getenv(f"SPONSURF_{prefix}_PASSWORD")
+            if not email or not password:
+                continue
+            if conn.execute("SELECT id FROM users WHERE LOWER(email)=?", (email,)).fetchone():
+                continue
+            brand = None
+            if role == "sponsor":
+                brand = os.getenv("SPONSURF_SPONSOR_BRAND_ID", "").strip()
+                if not brand:
+                    raise RuntimeError("Set SPONSURF_SPONSOR_BRAND_ID for the seed sponsor")
+                conn.execute("INSERT INTO brands (id,name) VALUES (?,?) ON CONFLICT(id) DO NOTHING",
+                             (brand, brand))
+            conn.execute(
+                "INSERT INTO users (id,email,password_hash,role,tenant_id,brand_id) "
+                "VALUES (?,?,?,?,'default',?) ON CONFLICT DO NOTHING",
+                (uuid.uuid4().hex, email, _hasher.hash(password), role, brand),
+            )
+        conn.commit()
+
+
+class Login(BaseModel):
+    email: str = Field(max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+@router.post("/login")
+def login(payload: Login):
+    with closing(database.get_connection(central=True)) as conn:
+        row = conn.execute("SELECT id,email,role,tenant_id,brand_id,password_hash FROM users WHERE LOWER(email) = ?",
+                           (payload.email.strip().lower(),)).fetchone()
+    user = dict(row) if row else {}
+    try:
+        if not user:
+            _hasher.hash(payload.password)
+            raise HTTPException(401, "Invalid email or password")
+        _hasher.verify(user.pop("password_hash"), payload.password)
+    except (InvalidHashError, VerificationError):
+        raise HTTPException(401, "Invalid email or password") from None
+    now = int(time.time())
+    token = jwt.encode({"sub": user["id"], "iat": now, "exp": now + 28800},
+                       signing_key(), algorithm="HS256")
+    return {"access_token": token, "user": user}
+
+
+@router.get("/me")
+async def me():
+    return tenancy.principal.get()
+
+
+def authenticate(header):
+    if not header and not tenancy.enabled():
+        return dict(id="local", email="local@localhost", role="organizer", tenant_id="default", brand_id=None)
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() == "bearer":
+        try:
+            claims = jwt.decode(token, signing_key(), algorithms=["HS256"], options={"require": ["sub", "exp"]})
+            with closing(database.get_connection(central=True)) as conn:
+                row = conn.execute(_USER, (claims["sub"],)).fetchone()
+            if row:
+                return dict(row)
+        except jwt.InvalidTokenError:
+            pass
+    raise HTTPException(401, "Missing, invalid or expired access token")
+
+
+def sponsor_read(path, brand):
+    if path == "/api/auth/me":
+        return True
+    if not brand:
+        return False
+    if path in {f"/api/brands/{brand}/mini-dash", f"/api/status/brands/{brand}/report.csv",
+                f"/api/status/brands/{brand}/report.pdf"}:
+        return True
+    with closing(database.get_connection()) as conn:
+        if path.startswith("/media/logos/"):
+            return conn.execute("SELECT 1 FROM brands WHERE id=? AND logo_url=?", (brand, path)).fetchone()
+        if path.startswith("/media/evidence/"):
+            return conn.execute("SELECT 1 FROM detection_events WHERE brand_id=? AND evidence_url=?",
+                                (brand, path)).fetchone()
+    return False
+
+
+class AccessControl:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "").rstrip("/")
+        if (scope["type"] not in ("http", "websocket") or
+                not path.startswith(("/api/", "/media/", "/ws/")) or
+                path in ("/api/auth/login", "/api/health")):
+            return await self.app(scope, receive, send)
+        header = Headers(scope=scope).get("authorization", "")
+        try:
+            user = await run_in_threadpool(authenticate, header)
+        except HTTPException as exc:
+            if scope["type"] == "websocket":
+                return await send({"type": "websocket.close", "code": 4401})
+            return await JSONResponse({"detail": exc.detail}, 401,
+                                      headers={"WWW-Authenticate": "Bearer"})(scope, receive, send)
+        identity = tenancy.principal.set(user)
+        context = tenancy.tenant.set(user["tenant_id"])
+        try:
+            if user["role"] == "sponsor":
+                if scope["type"] == "websocket":
+                    return await send({"type": "websocket.close", "code": 4403})
+                if scope["method"] != "GET" or not await run_in_threadpool(sponsor_read, path, user["brand_id"]):
+                    return await JSONResponse({"detail": "Read-only access to your assigned brand only"},
+                                              403)(scope, receive, send)
+            await self.app(scope, receive, send)
+        finally:
+            tenancy.tenant.reset(context)
+            tenancy.principal.reset(identity)

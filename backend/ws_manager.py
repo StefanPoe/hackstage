@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any
 from fastapi import WebSocket
+from services.tenancy import tenant
 
 
 class EventBroadcaster:
@@ -11,6 +12,7 @@ class EventBroadcaster:
 
     async def connect(self, websocket: WebSocket) -> None:
         await websocket.accept()
+        websocket.state.tenant = tenant.get()
         self._connections.add(websocket)
         await websocket.send_json(
             {
@@ -31,6 +33,8 @@ class EventBroadcaster:
         }
         stale: list[WebSocket] = []
         for ws in list(self._connections):
+            if ws.state.tenant != tenant.get():
+                continue
             try:
                 await ws.send_json(message)
             except Exception:
