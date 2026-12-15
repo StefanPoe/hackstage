@@ -63,6 +63,33 @@ export interface TestStreamResponse {
   error: string | null;
 }
 
+export interface QuotaStatus {
+  used: number;
+  max_cameras: number | null;
+  can_add: boolean;
+}
+
+export type UserRole = "organizer" | "sponsor" | "admin";
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: UserRole;
+  tenant_id?: string | null;
+  brand_id?: string | null;
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type?: string;
+  user: AuthUser;
+}
+
 export interface TrackedPersonOverlay {
   track_id: number;
   bbox: [number, number, number, number];

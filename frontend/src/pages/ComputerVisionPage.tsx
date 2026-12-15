@@ -9,11 +9,13 @@ import {
   Check,
   ExternalLink,
   Eye,
+  Lock,
   Monitor,
   Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   Video,
@@ -26,6 +28,7 @@ import type {
   DetectionEvent,
   DetectionKind,
   MediaSource,
+  QuotaStatus,
   SourceState,
   SourceType,
   TestStreamResponse,
@@ -202,6 +205,8 @@ export function ComputerVisionPage() {
   const [brands, setBrands] = useState<BrandProgress[]>([]);
   const [sources, setSources] = useState<MediaSource[]>([]);
   const [detections, setDetections] = useState<DetectionEvent[]>([]);
+  const [quota, setQuota] = useState<QuotaStatus | null>(null);
+  const [quotaNotice, setQuotaNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [wsLive, setWsLive] = useState(false);
 
@@ -252,15 +257,31 @@ export function ComputerVisionPage() {
   const [editTestResult, setEditTestResult] =
     useState<TestStreamResponse | null>(null);
 
+  const fetchQuota = useCallback(async () => {
+    try {
+      const res = await fetch("/api/cv/sources/quota");
+      if (res.ok) {
+        const qData = (await res.json()) as QuotaStatus;
+        setQuota(qData);
+      } else if (res.status === 404) {
+        setQuota(null);
+      }
+    } catch {
+      // Keep existing quota state if unreachable
+    }
+  }, []);
+
   // Fetch all CV & brand data
   const fetchAll = useCallback(async () => {
     try {
-      const [statusRes, sourcesRes, detectionsRes, brandsRes] = await Promise.all([
-        fetch("/api/cv/status"),
-        fetch("/api/cv/sources"),
-        fetch("/api/cv/detections?limit=60"),
-        fetch("/api/status/brands"),
-      ]);
+      const [statusRes, sourcesRes, detectionsRes, brandsRes, quotaRes] =
+        await Promise.all([
+          fetch("/api/cv/status"),
+          fetch("/api/cv/sources"),
+          fetch("/api/cv/detections?limit=60"),
+          fetch("/api/status/brands"),
+          fetch("/api/cv/sources/quota"),
+        ]);
 
       if (statusRes.ok) {
         const sData = (await statusRes.json()) as CvStatusResponse;
@@ -277,6 +298,15 @@ export function ComputerVisionPage() {
       if (brandsRes.ok) {
         const bData = (await brandsRes.json()) as BrandProgress[];
         setBrands(bData);
+      }
+      if (quotaRes.ok) {
+        const qData = (await quotaRes.json()) as QuotaStatus;
+        setQuota(qData);
+        if (qData.can_add) {
+          setQuotaNotice(null);
+        }
+      } else if (quotaRes.status === 404) {
+        setQuota(null);
       }
     } catch {
       // Keep existing UI state if backend is momentarily unreachable
@@ -341,6 +371,7 @@ export function ComputerVisionPage() {
               copy[idx] = updated;
               return copy;
             });
+            void fetchQuota();
           } else if (msg.type === "cv.source_deleted") {
             const deletedId = msg.payload["source_id"];
             if (typeof deletedId === "string") {
@@ -349,6 +380,7 @@ export function ComputerVisionPage() {
                 prev.filter((d) => d.source_id !== deletedId),
               );
             }
+            void fetchQuota();
           }
         } catch {
           // Ignore malformed payloads
@@ -373,7 +405,7 @@ export function ComputerVisionPage() {
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       ws?.close();
     };
-  }, []);
+  }, [fetchQuota]);
 
   // Close modals on Escape key
   useEffect(() => {
@@ -434,8 +466,19 @@ export function ComputerVisionPage() {
     }
   };
 
+  const isQuotaFull =
+    quota !== null &&
+    (!quota.can_add ||
+      (quota.max_cameras !== null && quota.used >= quota.max_cameras));
+
   // Add New CCTV Camera modal handlers
   const openAddCameraModal = () => {
+    if (isQuotaFull) {
+      setQuotaNotice(
+        `Pilot camera limit reached (${quota?.used ?? 0} / ${quota?.max_cameras ?? 5} slots). Turn off a camera or upgrade your plan to add more.`,
+      );
+      return;
+    }
     setNewCamName("");
     setNewCamDescription("");
     setNewCamUrl("webcam://local-browser");
@@ -485,6 +528,9 @@ export function ComputerVisionPage() {
       const data = (await res.json()) as MediaSource & { detail?: string };
       if (!res.ok) {
         setNewCamError(data.detail || "Failed to create camera source.");
+        if (res.status === 403) {
+          void fetchQuota();
+        }
         return;
       }
       setSources((prev) => {
@@ -506,7 +552,14 @@ export function ComputerVisionPage() {
   const handleToggleCameraSwitch = async (cam: MediaSource) => {
     const isLive = cam.state === "live";
     const nextState: SourceState = isLive ? "idle" : "live";
+    if (!isLive && isQuotaFull) {
+      setQuotaNotice(
+        `Pilot camera limit reached (${quota?.used ?? 0} / ${quota?.max_cameras ?? 5} slots). Turn off an active camera or upgrade your plan to activate "${cam.name}".`,
+      );
+      return;
+    }
     setBusySourceId(cam.id);
+    setQuotaNotice(null);
     try {
       const res = await fetch(
         `/api/cv/sources/${encodeURIComponent(cam.id)}/state`,
@@ -520,6 +573,15 @@ export function ComputerVisionPage() {
         const updated = (await res.json()) as MediaSource;
         setSources((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        await fetchAll();
+      } else if (res.status === 403) {
+        const errData = (await res.json().catch(() => ({}))) as {
+          detail?: string;
+        };
+        setQuotaNotice(
+          errData.detail ||
+            "Pilot camera slot limit reached. Turn off another camera or upgrade your plan.",
         );
         await fetchAll();
       }
@@ -858,7 +920,7 @@ export function ComputerVisionPage() {
       <section className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
         {/* Fleet Control Room Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Monitor className="h-4 w-4 text-[#B8B8BE]" strokeWidth={1.5} />
             <span className="text-xs font-medium text-[#F8F8F8]">
               Active Sources — CCTV Fleet Control Room
@@ -866,17 +928,76 @@ export function ComputerVisionPage() {
             <span className="rounded border border-white/[0.08] bg-[#303033] px-2 py-0.5 font-mono text-[11px] text-[#B8B8BE] tabular-nums">
               {liveCctvCount} live / {cctvSources.length} total
             </span>
+            {quota && quota.max_cameras !== null && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                  isQuotaFull
+                    ? "border-[#FF5757]/50 bg-[#FF5757]/15 text-[#FF5757]"
+                    : quota.used >= quota.max_cameras - 1
+                      ? "border-[#FF874D]/50 bg-[#FF874D]/15 text-[#FF874D]"
+                      : "border-[#F5A000]/45 bg-[#F5A000]/15 text-[#FFE0A3]"
+                }`}
+              >
+                {isQuotaFull && (
+                  <Lock className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+                )}
+                {quota.used} / {quota.max_cameras} Pilot Camera Slots
+              </span>
+            )}
           </div>
 
           <button
             type="button"
+            disabled={isQuotaFull}
             onClick={openAddCameraModal}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
+            title={
+              isQuotaFull
+                ? "Pilot camera slot limit reached — upgrade to add more cameras"
+                : "Add a new CCTV or live stream camera"
+            }
+            className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:cursor-not-allowed disabled:border-white/[0.08] disabled:bg-[#303033] disabled:text-[#B8B8BE] disabled:opacity-70"
           >
-            <Plus className="h-4 w-4" strokeWidth={1.5} />
+            {isQuotaFull ? (
+              <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+            ) : (
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+            )}
             Add New Camera
           </button>
         </div>
+
+        {/* Pilot Camera Quota Full Upgrade Prompt */}
+        {(isQuotaFull || quotaNotice) && (
+          <div
+            role="status"
+            className="flex flex-col justify-between gap-4 border-b border-white/[0.08] bg-[#3D3D41]/75 px-4 py-3 sm:flex-row sm:items-center"
+          >
+            <div className="flex items-start gap-3">
+              <Sparkles
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#F5A000]"
+                strokeWidth={1.75}
+              />
+              <div>
+                <div className="text-xs font-semibold text-[#F8F8F8]">
+                  {isQuotaFull && quota?.max_cameras !== null
+                    ? `Pilot limit reached (${quota?.used ?? 0} / ${quota?.max_cameras ?? 5} Pilot Camera Slots used)`
+                    : "Camera slot limit reached"}
+                </div>
+                <p className="mt-0.5 text-xs text-[#B8B8BE]">
+                  {quotaNotice ||
+                    "Turn off an active camera to free a Pilot slot, or upgrade your SPONSURF plan to unlock unlimited multi-stage and stand cameras."}
+                </p>
+              </div>
+            </div>
+            <a
+              href="mailto:pilot@sponsurf.ro?subject=SPONSURF%20Pilot%20Camera%20Upgrade"
+              className="inline-flex shrink-0 items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
+            >
+              Upgrade Plan
+              <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </a>
+          </div>
+        )}
 
             {cctvSources.length === 0 ? (
               <div className="px-4 py-12 text-center">
@@ -893,10 +1014,15 @@ export function ComputerVisionPage() {
                 </p>
                 <button
                   type="button"
+                  disabled={isQuotaFull}
                   onClick={openAddCameraModal}
-                  className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
+                  className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:cursor-not-allowed disabled:border-white/[0.08] disabled:bg-[#3D3D41] disabled:text-[#B8B8BE] disabled:opacity-70"
                 >
-                  <Plus className="h-4 w-4" strokeWidth={1.5} />
+                  {isQuotaFull ? (
+                    <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  ) : (
+                    <Plus className="h-4 w-4" strokeWidth={1.5} />
+                  )}
                   Add New Camera
                 </button>
               </div>
@@ -1247,11 +1373,16 @@ export function ComputerVisionPage() {
                                 role="switch"
                                 aria-checked={isLive}
                                 aria-label={`Toggle ${cam.name} ${isLive ? "off" : "on"}`}
-                                disabled={isBusy}
+                                disabled={isBusy || (!isLive && isQuotaFull)}
+                                title={
+                                  !isLive && isQuotaFull
+                                    ? "Pilot camera slot limit reached — turn off another camera or upgrade"
+                                    : undefined
+                                }
                                 onClick={() =>
                                   void handleToggleCameraSwitch(cam)
                                 }
-                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-none border transition-colors duration-150 focus:outline-none disabled:opacity-50 ${
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-none border transition-colors duration-150 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
                                   isLive
                                     ? "border-[#22C98B]/60 bg-[#22C98B]/35"
                                     : "border-white/[0.08] bg-[#3D3D41]"
@@ -1323,13 +1454,25 @@ export function ComputerVisionPage() {
                               </div>
                               <button
                                 type="button"
-                                disabled={isBusy}
+                                disabled={isBusy || isQuotaFull}
+                                title={
+                                  isQuotaFull
+                                    ? "Pilot camera slot limit reached — turn off another camera or upgrade"
+                                    : undefined
+                                }
                                 onClick={() =>
                                   void handleToggleCameraSwitch(cam)
                                 }
-                                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
+                                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1.5 font-mono text-[11px] font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:cursor-not-allowed disabled:border-white/[0.08] disabled:bg-[#303033] disabled:text-[#B8B8BE] disabled:opacity-70"
                               >
-                                Turn Camera ON
+                                {isQuotaFull ? (
+                                  <>
+                                    <Lock className="h-3 w-3" strokeWidth={1.75} />
+                                    Slot Limit Reached
+                                  </>
+                                ) : (
+                                  "Turn Camera ON"
+                                )}
                               </button>
                             </div>
                           )}
@@ -1435,11 +1578,21 @@ export function ComputerVisionPage() {
 
               <button
                 type="button"
+                disabled={isQuotaFull}
+                title={
+                  isQuotaFull
+                    ? "Pilot camera slot limit reached — upgrade to add more cameras"
+                    : undefined
+                }
                 onClick={openAddCameraModal}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247]"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:cursor-not-allowed disabled:border-white/[0.08] disabled:bg-[#3D3D41] disabled:text-[#B8B8BE] disabled:opacity-70"
               >
-                <Plus className="h-4 w-4" strokeWidth={1.5} />
-                Add New Camera
+                {isQuotaFull ? (
+                  <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                ) : (
+                  <Plus className="h-4 w-4" strokeWidth={1.5} />
+                )}
+                {isQuotaFull ? "Pilot Camera Slots Full" : "Add New Camera"}
               </button>
             </div>
 
@@ -1988,8 +2141,8 @@ export function ComputerVisionPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={newCamSubmitting}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-4 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:opacity-50"
+                  disabled={newCamSubmitting || isQuotaFull}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-4 py-2 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Plus className="h-4 w-4" strokeWidth={1.5} />
                   {newCamSubmitting ? "Creating..." : "Create Camera"}

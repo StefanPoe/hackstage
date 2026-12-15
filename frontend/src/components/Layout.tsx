@@ -4,11 +4,14 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  LogOut,
   ScrollText,
+  ShieldCheck,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import { SponsurfLogo } from "./SponsurfLogo";
+import { useAuth } from "../context/AuthContext";
 import type { SystemLinkState } from "../hooks/useSystemLink";
 import type { DashboardSummary } from "../types/contracts";
 
@@ -41,13 +44,19 @@ function formatClock(iso: string) {
 
 export function Layout({ system }: LayoutProps) {
   const location = useLocation();
-  const crumb = routeBreadcrumb(location.pathname);
+  const { user, isSponsor, hasToken, logout } = useAuth();
+  const crumb = isSponsor ? "sponsor-portal" : routeBreadcrumb(location.pathname);
+  const homePath =
+    isSponsor && user?.brand_id
+      ? `/brands/${encodeURIComponent(user.brand_id)}`
+      : "/";
   const [clock, setClock] = useState(() => formatClock(new Date().toISOString()));
   const [isOpen, setIsOpen] = useState(false);
   const [navSummary, setNavSummary] = useState<DashboardSummary | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const loadNavSummary = useCallback(async () => {
+    if (isSponsor) return;
     try {
       const res = await fetch("/api/dashboard/summary");
       if (!res.ok) return;
@@ -55,7 +64,7 @@ export function Layout({ system }: LayoutProps) {
     } catch {
       // Non-blocking: falls back to system.summary
     }
-  }, []);
+  }, [isSponsor]);
 
   useEffect(() => {
     void loadNavSummary();
@@ -119,7 +128,7 @@ export function Layout({ system }: LayoutProps) {
       {/* Frosted Light-Canvas Top Navigation Bar */}
       <header className="sticky top-0 z-40 flex h-[52px] shrink-0 items-center justify-between border-b border-[#222222]/10 bg-[#F2F0EF]/92 px-5 backdrop-blur-md sm:px-7">
         <div className="flex min-w-0 items-center gap-2">
-          <Link to="/" className="flex shrink-0 items-center">
+          <Link to={homePath} className="flex shrink-0 items-center">
             <SponsurfLogo className="h-7 w-auto object-contain" />
           </Link>
           <span className="font-mono text-xs text-[#222222]/40">/</span>
@@ -153,43 +162,64 @@ export function Layout({ system }: LayoutProps) {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Compact flat-square Logs button */}
-            <Link
-              to="/logs"
-              title="View live system feedback and alert logs"
-              className={`inline-flex h-[30px] shrink-0 items-center gap-2 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
-                location.pathname.startsWith("/logs")
-                  ? "border-[#F5A000]/75 bg-[#3D3D41]"
-                  : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
-              }`}
-            >
-              <ScrollText className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
-              <span className="hidden md:inline">Logs</span>
-              {openAlertsCount > 0 && (
-                <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-[2px] bg-[#FF5757] px-1.5 text-[10.5px] font-semibold leading-none text-white tabular-nums">
-                  {openAlertsCount}
-                </span>
-              )}
-            </Link>
+            {!isSponsor ? (
+              <>
+                {/* Compact flat-square Logs button */}
+                <Link
+                  to="/logs"
+                  title="View live system feedback and alert logs"
+                  className={`inline-flex h-[30px] shrink-0 items-center gap-2 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
+                    location.pathname.startsWith("/logs")
+                      ? "border-[#F5A000]/75 bg-[#3D3D41]"
+                      : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
+                  }`}
+                >
+                  <ScrollText className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
+                  <span className="hidden md:inline">Logs</span>
+                  {openAlertsCount > 0 && (
+                    <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-[2px] bg-[#FF5757] px-1.5 text-[10.5px] font-semibold leading-none text-white tabular-nums">
+                      {openAlertsCount}
+                    </span>
+                  )}
+                </Link>
 
-            {/* Compact flat-square Self-Improvement button */}
-            <Link
-              to="/learning"
-              title="Review uncertain detections and train SPONSURF"
-              className={`inline-flex h-[30px] shrink-0 items-center gap-2 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
-                location.pathname.startsWith("/learning")
-                  ? "border-[#F5A000]/75 bg-[#3D3D41]"
-                  : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
-              <span className="hidden md:inline">Self-Improvement</span>
-              {pendingReviewsCount > 0 && (
-                <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-[2px] bg-[#FFE0A3] px-1.5 text-[10.5px] font-semibold leading-none text-[#222222] tabular-nums">
-                  {pendingReviewsCount}
-                </span>
-              )}
-            </Link>
+                {/* Compact flat-square Self-Improvement button */}
+                <Link
+                  to="/learning"
+                  title="Review uncertain detections and train SPONSURF"
+                  className={`inline-flex h-[30px] shrink-0 items-center gap-2 rounded-[3px] border px-2.5 font-mono text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors ${
+                    location.pathname.startsWith("/learning")
+                      ? "border-[#F5A000]/75 bg-[#3D3D41]"
+                      : "border-white/[0.08] bg-[#303033] hover:border-white/[0.16] hover:bg-[#3D3D41]"
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
+                  <span className="hidden md:inline">Self-Improvement</span>
+                  {pendingReviewsCount > 0 && (
+                    <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-[2px] bg-[#FFE0A3] px-1.5 text-[10.5px] font-semibold leading-none text-[#222222] tabular-nums">
+                      {pendingReviewsCount}
+                    </span>
+                  )}
+                </Link>
+              </>
+            ) : (
+              <span className="inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-[3px] border border-[#F5A000]/50 bg-[#303033] px-2.5 text-[11px] font-medium text-[#FFE0A3] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#F5A000]" strokeWidth={1.75} />
+                <span>Sponsor Portal</span>
+              </span>
+            )}
+
+            {user && hasToken && (
+              <button
+                type="button"
+                onClick={() => void logout()}
+                title={`Signed in as ${user.email} — Sign out`}
+                className="inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[3px] border border-white/[0.08] bg-[#303033] px-2.5 text-[11.5px] font-medium text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)] transition-colors hover:border-white/[0.16] hover:bg-[#3D3D41]"
+              >
+                <LogOut className="h-3.5 w-3.5 text-[#B8B8BE]" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -201,7 +231,8 @@ export function Layout({ system }: LayoutProps) {
         </div>
       </main>
 
-      {/* Floating Bottom-Right Alerts Overlay */}
+      {/* Floating Bottom-Right Alerts Overlay (Organizer / Admin only) */}
+      {!isSponsor && (
       <div
         ref={containerRef}
         className="fixed right-5 bottom-5 z-50 flex flex-col items-end"
@@ -374,6 +405,7 @@ export function Layout({ system }: LayoutProps) {
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }
