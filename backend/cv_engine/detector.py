@@ -306,7 +306,7 @@ def load_brands_from_db() -> list[dict[str, Any]]:
         return []
     try:
         rows = conn.execute(
-            "SELECT id, name, logo_url, keywords_json FROM brands ORDER BY name COLLATE NOCASE"
+            "SELECT id, name, logo_url, keywords_json FROM brands ORDER BY LOWER(name)"
         ).fetchall()
     except sqlite3.Error as exc:
         logger.warning("could not read brands: %s", exc)
@@ -1259,7 +1259,7 @@ def analyze_frame(
     for p in people:
         boxes.append({"kind": "person", "label": "person", "brand_id": None, **p})
     result["people_count"] = len(people)
-    people_backend = (
+    people_backend = "disabled" if not detect_people else (
         _people_mod.get_people_detector_name()
         if _people_mod is not None
         else ("hog" if HOG_AVAILABLE else "unavailable")

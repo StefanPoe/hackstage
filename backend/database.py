@@ -1,3 +1,5 @@
+import os
+import re
 import sqlite3
 from pathlib import Path
 
@@ -54,12 +56,58 @@ DEFAULT_DEMO_CCTVS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
 )
 
 
-def get_connection() -> sqlite3.Connection:
+class _Row(dict):
+    """Support both named columns and positional aggregates like sqlite3.Row."""
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return tuple(self.values())[key]
+        return super().__getitem__(key)
+
+
+class PostgresConnection:
+    """Bridge the backend's qmark queries and insertion-order rowid to psycopg."""
+
+    def __init__(self, url: str):
+        import psycopg
+        from psycopg.rows import class_row
+
+        self.conn = psycopg.connect(url, row_factory=class_row(_Row), connect_timeout=5)
+
+    def execute(self, query, params=None):
+        if params is not None:
+            query = query.replace("%", "%%").replace("?", "%s")
+        return self.conn.execute(query, params)
+
+    def executescript(self, schema: str):
+        schema = re.sub(
+            r"(CREATE TABLE IF NOT EXISTS \w+ \()",
+            r"\1 rowid BIGINT GENERATED ALWAYS AS IDENTITY,",
+            schema,
+        )
+        self.conn.execute(schema.replace(" REAL", " DOUBLE PRECISION"))
+
+    def commit(self):
+        self.conn.commit()
+
+    def rollback(self):
+        self.conn.rollback()
+
+    def close(self):
+        self.conn.close()
+
+
+Connection = sqlite3.Connection | PostgresConnection
+
+
+def get_connection() -> Connection:
     DB_DIR.mkdir(parents=True, exist_ok=True)
     LOGOS_DIR.mkdir(parents=True, exist_ok=True)
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     DEMO_CCTV_DIR.mkdir(parents=True, exist_ok=True)
+    if url := os.getenv("DATABASE_URL"):
+        return PostgresConnection(url)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
@@ -67,13 +115,25 @@ def get_connection() -> sqlite3.Connection:
     return conn
 
 
-def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+def _ensure_column(conn: Connection, table: str, column: str, definition: str) -> None:
+    if isinstance(conn, PostgresConnection):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {definition}")
+        return
     cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
     if column not in cols:
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
+_initialized_url = None
+
+
 def init_db() -> None:
+    # Many existing request handlers call init_db. Avoid repeated exclusive
+    # ALTER TABLE locks once this process has migrated the PostgreSQL database.
+    global _initialized_url
+    url = os.getenv("DATABASE_URL")
+    if url and url == _initialized_url:
+        return
     conn = get_connection()
     try:
         conn.executescript(
@@ -270,14 +330,18 @@ def init_db() -> None:
         )
         _ensure_column(conn, "media_sources", "min_dwell_sec", "INTEGER NOT NULL DEFAULT 5")
         _ensure_column(conn, "media_sources", "description", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "media_sources", "role", "TEXT NOT NULL DEFAULT 'stand'")
+        _ensure_column(conn, "media_sources", "webrtc_url", "TEXT")
+        _ensure_column(conn, "media_sources", "mjpeg_url", "TEXT")
         _seed_default_demo_cctvs(conn)
         _seed_default_youtube_livestream(conn)
         conn.commit()
+        _initialized_url = url
     finally:
         conn.close()
 
 
-def _seed_default_demo_cctvs(conn: sqlite3.Connection) -> None:
+def _seed_default_demo_cctvs(conn: Connection) -> None:
     """Seed the 6 bundled stand CCTV feeds as default live looping cameras."""
     brands_by_name = {
         str(row["name"]).strip().lower(): str(row["id"])
@@ -288,29 +352,29 @@ def _seed_default_demo_cctvs(conn: sqlite3.Connection) -> None:
             continue
         conn.execute(
             """
-            INSERT OR IGNORE INTO media_sources (id, name, source_type, url, state, fps, description)
-            VALUES (?, ?, 'cctv', ?, 'live', 2.0, ?)
+            INSERT INTO media_sources (id, name, source_type, url, state, fps, description)
+            VALUES (?, ?, 'cctv', ?, 'live', 2.0, ?) ON CONFLICT DO NOTHING
             """,
             (source_id, name, f"/media/demo_cctv/{filename}", description),
         )
         matched_brand_id = next((brands_by_name[a] for a in aliases if a in brands_by_name), None)
         if matched_brand_id:
             conn.execute(
-                "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
+                "INSERT INTO brand_sources (brand_id, source_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
                 (matched_brand_id, source_id),
             )
 
 
-def _seed_default_youtube_livestream(conn: sqlite3.Connection) -> None:
+def _seed_default_youtube_livestream(conn: Connection) -> None:
     """Seed the bundled Main Stage video as a default looping YouTube livestream channel."""
     if not (DEMO_CCTV_DIR / "main_stage_brands.mp4").is_file():
         return
     conn.execute(
         """
-        INSERT OR IGNORE INTO event_channels
+        INSERT INTO event_channels
           (id, platform, identifier, display_name, content_types_json, status)
         VALUES
           ('ch_main_stage_yt_live', 'youtube', '/media/demo_cctv/main_stage_brands.mp4',
-           'Main Stage — Official YouTube Livestream', '["livestream"]', 'active')
+           'Main Stage — Official YouTube Livestream', '["livestream"]', 'active') ON CONFLICT DO NOTHING
         """
     )

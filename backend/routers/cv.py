@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 import database
@@ -26,6 +27,7 @@ from schemas import (
     SourceState,
     SourceType,
 )
+from services import stream_worker
 from ws_manager import broadcaster
 
 logger = logging.getLogger("sponsurf.cv")
@@ -346,6 +348,9 @@ def _row_to_source(row: Any) -> MediaSource:
         name=row["name"],
         source_type=row["source_type"],
         url=row["url"],
+        role=row["role"],
+        webrtc_url=row["webrtc_url"],
+        mjpeg_url=row["mjpeg_url"],
         state=row["state"],
         fps=row["fps"],
         last_checked_at=_parse_optional_datetime(row["last_checked_at"]),
@@ -418,6 +423,9 @@ def _ensure_source(
     state: SourceState = "live",
     fps: Optional[float] = 1.0,
     description: str = "",
+    role: str = "stand",
+    webrtc_url: Optional[str] = None,
+    mjpeg_url: Optional[str] = None,
 ) -> MediaSource:
     now_iso = _utc_now_iso()
     if source_id:
@@ -437,10 +445,11 @@ def _ensure_source(
     new_id = source_id or f"src_{uuid.uuid4().hex[:12]}"
     conn.execute(
         """
-        INSERT INTO media_sources (id, name, source_type, url, state, fps, last_checked_at, description)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO media_sources (id, name, source_type, url, state, fps, last_checked_at,
+                                   description, role, webrtc_url, mjpeg_url)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (new_id, name, source_type, url, state, fps, now_iso, description),
+        (new_id, name, source_type, url, state, fps, now_iso, description, role, webrtc_url, mjpeg_url),
     )
     conn.commit()
     src = _fetch_source(conn, new_id)
@@ -1159,9 +1168,9 @@ async def _run_external_detector(
 def _persist_detection_standalone(conn: Any, event: DetectionEvent) -> None:
     conn.execute(
         """
-        INSERT OR IGNORE INTO detection_events
+        INSERT INTO detection_events
             (id, source_id, brand_id, kind, value, confidence, evidence_url, metadata_json, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING
         """,
         (
             event.id,
@@ -1187,7 +1196,7 @@ def _persist_detection_standalone(conn: Any, event: DetectionEvent) -> None:
     conn.execute(
         """
         UPDATE brands
-        SET exposure_score = ROUND(exposure_score + ?, 2)
+        SET exposure_score = ROUND(CAST(exposure_score + ? AS NUMERIC), 2)
         WHERE id = ?
         """,
         (float(event.value) * weight, event.brand_id),
@@ -1585,6 +1594,27 @@ async def get_source(source_id: str) -> MediaSource:
         conn.close()
 
 
+class StreamTestRequest(BaseModel):
+    url: str
+
+
+@router.post("/sources/test-stream", response_model=stream_worker.StreamProbe)
+async def test_stream(payload: StreamTestRequest):
+    return await stream_worker.probe(payload.url)
+
+
+@router.get("/sources/{source_id}/stream")
+async def stream_source(source_id: str):
+    source = await get_source(source_id)
+    worker = stream_worker.workers.get(source.id)
+    if worker is None:
+        raise HTTPException(status_code=409, detail="Source is not a live remote stream")
+    return StreamingResponse(
+        worker.multipart(), media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.post("/sources", response_model=MediaSource, status_code=201)
 async def create_source(payload: MediaSourceCreate) -> MediaSource:
     conn = database.get_connection()
@@ -1600,6 +1630,9 @@ async def create_source(payload: MediaSourceCreate) -> MediaSource:
             state=initial_state,
             fps=payload.fps,
             description=clean_desc,
+            role=payload.role,
+            webrtc_url=payload.webrtc_url,
+            mjpeg_url=payload.mjpeg_url,
         )
         clean_brand_id = payload.brand_id.strip() if payload.brand_id else ""
         if clean_brand_id:
@@ -1608,7 +1641,7 @@ async def create_source(payload: MediaSourceCreate) -> MediaSource:
             ).fetchone()
             if brand_row is not None:
                 conn.execute(
-                    "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
+                    "INSERT INTO brand_sources (brand_id, source_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
                     (clean_brand_id, source.id),
                 )
                 conn.commit()
@@ -1618,6 +1651,7 @@ async def create_source(payload: MediaSourceCreate) -> MediaSource:
     finally:
         conn.close()
 
+    stream_worker.sync(source)
     await broadcaster.broadcast("cv.source_created", source.model_dump(mode="json"))
     return source
 
@@ -1647,6 +1681,11 @@ async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> Med
             updates.append("description = ?")
             params.append(clean_desc)
 
+        for field in ("role", "webrtc_url", "mjpeg_url"):
+            if field in fields_set:
+                updates.append(f"{field} = ?")
+                params.append(getattr(payload, field))
+
         if "url" in fields_set:
             clean_url = payload.url.strip() if payload.url else None
             updates.append("url = ?")
@@ -1675,7 +1714,7 @@ async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> Med
                 if brand_row is None:
                     raise HTTPException(status_code=404, detail="Brand not found")
                 conn.execute(
-                    "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
+                    "INSERT INTO brand_sources (brand_id, source_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
                     (clean_brand_id, source_id),
                 )
             try:
@@ -1701,6 +1740,7 @@ async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> Med
     finally:
         conn.close()
 
+    stream_worker.sync(source)
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
     return source
 
@@ -1730,6 +1770,7 @@ async def delete_source(source_id: str) -> dict[str, Any]:
     finally:
         conn.close()
 
+    stream_worker.stop(source_id)
     await broadcaster.broadcast("cv.source_deleted", {"source_id": source_id})
     return {"deleted": True, "id": source_id}
 
@@ -1772,6 +1813,7 @@ async def update_source_state(
         except Exception:
             pass
 
+    stream_worker.sync(source)
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
     return source
 
@@ -1819,6 +1861,7 @@ async def update_source_perimeter(
     finally:
         conn.close()
 
+    stream_worker.sync(source)
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
     return source
 
@@ -2850,6 +2893,7 @@ async def ingest_url(payload: IngestUrlRequest) -> dict[str, Any]:
     finally:
         conn.close()
 
+    stream_worker.sync(source)
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
 
     if not brands:
@@ -2857,7 +2901,7 @@ async def ingest_url(payload: IngestUrlRequest) -> dict[str, Any]:
             "source": source.model_dump(mode="json"),
             "detections": [],
             "matched_brands": [],
-            "message": "Source saved, but 0 sponsor brands exist in SQLite. Add brands in /status first.",
+            "message": "Source saved, but 0 sponsor brands exist in the database. Add brands in /status first.",
         }
 
     created_events: list[DetectionEvent] = []

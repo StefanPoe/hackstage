@@ -307,6 +307,12 @@ async def update_venue_camera(camera_id: str, payload: VenueCameraUpsert) -> Ven
             conn.execute("UPDATE media_sources SET state = ? WHERE id = ?", (mapped_state, source_id))
 
         conn.commit()
+        if source_id and payload.status is not None:
+            from routers.cv import _fetch_source
+            from services import stream_worker
+
+            if source := _fetch_source(conn, source_id):
+                stream_worker.sync(source)
         source_states = _load_source_states(conn)
         row = conn.execute("SELECT * FROM venue_cameras WHERE id = ?", (camera_id,)).fetchone()
         return _row_to_camera(row, source_states)

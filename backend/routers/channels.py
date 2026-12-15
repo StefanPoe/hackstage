@@ -28,7 +28,7 @@ from schemas import (
     MediaSource,
     SocialCapture,
 )
-from services import status_engine
+from services import status_engine, stream_worker
 from ws_manager import broadcaster
 
 router = APIRouter(tags=["channels"])
@@ -1042,10 +1042,15 @@ async def assign_brand_cctvs(brand_id: str, payload: BrandCctvAssignment) -> dic
         conn.execute("DELETE FROM brand_sources WHERE brand_id = ?", (brand_id,))
         for sid in chosen:
             conn.execute(
-                "INSERT OR IGNORE INTO brand_sources (brand_id, source_id) VALUES (?, ?)",
+                "INSERT INTO brand_sources (brand_id, source_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
                 (brand_id, sid),
             )
         conn.commit()
+        from routers.cv import _fetch_source
+
+        for sid in valid_ids.intersection(stream_worker.workers):
+            if source := _fetch_source(conn, sid):
+                stream_worker.sync(source)
     finally:
         conn.close()
 
@@ -1070,6 +1075,9 @@ async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
                 name=r["name"],
                 source_type=r["source_type"],
                 url=r["url"],
+                role=r["role"],
+                webrtc_url=r["webrtc_url"],
+                mjpeg_url=r["mjpeg_url"],
                 state=r["state"],
                 fps=r["fps"],
                 last_checked_at=_iso(r["last_checked_at"]) if r["last_checked_at"] else None,

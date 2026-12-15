@@ -8,12 +8,12 @@ from fastapi.staticfiles import StaticFiles
 
 from database import DEMO_CCTV_DIR, EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, get_connection, init_db
 from routers.channels import router as channels_router
-from routers.cv import router as cv_router
+from routers.cv import list_sources, router as cv_router
 from routers.learning import router as learning_router
 from routers.status import router as status_router
 from routers.venue import router as venue_router
 from schemas import BrandSummaryTile, DashboardSummary, HealthResponse
-from services import status_engine
+from services import status_engine, stream_worker
 from ws_manager import broadcaster
 
 
@@ -21,7 +21,12 @@ from ws_manager import broadcaster
 async def lifespan(_app: FastAPI):
     init_db()
     status_engine.bind_loop()
-    yield
+    try:
+        for source in await list_sources(source_type=None, type_filter=None):
+            stream_worker.sync(source)
+        yield
+    finally:
+        await stream_worker.shutdown()
 
 
 app = FastAPI(
