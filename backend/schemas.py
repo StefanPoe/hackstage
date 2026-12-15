@@ -30,7 +30,13 @@ DEFAULT_PERIMETER: list[list[float]] = [
 AllowedMinDwellSec = Literal[5, 15, 30]
 
 
-class MediaSource(BaseModel):
+class StreamSettings(BaseModel):
+    role: Literal["stand", "stage"] = "stand"
+    webrtc_url: Optional[str] = None
+    mjpeg_url: Optional[str] = None
+
+
+class MediaSource(StreamSettings):
     id: str
     name: str
     source_type: SourceType
@@ -50,7 +56,7 @@ class SourcePerimeterUpdate(BaseModel):
     min_dwell_sec: Optional[AllowedMinDwellSec] = None
 
 
-class MediaSourceCreate(BaseModel):
+class MediaSourceCreate(StreamSettings):
     name: str
     source_type: SourceType
     url: Optional[str] = None
@@ -62,7 +68,7 @@ class MediaSourceCreate(BaseModel):
     state: Optional[SourceState] = None
 
 
-class MediaSourceUpdate(BaseModel):
+class MediaSourceUpdate(StreamSettings):
     name: Optional[str] = None
     description: Optional[str] = None
     url: Optional[str] = None

@@ -259,19 +259,22 @@ def save_detection_crop(
 def load_brand_learning_rules(
     db_path: Optional[Path | str] = None,
 ) -> dict[str, dict[str, list[str]]]:
-    """Read brand_learning_rules from SQLite grouped by brand_id.
+    """Read brand_learning_rules from the configured database grouped by brand_id.
 
     Returns ``{brand_id: {positive_templates, positive_keywords, negative_keywords, negative_hashes}}``.
     """
     path = Path(db_path) if db_path is not None else database.DB_PATH
-    if not path.is_file():
+    if db_path is not None and not path.is_file():
         return {}
 
     grouped: dict[str, dict[str, list[str]]] = {}
-    conn: Optional[sqlite3.Connection] = None
+    conn = None
     try:
-        conn = sqlite3.connect(str(path), timeout=5.0)
-        conn.row_factory = sqlite3.Row
+        if db_path is None:
+            conn = database.get_connection()
+        else:
+            conn = sqlite3.connect(str(path), timeout=5.0)
+            conn.row_factory = sqlite3.Row
         rows = conn.execute(
             "SELECT brand_id, rule_type, value FROM brand_learning_rules ORDER BY created_at DESC"
         ).fetchall()

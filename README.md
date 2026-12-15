@@ -50,6 +50,35 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 
 ---
 
+## Local live streams
+
+The backend uses `backend/data/hackstage.db` when `DATABASE_URL` is unset. To use
+PostgreSQL and a local MediaMTX relay, run these commands before starting the API.
+
+```bash
+docker compose up -d --wait
+export DATABASE_URL=postgresql://hackstage:hackstage-local@127.0.0.1:5432/hackstage
+```
+
+The example credentials and loopback ports are for local development. Override
+`POSTGRES_PASSWORD` before first startup and update the URL for other environments.
+Use one API process per database. Each process restores live sources on startup
+and owns its capture threads, dwell state and in-memory previews. Keep source
+management and probing on a trusted network because they can reach LAN cameras.
+
+- Publish H.264 over TCP to `rtsp://127.0.0.1:8554/camera`, or set `CAMERA_SOURCE`
+  to a container-reachable RTSP or HTTP(S) HLS URL before starting Compose.
+- For a compatible 30 FPS input, use `http://127.0.0.1:8889/camera/` for the WebRTC
+  player or `http://127.0.0.1:8888/camera/index.m3u8` for HLS. The relay preserves
+  the input frame rate. Set the source's `webrtc_url` to the player URL.
+- Set a live CCTV or YouTube source's `url` to the relay RTSP URL or a direct
+  RTSP, HLS or YouTube Live URL. YouTube requires optional `yt-dlp` in the
+  backend environment or on PATH. The three-second probe can time out on slow
+  streams even when the background worker can connect.
+- Use `/api/cv/sources/{source_id}/stream` for the annotated MJPEG fallback.
+  Stand sources target 8 FPS and stage sources target 2 FPS. A slow detector
+  skips older frames to keep the preview current.
+
 ## Core Modules
 
 - **Main Dash & 3D Festival CCTV Map:** Interactive 3D Three.js festival grounds with live camera nodes, sponsor zone overlays, and real-time KPI telemetry.

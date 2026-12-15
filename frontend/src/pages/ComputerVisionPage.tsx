@@ -568,6 +568,7 @@ export function ComputerVisionPage() {
     }
     return {
       id: webcamSourceId,
+      role: "stand",
       name: cameraLabel.trim() || "Main Stage Webcam",
       source_type: "cctv",
       url: "webcam://local-browser",

@@ -1,0 +1,289 @@
+"""One capture and one rate-limited CV consumer per live remote source."""
+import asyncio
+import base64
+import logging
+import math
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import weakref
+from contextlib import contextmanager
+from importlib.util import find_spec
+from urllib.parse import urlsplit
+
+import cv2
+from pydantic import BaseModel
+
+from cv_engine import detector, dwell_tracker, people
+from schemas import MediaSource
+from services import status_engine
+
+log = logging.getLogger(__name__)
+PROBE_TIMEOUT = 3.0
+_probe_slots = threading.BoundedSemaphore(4)
+
+
+class StreamProbe(BaseModel):
+    ok: bool = False
+    width: int = 0
+    height: int = 0
+    fps: float = 0
+    preview_jpeg_b64: str | None = None
+    error: str | None = None
+
+
+def stream_kind(url: str) -> str | None:
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        if not host or any(c.isspace() for c in url):
+            return None
+        if parts.scheme == "rtsp":
+            return "rtsp"
+        if parts.scheme in ("http", "https"):
+            if host in ("youtube.com", "youtu.be") or host.endswith(".youtube.com"):
+                return "youtube"
+            if parts.path.lower().endswith(".m3u8"):
+                return "hls"
+    except ValueError:
+        pass
+    return None
+
+
+def _resolve_youtube(url, stop, timeout):
+    if find_spec("yt_dlp"):
+        cmd = [sys.executable, "-m", "yt_dlp"]
+    elif binary := shutil.which("yt-dlp"):
+        cmd = [binary]
+    else:
+        raise ValueError("YouTube Live requires yt-dlp")
+    cmd += ["--ignore-config", "--no-playlist", "-g", "-f",
+            "best[protocol^=m3u8]/bestvideo[protocol^=m3u8]/best", "--", url]
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as proc:
+        try:
+            while not stop.is_set() and time.monotonic() < deadline:
+                try:
+                    output, _ = proc.communicate(timeout=0.1)
+                except subprocess.TimeoutExpired:
+                    continue
+                if proc.returncode or not output.startswith(("https://", "http://")):
+                    raise ValueError("Unable to resolve YouTube Live")
+                return output.splitlines()[0]
+            raise TimeoutError
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+@contextmanager
+def _capture(url, stop, probing=False):
+    kind = stream_kind(url)
+    if not kind:
+        raise ValueError("Expected RTSP, HLS (.m3u8) or YouTube Live URL")
+    if kind == "youtube":
+        url = _resolve_youtube(url, stop, PROBE_TIMEOUT if probing else 20)
+    if stop.is_set():
+        raise TimeoutError
+    timeout = int(PROBE_TIMEOUT * 1000) if probing else 5000
+    cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG, [
+        cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, timeout, cv2.CAP_PROP_READ_TIMEOUT_MSEC, timeout,
+    ])
+    try:
+        if not cap.isOpened():
+            raise OSError
+        yield cap
+    finally:
+        cap.release()
+
+
+def _jpeg(frame):
+    ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
+    if not ok:
+        raise OSError
+    return encoded.tobytes()
+
+
+def _probe(url, stop):
+    if not _probe_slots.acquire(blocking=False):
+        return StreamProbe(error="Too many concurrent probes")
+    try:
+        with _capture(url, stop, probing=True) as cap:
+            if stop.is_set():
+                raise TimeoutError
+            ok, frame = cap.read()
+            if not ok:
+                raise OSError
+            fps = cap.get(cv2.CAP_PROP_FPS)
+            return StreamProbe(
+                ok=True, width=frame.shape[1], height=frame.shape[0],
+                fps=fps if math.isfinite(fps) and fps > 0 else 0,
+                preview_jpeg_b64=base64.b64encode(_jpeg(frame)).decode("ascii"),
+            )
+    except ValueError as exc:
+        return StreamProbe(error=str(exc))
+    except TimeoutError:
+        return StreamProbe(error="Stream timed out")
+    except Exception:
+        return StreamProbe(error="Unable to open stream or read a frame")
+    finally:
+        _probe_slots.release()
+
+
+async def probe(url: str) -> StreamProbe:
+    stop = threading.Event()
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_probe, url.strip(), stop), PROBE_TIMEOUT)
+    except TimeoutError:
+        return StreamProbe(error="Stream timed out")
+    finally:
+        stop.set()
+
+
+class Worker:
+    def __init__(self, source: MediaSource):
+        self.source = source
+        self.interval = 1 / (8 if source.role == "stand" else 2)
+        self.stop = threading.Event()
+        self.latest: bytes | None = None
+        self._frame = None
+        self._ready = threading.Event()
+        self._tracking = threading.Lock()
+        self.reader = threading.Thread(target=self._read, daemon=True, name=f"read-{source.id}")
+        self.consumer = threading.Thread(target=self._run, daemon=True, name=f"cv-{source.id}")
+
+    def cancel(self):
+        self.stop.set()
+        self._ready.set()
+        # A late inference must never repopulate tracks after a pause or delete.
+        with self._tracking:
+            self.latest = None
+            if self.source.role == "stand":
+                dwell_tracker.tracker.reset_source(self.source.id)
+
+    def _read(self):
+        # Drain the decoder independently so expensive OCR never builds a video backlog.
+        delay = 1
+        while not self.stop.is_set():
+            try:
+                with _capture(self.source.url, self.stop) as cap:
+                    started = time.monotonic()
+                    while not self.stop.is_set():
+                        ok, frame = cap.read()
+                        if not ok:
+                            raise OSError
+                        self._frame = frame
+                        self._ready.set()
+                        if time.monotonic() - started > 10:
+                            delay = 1
+            except Exception as exc:
+                if not self.stop.is_set():
+                    log.warning("Stream %s disconnected (%s), retry in %ds",
+                                self.source.id, type(exc).__name__, delay)
+            self.stop.wait(delay)
+            delay = min(delay * 2, 60)
+
+    def _run(self):
+        previous = None
+        while not self.stop.is_set():
+            self._ready.wait()
+            self._ready.clear()
+            if self.stop.is_set():
+                break
+            started = time.monotonic()
+            dt = min(started - previous, 2 * self.interval) if previous else self.interval
+            previous = started
+            try:
+                self._analyze(self._frame, dt)
+            except Exception:
+                log.exception("Frame analysis failed for %s", self.source.id)
+            self.stop.wait(max(0, self.interval - (time.monotonic() - started)))
+
+    def _analyze(self, frame, dt):
+        src = self.source
+        events = []
+        if src.role == "stage":
+            result = detector.analyze_frame(
+                frame, detector.load_brands_from_db(), src.id, save_evidence=False,
+                detect_people=False, run_logos=True, run_ocr=True, frame_duration_sec=dt,
+            )
+            boxes = result["boxes"]
+            events = result["detections"]
+        else:
+            h, w = frame.shape[:2]
+            boxes = people.detect_people(frame)
+            normalized = [
+                dict(p, bbox=[p["x"] / w, p["y"] / h, p["w"] / w, p["h"] / h])
+                for p in boxes
+            ]
+            with self._tracking:
+                if self.stop.is_set():
+                    return
+                stats = dwell_tracker.tracker.update(
+                    source_id=src.id, person_boxes=normalized, perimeter=src.perimeter,
+                    min_dwell_sec=src.min_dwell_sec, dt_sec=dt, perimeter_enabled=True,
+                )
+            for box, track in zip(boxes, stats["tracked_people"]):
+                box.update(kind="person", label=f"#{track['track_id']} {track['dwell_sec']:.1f}s")
+            if src.brand_id and stats["newly_counted"]:
+                events.append(dict(brand_id=src.brand_id, kind="stand_people",
+                                   value=stats["newly_counted"], confidence=0.9))
+        annotated = detector._annotate(frame, boxes, f"{src.name} | {src.role}")
+        jpeg = _jpeg(annotated)
+        with self._tracking:
+            if self.stop.is_set():
+                return
+            self.latest = jpeg
+        for event in events:
+            if self.stop.is_set():
+                return
+            status_engine.record_detection_event(
+                src.id, event["brand_id"], event["kind"], event["value"], event["confidence"],
+                metadata=event.get("metadata"), require_live_source=True,
+            )
+
+    async def multipart(self):
+        sent = None
+        while not self.stop.is_set():
+            jpeg = self.latest
+            if jpeg is not None and jpeg is not sent:
+                sent = jpeg
+                yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
+            await asyncio.sleep(self.interval / 2)
+
+
+# Registry operations run on the FastAPI event loop. Each client shares the same JPEG.
+workers: dict[str, Worker] = {}
+# Include readers still unwinding a timed-out native read after a pause/delete.
+_threads: weakref.WeakSet[threading.Thread] = weakref.WeakSet()
+
+
+def stop(source_id: str):
+    worker = workers.pop(source_id, None)
+    if worker:
+        worker.cancel()
+
+
+def sync(source: MediaSource):
+    current = workers.get(source.id)
+    if (source.state != "live" or source.source_type not in ("cctv", "youtube_live")
+            or source.id.startswith("sim_") or not stream_kind(source.url or "")):
+        stop(source.id)
+        return
+    if current and current.source.url == source.url and current.source.role == source.role:
+        # Metadata and perimeter edits do not interrupt connected MJPEG clients.
+        current.source = source
+        return
+    stop(source.id)
+    worker = workers[source.id] = Worker(source)
+    _threads.update((worker.reader, worker.consumer))
+    worker.reader.start()
+    worker.consumer.start()
+
+
+async def shutdown():
+    for source_id in list(workers):
+        stop(source_id)
+    await asyncio.gather(*(asyncio.to_thread(t.join, 6) for t in list(_threads)))

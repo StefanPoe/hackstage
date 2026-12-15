@@ -1,6 +1,6 @@
 """Sponsor Status engine: brand CRUD, live rollups, feedback log and AI-style alert rules.
 
-Everything here is backed by the shared SQLite database (see ``database.py``).
+Everything here is backed by the shared database (see ``database.py``).
 The engine starts completely empty - no brand is ever seeded.
 
 Other modules (e.g. Computer Vision) should report detections through
@@ -296,7 +296,7 @@ def _compute_kpi_breakdown(
         FROM detection_events d
         LEFT JOIN media_sources m ON m.id = d.source_id
         WHERE d.brand_id = ? AND d.kind = 'logo_screentime'
-        GROUP BY d.source_id
+        GROUP BY d.source_id, m.name
         ORDER BY screentime_sec DESC, d.source_id ASC
         """,
         (brand_id,),
@@ -1142,6 +1142,8 @@ def record_detection_event(
     confidence: float,
     evidence_url: Optional[str] = None,
     metadata: Optional[dict[str, Any]] = None,
+    *,
+    require_live_source: bool = False,
 ) -> dict[str, Any]:
     """Persist a detection, advance obligations, refresh health, log feedback, evaluate alerts.
 
@@ -1155,13 +1157,20 @@ def record_detection_event(
         raise StatusError("Detection value must be >= 0")
     confidence = max(0.0, min(1.0, float(confidence or 0.0)))
 
-    init_db()
+    if not require_live_source:
+        init_db()
     conn = get_connection()
     try:
         brow = conn.execute("SELECT * FROM brands WHERE id = ?", (brand_id,)).fetchone()
         if brow is None:
             raise NotFoundError("Brand not found")
-        if conn.execute("SELECT 1 FROM media_sources WHERE id = ?", (source_id,)).fetchone() is None:
+        if require_live_source:
+            live = conn.execute(
+                "SELECT 1 FROM media_sources WHERE id = ? AND state = 'live'", (source_id,)
+            ).fetchone()
+            if live is None:
+                raise NotFoundError("Stream no longer live")
+        elif conn.execute("SELECT 1 FROM media_sources WHERE id = ?", (source_id,)).fetchone() is None:
             conn.execute(
                 "INSERT INTO media_sources (id, name, source_type, state, last_checked_at) "
                 "VALUES (?, ?, 'tagged_post', 'idle', ?)",

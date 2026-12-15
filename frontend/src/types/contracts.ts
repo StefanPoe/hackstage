@@ -36,6 +36,9 @@ export const DEFAULT_STAND_PERIMETER: PerimeterPoint[] = [
 ];
 
 export interface MediaSource {
+  role: "stand" | "stage";
+  webrtc_url?: string | null;
+  mjpeg_url?: string | null;
   id: string;
   name: string;
   description?: string | null;
