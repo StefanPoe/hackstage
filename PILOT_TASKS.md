@@ -17,11 +17,11 @@
 ---
 
 ## Wave 2 — Client Sandbox, Multi-Tenant Auth & Reports *(Parallel After Wave 1 Merge)*
-- [ ] **Task 3.1 (`backend/tenant-auth-cap` · Lane 1: ChatGPT Plus `GPT-6.3 Astra Medium`)**
+- [x] **Task 3.1 (`backend/tenant-auth-cap` · Lane 1: ChatGPT Plus `GPT-6.3 Astra Medium`)**
   `tenants` (`max_cameras=5`) + `users` (`organizer` / `sponsor`), JWT auth (`/api/auth/login`, `/api/auth/me`, `SPONSURF_AUTH_ENABLED`), `403` enforcement on camera creation/activation, and `GET /api/cv/sources/quota`.
-- [ ] **Task 3.2 (`frontend/pilot-auth-slots` · Lane 2: Antigravity Pro)**
+- [x] **Task 3.2 (`frontend/pilot-auth-slots` · Lane 2: Antigravity Pro)**
   Clean Login screen, read-only Sponsor Portal mode (redirect `sponsor` users straight to their `/brands/:brandId` mini-dash), and `X / 5 Pilot Camera Slots` meter in Active Sources.
-- [ ] **Task 5.1 (`backend/reports-alerts` · Lane 3: Antigravity Pro)**
+- [x] **Task 5.1 (`backend/reports-alerts` · Lane 3: Antigravity Pro)**
   Pilot PDF/CSV report upgrades in `status_engine.py` (client header, camera uptime %, hourly visitor/dwell breakdown, blurred proof snapshots) + Telegram/Slack webhook on camera offline alerts.
 
 ---
