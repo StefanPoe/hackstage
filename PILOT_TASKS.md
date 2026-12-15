@@ -7,11 +7,11 @@
 ---
 
 ## Wave 1 — Core Live Pipeline & Production CV *(Start All 3 in Parallel)*
-- [ ] **Task 1.1 (`backend/infra-stream-worker` · Lane 1: ChatGPT Plus `GPT-6.3 Astra High`)**
+- [x] **Task 1.1 (`backend/infra-stream-worker` · Lane 1: ChatGPT Plus `GPT-6.3 Astra High`)**
   PostgreSQL support (`DATABASE_URL` + SQLite fallback), `docker-compose.yml` + `mediamtx.yml` (30 FPS WebRTC), `backend/services/stream_worker.py` (24/7 RTSP/HLS/YouTube Live with auto-reconnect), `role` (`stand`/`stage`), `POST /api/cv/sources/test-stream`, and `GET /api/cv/sources/{id}/stream` (MJPEG).
-- [ ] **Task 1.2 (`frontend/live-stream-ui` · Lane 2: Antigravity Pro)**
+- [x] **Task 1.2 (`frontend/live-stream-ui` · Lane 2: Antigravity Pro)**
   `contracts.ts`, `Camera Role` (`Stand` / `Stage`) selector, `Test Connection` button + preview in `ComputerVisionPage.tsx`, and WebRTC/MJPEG live stream player in `ComputerVisionPage.tsx` & `BrandCctvMonitor.tsx`.
-- [ ] **Task 2.1 (`cv/rtdetr-botsort-siglip-gdpr` · Lane 3: Antigravity Pro)**
+- [x] **Task 2.1 (`cv/rtdetr-botsort-siglip-gdpr` · Lane 3: Antigravity Pro)**
   Swappable `RT-DETR-L`/`YOLO11s/m` ONNX in `people.py`, BoT-SORT appearance Re-ID in `dwell_tracker.py`, Stage-2 `SigLIP` verifier + temporal smoothing in `detector.py`, Linux `RapidOCR` check, and automatic GDPR face blurring on saved evidence snapshots.
 
 ---
