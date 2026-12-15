@@ -17,17 +17,24 @@ import {
   Trash2,
   Upload,
   Video,
+  Wifi,
   X,
 } from "lucide-react";
 import type {
   BrandProgress,
+  CameraRole,
   DetectionEvent,
   DetectionKind,
   MediaSource,
   SourceState,
   SourceType,
+  TestStreamResponse,
 } from "../types/contracts";
 import { LiveVideoMonitor } from "../components/LiveVideoMonitor";
+import {
+  RemoteStreamPreview,
+  isRemoteLiveStream,
+} from "../components/RemoteStreamPreview";
 
 type InputTab = "live" | "archive";
 
@@ -130,6 +137,65 @@ function resolveBrandName(
   return brands.find((b) => b.id === cam.brand_id)?.name ?? null;
 }
 
+function formatPreviewDataUrl(b64: string | null): string | null {
+  if (!b64) return null;
+  return b64.startsWith("data:") ? b64 : `data:image/jpeg;base64,${b64}`;
+}
+
+async function runStreamConnectionTest(
+  rawUrl: string,
+): Promise<TestStreamResponse> {
+  const url = rawUrl.trim();
+  if (!url) {
+    return {
+      ok: false,
+      width: 0,
+      height: 0,
+      fps: 0,
+      preview_jpeg_b64: null,
+      error: "Enter a stream URL to test.",
+    };
+  }
+  try {
+    const res = await fetch("/api/cv/sources/test-stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const data = (await res.json()) as Partial<TestStreamResponse> & {
+      detail?: string;
+    };
+    if (!res.ok) {
+      return {
+        ok: false,
+        width: 0,
+        height: 0,
+        fps: 0,
+        preview_jpeg_b64: null,
+        error: data.error || data.detail || `Stream test failed (${res.status}).`,
+      };
+    }
+    return {
+      ok: Boolean(data.ok),
+      width: typeof data.width === "number" ? data.width : 0,
+      height: typeof data.height === "number" ? data.height : 0,
+      fps: typeof data.fps === "number" ? data.fps : 0,
+      preview_jpeg_b64:
+        typeof data.preview_jpeg_b64 === "string" ? data.preview_jpeg_b64 : null,
+      error: typeof data.error === "string" ? data.error : null,
+    };
+  } catch {
+    return {
+      ok: false,
+      width: 0,
+      height: 0,
+      fps: 0,
+      preview_jpeg_b64: null,
+      error: "Network error reaching /api/cv/sources/test-stream.",
+    };
+  }
+}
+
 export function ComputerVisionPage() {
   // Core CV + Brand state
   const [status, setStatus] = useState<CvStatusResponse | null>(null);
@@ -163,19 +229,28 @@ export function ComputerVisionPage() {
   const [newCamName, setNewCamName] = useState("");
   const [newCamDescription, setNewCamDescription] = useState("");
   const [newCamUrl, setNewCamUrl] = useState("webcam://local-browser");
+  const [newCamRole, setNewCamRole] = useState<CameraRole>("stand");
   const [newCamBrandId, setNewCamBrandId] = useState("");
   const [newCamActive, setNewCamActive] = useState(true);
   const [newCamSubmitting, setNewCamSubmitting] = useState(false);
   const [newCamError, setNewCamError] = useState<string | null>(null);
+  const [newCamTesting, setNewCamTesting] = useState(false);
+  const [newCamTestResult, setNewCamTestResult] =
+    useState<TestStreamResponse | null>(null);
 
   // Active Sources inline edit & mutation state
   const [busySourceId, setBusySourceId] = useState<string | null>(null);
   const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editUrl, setEditUrl] = useState("");
+  const [editRole, setEditRole] = useState<CameraRole>("stand");
   const [editBrandId, setEditBrandId] = useState("");
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [editTesting, setEditTesting] = useState(false);
+  const [editTestResult, setEditTestResult] =
+    useState<TestStreamResponse | null>(null);
 
   // Fetch all CV & brand data
   const fetchAll = useCallback(async () => {
@@ -364,10 +439,24 @@ export function ComputerVisionPage() {
     setNewCamName("");
     setNewCamDescription("");
     setNewCamUrl("webcam://local-browser");
+    setNewCamRole("stand");
     setNewCamBrandId("");
     setNewCamActive(true);
     setNewCamError(null);
+    setNewCamTesting(false);
+    setNewCamTestResult(null);
     setAddCameraOpen(true);
+  };
+
+  const handleTestNewCameraStream = async () => {
+    setNewCamTesting(true);
+    setNewCamTestResult(null);
+    try {
+      const result = await runStreamConnectionTest(newCamUrl);
+      setNewCamTestResult(result);
+    } finally {
+      setNewCamTesting(false);
+    }
   };
 
   const handleCreateCamera = async (e: FormEvent) => {
@@ -388,6 +477,7 @@ export function ComputerVisionPage() {
           description: newCamDescription.trim() || null,
           source_type: "cctv",
           url: newCamUrl.trim() || "webcam://local-browser",
+          role: newCamRole,
           brand_id: newCamBrandId || null,
           state: newCamActive ? "live" : "idle",
         }),
@@ -442,13 +532,30 @@ export function ComputerVisionPage() {
     setEditingSourceId(cam.id);
     setEditName(cam.name);
     setEditDescription(cam.description ?? "");
+    setEditUrl(cam.url ?? "");
+    setEditRole(cam.role === "stage" ? "stage" : "stand");
     setEditBrandId(cam.brand_id ?? "");
     setEditError(null);
+    setEditTesting(false);
+    setEditTestResult(null);
   };
 
   const cancelEditingSource = () => {
     setEditingSourceId(null);
     setEditError(null);
+    setEditTesting(false);
+    setEditTestResult(null);
+  };
+
+  const handleTestEditCameraStream = async () => {
+    setEditTesting(true);
+    setEditTestResult(null);
+    try {
+      const result = await runStreamConnectionTest(editUrl);
+      setEditTestResult(result);
+    } finally {
+      setEditTesting(false);
+    }
   };
 
   const handleSaveSourceEdit = async (e: FormEvent, camId: string) => {
@@ -467,6 +574,8 @@ export function ComputerVisionPage() {
         body: JSON.stringify({
           name: trimmedName,
           description: editDescription.trim() || null,
+          url: editUrl.trim() || null,
+          role: editRole,
           brand_id: editBrandId || null,
         }),
       });
@@ -853,6 +962,96 @@ export function ComputerVisionPage() {
                             </div>
 
                             <div>
+                              <label className="mb-1 block text-[11px] text-[#B8B8BE]">
+                                Stream URL
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={editUrl}
+                                  onChange={(e) => {
+                                    setEditUrl(e.target.value);
+                                    setEditTestResult(null);
+                                  }}
+                                  placeholder="rtsp://..., https://..., or webcam://local-browser"
+                                  className="min-w-0 flex-1 rounded border border-white/[0.08] bg-[#303033] px-2.5 py-1.5 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={editTesting || !editUrl.trim()}
+                                  onClick={() => void handleTestEditCameraStream()}
+                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-none border border-white/[0.12] bg-[#303033] px-2.5 py-1.5 text-[11px] font-medium text-[#F8F8F8] transition-colors duration-150 hover:border-[#F5A000] hover:text-[#F5A000] disabled:opacity-50"
+                                >
+                                  <Wifi className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                  {editTesting ? "Testing..." : "Test Connection"}
+                                </button>
+                              </div>
+
+                              {editTestResult && (
+                                <div
+                                  className={`mt-2 rounded border p-2 text-[11px] ${
+                                    editTestResult.ok
+                                      ? "border-[#22C98B]/40 bg-[#303033] text-[#F8F8F8]"
+                                      : "border-[#FF5757]/40 bg-[#FF5757]/10 text-[#FF5757]"
+                                  }`}
+                                >
+                                  {editTestResult.ok ? (
+                                    <>
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="inline-flex items-center gap-1.5 font-medium text-[#22C98B]">
+                                          <span className="h-2 w-2 rounded-full bg-[#22C98B]" />
+                                          Stream reachable
+                                        </span>
+                                        <span className="text-[#B8B8BE] tabular-nums">
+                                          {editTestResult.width}×{editTestResult.height} ·{" "}
+                                          {editTestResult.fps.toFixed(1)} FPS
+                                        </span>
+                                      </div>
+                                      {formatPreviewDataUrl(
+                                        editTestResult.preview_jpeg_b64,
+                                      ) && (
+                                        <img
+                                          src={
+                                            formatPreviewDataUrl(
+                                              editTestResult.preview_jpeg_b64,
+                                            )!
+                                          }
+                                          alt="Stream connection preview"
+                                          className="mt-2 aspect-video w-full rounded border border-white/[0.08] bg-[#303033] object-cover"
+                                        />
+                                      )}
+                                    </>
+                                  ) : (
+                                    <div>
+                                      {editTestResult.error ||
+                                        "Stream connection failed."}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            <div>
+                              <label className="mb-1 block text-[11px] text-[#B8B8BE]">
+                                Camera Role
+                              </label>
+                              <select
+                                value={editRole}
+                                onChange={(e) =>
+                                  setEditRole(e.target.value as CameraRole)
+                                }
+                                className="w-full rounded border border-white/[0.08] bg-[#303033] px-2.5 py-1.5 text-xs text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
+                              >
+                                <option value="stand">
+                                  Stand — People + Dwell
+                                </option>
+                                <option value="stage">
+                                  Stage — Logos Only
+                                </option>
+                              </select>
+                            </div>
+
+                            <div>
                               <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                                 Assigned Stand / Brand
                               </label>
@@ -930,15 +1129,26 @@ export function ComputerVisionPage() {
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                              <span
-                                className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] ${
-                                  assignedBrand
-                                    ? "border-[#FFE0A3]/40 bg-[#FFE0A3]/15 text-[#FFE0A3]"
-                                    : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
-                                }`}
-                              >
-                                {assignedBrand ?? "Unassigned"}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[11px] ${
+                                    assignedBrand
+                                      ? "border-[#FFE0A3]/40 bg-[#FFE0A3]/15 text-[#FFE0A3]"
+                                      : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
+                                  }`}
+                                >
+                                  {assignedBrand ?? "Unassigned"}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] ${
+                                    cam.role === "stage"
+                                      ? "border-[#FFBE32]/40 bg-[#FFBE32]/15 text-[#FFBE32]"
+                                      : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
+                                  }`}
+                                >
+                                  {cam.role === "stage" ? "Stage" : "Stand"}
+                                </span>
+                              </div>
 
                               <div className="flex items-center gap-2">
                                 <button
@@ -1010,6 +1220,15 @@ export function ComputerVisionPage() {
                                 >
                                   {assignedBrand ?? "Unassigned"}
                                 </span>
+                                <span
+                                  className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                                    cam.role === "stage"
+                                      ? "border-[#FFBE32]/40 bg-[#FFBE32]/15 text-[#FFBE32]"
+                                      : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
+                                  }`}
+                                >
+                                  {cam.role === "stage" ? "Stage" : "Stand"}
+                                </span>
                               </div>
                               {cam.description && (
                                 <p className="mt-1 truncate text-[11px] text-[#B8B8BE]">
@@ -1049,27 +1268,34 @@ export function ComputerVisionPage() {
                             </div>
                           </div>
 
-                          {/* Camera Card Body: LiveVideoMonitor when ON, STANDBY frame when OFF */}
+                          {/* Camera Card Body: Remote live stream or LiveVideoMonitor when ON, STANDBY frame when OFF */}
                           {isLive ? (
                             <div className="p-2">
-                              <LiveVideoMonitor
-                                mode={
-                                  isPlayableArchiveVideo(cam)
-                                    ? "archive"
-                                    : "webcam"
-                                }
-                                source={cam}
-                                brandId={cam.brand_id || undefined}
-                                brandName={assignedBrand || undefined}
-                                onDetection={() => void fetchAll()}
-                                onSourceUpdated={(upd) =>
-                                  setSources((prev) =>
-                                    prev.map((s) =>
-                                      s.id === upd.id ? upd : s,
-                                    ),
-                                  )
-                                }
-                              />
+                              {isRemoteLiveStream(cam) ? (
+                                <RemoteStreamPreview
+                                  source={cam}
+                                  brandName={assignedBrand}
+                                />
+                              ) : (
+                                <LiveVideoMonitor
+                                  mode={
+                                    isPlayableArchiveVideo(cam)
+                                      ? "archive"
+                                      : "webcam"
+                                  }
+                                  source={cam}
+                                  brandId={cam.brand_id || undefined}
+                                  brandName={assignedBrand || undefined}
+                                  onDetection={() => void fetchAll()}
+                                  onSourceUpdated={(upd) =>
+                                    setSources((prev) =>
+                                      prev.map((s) =>
+                                        s.id === upd.id ? upd : s,
+                                      ),
+                                    )
+                                  }
+                                />
+                              )}
                             </div>
                           ) : (
                             <div className="flex min-h-[240px] flex-1 flex-col items-center justify-center gap-4 bg-[#3D3D41] p-6 text-center">
@@ -1566,7 +1792,7 @@ export function ComputerVisionPage() {
           onClick={() => setAddCameraOpen(false)}
         >
           <div
-            className="w-full max-w-lg overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#3D3D41] px-4 py-3">
@@ -1621,13 +1847,83 @@ export function ComputerVisionPage() {
                 <label className="mb-1 block font-mono text-[11px] text-[#B8B8BE]">
                   Stream URL
                 </label>
-                <input
-                  type="text"
-                  value={newCamUrl}
-                  onChange={(e) => setNewCamUrl(e.target.value)}
-                  placeholder="webcam://local-browser"
-                  className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 font-mono text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newCamUrl}
+                    onChange={(e) => {
+                      setNewCamUrl(e.target.value);
+                      setNewCamTestResult(null);
+                    }}
+                    placeholder="rtsp://..., https://.../stream.m3u8, or webcam://local-browser"
+                    className="min-w-0 flex-1 rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 font-mono text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 focus:border-[#F5A000] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={newCamTesting || !newCamUrl.trim()}
+                    onClick={() => void handleTestNewCameraStream()}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-none border border-white/[0.12] bg-[#3D3D41] px-3 py-2 text-xs font-medium text-[#F8F8F8] transition-colors duration-150 hover:border-[#F5A000] hover:text-[#F5A000] disabled:opacity-50"
+                  >
+                    <Wifi className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    {newCamTesting ? "Testing..." : "Test Connection"}
+                  </button>
+                </div>
+
+                {newCamTestResult && (
+                  <div
+                    className={`mt-2 rounded border p-3 text-xs ${
+                      newCamTestResult.ok
+                        ? "border-[#22C98B]/40 bg-[#3D3D41] text-[#F8F8F8]"
+                        : "border-[#FF5757]/40 bg-[#FF5757]/10 text-[#FF5757]"
+                    }`}
+                  >
+                    {newCamTestResult.ok ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-2 font-medium text-[#22C98B]">
+                            <span className="h-2 w-2 rounded-full bg-[#22C98B]" />
+                            Stream connected
+                          </span>
+                          <span className="text-[11px] text-[#B8B8BE] tabular-nums">
+                            {newCamTestResult.width}×{newCamTestResult.height} ·{" "}
+                            {newCamTestResult.fps.toFixed(1)} FPS
+                          </span>
+                        </div>
+                        {formatPreviewDataUrl(
+                          newCamTestResult.preview_jpeg_b64,
+                        ) && (
+                          <img
+                            src={
+                              formatPreviewDataUrl(
+                                newCamTestResult.preview_jpeg_b64,
+                              )!
+                            }
+                            alt="Live stream test preview"
+                            className="mt-2 aspect-video w-full rounded border border-white/[0.08] bg-[#303033] object-cover"
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <div>
+                        {newCamTestResult.error || "Stream connection failed."}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] text-[#B8B8BE]">
+                  Camera Role
+                </label>
+                <select
+                  value={newCamRole}
+                  onChange={(e) => setNewCamRole(e.target.value as CameraRole)}
+                  className="w-full rounded border border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-xs text-[#F8F8F8] focus:border-[#F5A000] focus:outline-none"
+                >
+                  <option value="stand">Stand — People + Dwell</option>
+                  <option value="stage">Stage — Logos Only</option>
+                </select>
               </div>
 
               <div>

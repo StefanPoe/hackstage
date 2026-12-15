@@ -6,6 +6,7 @@ export type SourceType =
   | "tagged_post";
 
 export type SourceState = "idle" | "live" | "paused" | "error";
+export type CameraRole = "stand" | "stage";
 
 export type DetectionKind =
   | "logo_screentime"
@@ -44,6 +45,9 @@ export interface MediaSource {
   description?: string | null;
   source_type: SourceType;
   url?: string | null;
+  role?: "stand" | "stage";
+  webrtc_url?: string | null;
+  mjpeg_url?: string | null;
   brand_id?: string | null;
   brand_name?: string | null;
   state: SourceState;
@@ -51,6 +55,15 @@ export interface MediaSource {
   last_checked_at?: string | null;
   perimeter?: PerimeterPoint[];
   min_dwell_sec?: number;
+}
+
+export interface TestStreamResponse {
+  ok: boolean;
+  width: number;
+  height: number;
+  fps: number;
+  preview_jpeg_b64: string | null;
+  error: string | null;
 }
 
 export interface TrackedPersonOverlay {
