@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Check, ExternalLink, Plus, Settings2, Video } from "lucide-react";
 import type { DetectionEvent, MediaSource } from "../types/contracts";
 import { LiveVideoMonitor } from "./LiveVideoMonitor";
+import { RemoteStreamPreview, isRemoteLiveStream } from "./RemoteStreamPreview";
 
 interface BrandCctvMonitorProps {
   brandId: string;
@@ -227,6 +228,56 @@ export function BrandCctvMonitor({
                   onDetection={() => void onRefresh()}
                   showCvHubLink={!isWebcamSource(src)}
                 />
+              );
+            }
+
+            if (isRemoteLiveStream(src)) {
+              return (
+                <div
+                  key={src.id}
+                  className="overflow-hidden rounded-lg border border-white/[0.08] bg-[#3D3D41]"
+                >
+                  <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#303033] px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          src.state === "live"
+                            ? "bg-[#22C98B]"
+                            : src.state === "error"
+                              ? "bg-[#FF5757]"
+                              : "bg-[#B8B8BE]"
+                        }`}
+                      />
+                      <span className="truncate text-xs font-medium text-[#F8F8F8]">
+                        {src.name}
+                      </span>
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                          src.role === "stage"
+                            ? "border-[#FFBE32]/40 bg-[#FFBE32]/15 text-[#FFBE32]"
+                            : "border-white/[0.08] bg-[#3D3D41] text-[#B8B8BE]"
+                        }`}
+                      >
+                        {src.role === "stage" ? "Stage" : "Stand"}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#B8B8BE]">
+                        {src.state}
+                      </span>
+                    </div>
+                    <Link
+                      to="/cv"
+                      className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+                    >
+                      CV Hub <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                    </Link>
+                  </div>
+
+                  <RemoteStreamPreview
+                    source={src}
+                    brandName={brandName}
+                    rounded={false}
+                  />
+                </div>
               );
             }
 
