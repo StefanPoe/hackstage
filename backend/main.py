@@ -1,29 +1,40 @@
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
+import database
 from database import DEMO_CCTV_DIR, EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, get_connection, init_db
+from routers import auth
 from routers.channels import router as channels_router
 from routers.cv import list_sources, router as cv_router
 from routers.learning import router as learning_router
 from routers.status import router as status_router
 from routers.venue import router as venue_router
 from schemas import BrandSummaryTile, DashboardSummary, HealthResponse
-from services import status_engine, stream_worker
+from services import status_engine, stream_worker, tenancy
 from ws_manager import broadcaster
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    auth.seed()
     status_engine.bind_loop()
     try:
-        for source in await list_sources(source_type=None, type_filter=None):
-            stream_worker.sync(source)
+        with closing(get_connection()) as conn:
+            tenants = conn.execute("SELECT id FROM tenants").fetchall()
+        for row in tenants:
+            token = tenancy.tenant.set(row["id"])
+            try:
+                if row["id"] != "default":
+                    init_db()
+                for source in await list_sources(source_type=None, type_filter=None):
+                    stream_worker.sync(source)
+            finally:
+                tenancy.tenant.reset(token)
         yield
     finally:
         await stream_worker.shutdown()
@@ -36,6 +47,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.include_router(auth.router)
+app.add_middleware(auth.AccessControl)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -53,10 +66,18 @@ app.add_middleware(
 for _d in (LOGOS_DIR, EVIDENCE_DIR, UPLOADS_DIR, DEMO_CCTV_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
-app.mount("/media/logos", StaticFiles(directory=str(LOGOS_DIR)), name="logos")
-app.mount("/media/evidence", StaticFiles(directory=str(EVIDENCE_DIR)), name="evidence")
-app.mount("/media/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
-app.mount("/media/demo_cctv", StaticFiles(directory=str(DEMO_CCTV_DIR)), name="demo_cctv")
+@app.get("/media/{kind}/{filename}", include_in_schema=False)
+async def tenant_media(kind: str, filename: str):
+    directory = {"logos": LOGOS_DIR, "evidence": EVIDENCE_DIR, "uploads": UPLOADS_DIR,
+                 "demo_cctv": DEMO_CCTV_DIR}.get(kind)
+    if not directory or Path(filename).name != filename:
+        raise HTTPException(404)
+    root = directory if kind == "demo_cctv" else database.media_dir(directory)
+    path = (root / filename).resolve()
+    if path.parent != root.resolve() or not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path)
+
 
 app.include_router(cv_router)
 app.include_router(status_router)

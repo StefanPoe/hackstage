@@ -186,11 +186,11 @@ _BOX_COLORS = {
 
 
 def _logos_dir() -> Path:
-    return Path(getattr(_database, "LOGOS_DIR", _DEFAULT_DATA_DIR / "logos"))
+    return _database.media_dir(_database.LOGOS_DIR) if _database else _DEFAULT_DATA_DIR / "logos"
 
 
 def _evidence_dir() -> Path:
-    return Path(getattr(_database, "EVIDENCE_DIR", _DEFAULT_DATA_DIR / "evidence"))
+    return _database.media_dir(_database.EVIDENCE_DIR) if _database else _DEFAULT_DATA_DIR / "evidence"
 
 
 def _clamp01(value: float) -> float:

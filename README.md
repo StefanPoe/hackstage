@@ -50,6 +50,38 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 
 ---
 
+## Pilot access and camera slots
+
+Local development defaults to an unrestricted organizer in the default tenant.
+Set `SPONSURF_ENV=pilot` for authentication and five slots. The `prod` and
+`production` environments enable authentication without a preset cap.
+`SPONSURF_AUTH_ENABLED` and `SPONSURF_MAX_CAMERAS` override these defaults.
+The default tenant reads its cap at startup. Zero prevents adding cameras.
+
+- Set `SPONSURF_JWT_SECRET` from a secret manager using at least 32 random bytes
+  in pilot and production. Local development uses a temporary key if omitted.
+- Optionally seed an organizer with `SPONSURF_ADMIN_EMAIL` and
+  `SPONSURF_ADMIN_PASSWORD`. To seed a sponsor, supply `SPONSURF_SPONSOR_EMAIL`,
+  `SPONSURF_SPONSOR_PASSWORD` and `SPONSURF_SPONSOR_BRAND_ID`. A missing brand
+  is created with the ID as its initial name. Existing accounts keep their
+  password hashes. Remove bootstrap credentials after the first successful start.
+- POST JSON containing `email` and `password` to `/api/auth/login`. Send the
+  returned eight-hour JWT as `Authorization: Bearer <access_token>` on API
+  and media requests and the organizer WebSocket handshake. Use
+  `GET /api/auth/me` for the current identity. Sponsors can read their own
+  mini-dashboard, reports, logo and detection evidence. Shared event streams
+  and camera controls are organizer-only.
+- `GET /api/cv/sources/quota` counts live CCTV and YouTube Live sources,
+  excluding the bundled sample cameras. A paused or idle camera uses no slot.
+  At capacity both creation and activation return 403. Pause or delete a live
+  source to free its slot.
+
+The original database stores identities and the default tenant's data. Provision
+additional tenants and users there with Argon2 password hashes before API startup.
+At startup each additional tenant gets its own SQLite file alongside the default
+database or a separate PostgreSQL schema. The PostgreSQL user needs schema creation
+rights. Keep one API process per deployment while live workers are in-process.
+
 ## Local live streams
 
 The backend uses `backend/data/hackstage.db` when `DATABASE_URL` is unset. To use

@@ -29,6 +29,7 @@ from schemas import (
     SourceType,
 )
 from services import stream_worker
+from services.quota import admit, is_demo, quota
 from ws_manager import broadcaster
 
 logger = logging.getLogger("sponsurf.cv")
@@ -462,6 +463,8 @@ def _ensure_source(
             "SELECT * FROM media_sources WHERE id = ?", (source_id,)
         ).fetchone()
         if existing is not None:
+            if state == "live" and existing["state"] != "live":
+                admit(conn, source_id=source_id)
             conn.execute(
                 "UPDATE media_sources SET state = ?, last_checked_at = ? WHERE id = ?",
                 (state, now_iso, source_id),
@@ -471,6 +474,8 @@ def _ensure_source(
             assert src is not None
             return src
 
+    if state == "live":
+        admit(conn, source_type=source_type)
     new_id = source_id or f"src_{uuid.uuid4().hex[:12]}"
     conn.execute(
         """
@@ -498,6 +503,7 @@ def _find_or_create_url_source(
         (url, source_type),
     ).fetchone()
     if existing is not None:
+        admit(conn, source_id=existing["id"])
         resolved_name = name.strip() if name and name.strip() else existing["name"]
         conn.execute(
             "UPDATE media_sources SET name = ?, state = 'live', last_checked_at = ? WHERE id = ?",
@@ -618,7 +624,7 @@ def _match_brands_in_text(text: str, brands: list[dict[str, Any]]) -> list[dict[
 
 def _prune_old_evidence(max_files: int = 120) -> None:
     try:
-        database.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+        database.media_dir(database.EVIDENCE_DIR).mkdir(parents=True, exist_ok=True)
 
         # Protect any evidence or crop filenames still referenced by pending active-learning reviews
         protected_names: set[str] = set()
@@ -655,7 +661,7 @@ def _prune_old_evidence(max_files: int = 120) -> None:
         files = sorted(
             [
                 p
-                for p in database.EVIDENCE_DIR.iterdir()
+                for p in database.media_dir(database.EVIDENCE_DIR).iterdir()
                 if p.is_file()
                 and not p.name.startswith("capture_")
                 and not p.name.startswith("crop_")
@@ -683,9 +689,9 @@ def _save_frame_jpeg(
 ) -> Optional[str]:
     if not frame_bytes:
         return None
-    database.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+    database.media_dir(database.EVIDENCE_DIR).mkdir(parents=True, exist_ok=True)
     filename = f"{filename_prefix}_{uuid.uuid4().hex[:12]}.jpg"
-    out_path = database.EVIDENCE_DIR / filename
+    out_path = database.media_dir(database.EVIDENCE_DIR) / filename
 
     if cv2 is not None and np is not None:
         try:
@@ -808,9 +814,9 @@ def _generate_card_evidence(
     excerpt: str,
 ) -> Optional[str]:
     """Generate a dark-chrome SPONSURF evidence snapshot JPEG for URL ingests & simulator events."""
-    database.EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
+    database.media_dir(database.EVIDENCE_DIR).mkdir(parents=True, exist_ok=True)
     filename = f"ev_{uuid.uuid4().hex[:12]}.jpg"
-    out_path = database.EVIDENCE_DIR / filename
+    out_path = database.media_dir(database.EVIDENCE_DIR) / filename
 
     ts_label = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     metric_label = _format_metric_short(kind, value)
@@ -982,7 +988,7 @@ def _load_logo_orb_features(logo_url: Optional[str]) -> Optional[tuple[Any, Any,
     if not logo_url or cv2 is None:
         return None
     logo_name = Path(logo_url).name
-    logo_path = database.LOGOS_DIR / logo_name
+    logo_path = database.media_dir(database.LOGOS_DIR) / logo_name
     if not logo_path.is_file():
         return None
     key = str(logo_path)
@@ -1168,9 +1174,9 @@ async def _run_external_detector(
         if "source_id" in param_names or has_var_kw:
             kwargs["source_id"] = source_id
         if "logos_dir" in param_names or has_var_kw:
-            kwargs["logos_dir"] = database.LOGOS_DIR
+            kwargs["logos_dir"] = database.media_dir(database.LOGOS_DIR)
         if "evidence_dir" in param_names or has_var_kw:
-            kwargs["evidence_dir"] = database.EVIDENCE_DIR
+            kwargs["evidence_dir"] = database.media_dir(database.EVIDENCE_DIR)
         if "band_uncertain" in param_names:
             kwargs["band_uncertain"] = True
         if "evidence_only_on_hits" in param_names:
@@ -1620,6 +1626,15 @@ async def list_sources(
         conn.close()
 
 
+@router.get("/sources/quota")
+async def camera_quota():
+    conn = database.get_connection()
+    try:
+        return quota(conn)
+    finally:
+        conn.close()
+
+
 @router.get("/sources/{source_id}", response_model=MediaSource)
 async def get_source(source_id: str) -> MediaSource:
     conn = database.get_connection()
@@ -1644,7 +1659,7 @@ async def test_stream(payload: StreamTestRequest):
 @router.get("/sources/{source_id}/stream")
 async def stream_source(source_id: str):
     source = await get_source(source_id)
-    worker = stream_worker.workers.get(source.id)
+    worker = stream_worker.get_worker(source.id)
     if worker is None:
         raise HTTPException(status_code=409, detail="Source is not a live remote stream")
     return StreamingResponse(
@@ -1659,6 +1674,8 @@ async def create_source(payload: MediaSourceCreate) -> MediaSource:
     try:
         clean_desc = (payload.description or "").strip()
         initial_state: SourceState = payload.state or "idle"
+        if initial_state != "live":
+            admit(conn, source_type=payload.source_type)
         source = _ensure_source(
             conn=conn,
             source_id=None,
@@ -1726,10 +1743,15 @@ async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> Med
 
         if "url" in fields_set:
             clean_url = payload.url.strip() if payload.url else None
+            if (is_demo(source_id, existing["url"]) and clean_url != existing["url"]
+                    and (payload.state or existing["state"]) == "live"):
+                admit(conn, source_type=existing["source_type"])
             updates.append("url = ?")
             params.append(clean_url)
 
         if "state" in fields_set and payload.state is not None:
+            if payload.state == "live":
+                admit(conn, source_id=source_id)
             updates.append("state = ?")
             params.append(payload.state)
             updates.append("last_checked_at = ?")
@@ -1827,6 +1849,8 @@ async def update_source_state(
             raise HTTPException(status_code=404, detail="Media source not found")
 
         now_iso = _utc_now_iso()
+        if payload.state == "live":
+            admit(conn, source_id=source_id)
         if payload.fps is not None:
             conn.execute(
                 "UPDATE media_sources SET state = ?, fps = ?, last_checked_at = ? WHERE id = ?",
@@ -2448,9 +2472,9 @@ async def upload_media(
             detail=f"Unsupported file format '{ext}'. Allowed: MP4, MOV, WEBM, AVI, MKV, JPG, PNG, WEBP.",
         )
 
-    database.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    database.media_dir(database.UPLOADS_DIR).mkdir(parents=True, exist_ok=True)
     saved_filename = f"{uuid.uuid4().hex[:10]}_{safe_orig}"
-    saved_path = database.UPLOADS_DIR / saved_filename
+    saved_path = database.media_dir(database.UPLOADS_DIR) / saved_filename
     saved_path.write_bytes(raw_bytes)
     upload_url = f"/media/uploads/{saved_filename}"
 
@@ -2578,7 +2602,7 @@ async def upload_media(
                 if "caption" in pnames or has_vk:
                     kw["caption"] = caption
                 if "evidence_dir" in pnames or has_vk:
-                    kw["evidence_dir"] = database.EVIDENCE_DIR
+                    kw["evidence_dir"] = database.media_dir(database.EVIDENCE_DIR)
                 res = fn(str(saved_path), **kw)
                 if inspect.isawaitable(res):
                     res = await res

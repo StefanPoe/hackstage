@@ -1,5 +1,6 @@
 """One capture and one rate-limited CV consumer per live remote source."""
 import asyncio
+import contextvars
 import base64
 import logging
 import math
@@ -18,7 +19,7 @@ from pydantic import BaseModel
 
 from cv_engine import detector, dwell_tracker, people
 from schemas import MediaSource
-from services import status_engine
+from services import status_engine, tenancy
 
 log = logging.getLogger(__name__)
 PROBE_TIMEOUT = 3.0
@@ -151,8 +152,8 @@ class Worker:
         self._frame = None
         self._ready = threading.Event()
         self._tracking = threading.Lock()
-        self.reader = threading.Thread(target=self._read, daemon=True, name=f"read-{source.id}")
-        self.consumer = threading.Thread(target=self._run, daemon=True, name=f"cv-{source.id}")
+        self.reader = threading.Thread(target=contextvars.copy_context().run, args=(self._read,), daemon=True, name=f"read-{source.id}")
+        self.consumer = threading.Thread(target=contextvars.copy_context().run, args=(self._run,), daemon=True, name=f"cv-{source.id}")
 
     def cancel(self):
         self.stop.set()
@@ -255,19 +256,28 @@ class Worker:
 
 
 # Registry operations run on the FastAPI event loop. Each client shares the same JPEG.
-workers: dict[str, Worker] = {}
+workers: dict[str | tuple[str, str], Worker] = {}
 # Include readers still unwinding a timed-out native read after a pause/delete.
 _threads: weakref.WeakSet[threading.Thread] = weakref.WeakSet()
 
 
+def _key(source_id):
+    tenant = tenancy.tenant.get()
+    return source_id if tenant == "default" else (tenant, source_id)
+
+
+def get_worker(source_id):
+    return workers.get(_key(source_id))
+
+
 def stop(source_id: str):
-    worker = workers.pop(source_id, None)
+    worker = workers.pop(_key(source_id), None)
     if worker:
         worker.cancel()
 
 
 def sync(source: MediaSource):
-    current = workers.get(source.id)
+    current = get_worker(source.id)
     if (source.state != "live" or source.source_type not in ("cctv", "youtube_live")
             or source.id.startswith("sim_") or not stream_kind(source.url or "")):
         stop(source.id)
@@ -277,13 +287,17 @@ def sync(source: MediaSource):
         current.source = source
         return
     stop(source.id)
-    worker = workers[source.id] = Worker(source)
+    worker = workers[_key(source.id)] = Worker(source)
     _threads.update((worker.reader, worker.consumer))
     worker.reader.start()
     worker.consumer.start()
 
 
 async def shutdown():
-    for source_id in list(workers):
-        stop(source_id)
+    for key in list(workers):
+        token = tenancy.tenant.set(key[0] if isinstance(key, tuple) else "default")
+        try:
+            workers.pop(key).cancel()
+        finally:
+            tenancy.tenant.reset(token)
     await asyncio.gather(*(asyncio.to_thread(t.join, 6) for t in list(_threads)))

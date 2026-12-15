@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 import threading
+from services.tenancy import tenant
 import time
 from typing import Any, Optional, Sequence
 
@@ -483,7 +484,7 @@ class DwellTracker:
         reid_app_thr: float = _REID_APP_THR,
     ) -> None:
         self._lock = threading.Lock()
-        self._sources: dict[str, dict[str, Any]] = {}
+        self._sources: dict[tuple[str, str], dict[str, Any]] = {}
         self._high_thr = float(high_thr)
         self._low_thr = float(low_thr)
         self._max_lost_sec = float(max_lost_sec)
@@ -494,7 +495,7 @@ class DwellTracker:
         self._reid_app_thr = float(reid_app_thr)
 
     def _get_source_state(self, source_id: str) -> dict[str, Any]:
-        state = self._sources.get(source_id)
+        state = self._sources.get((tenant.get(), source_id))
         if state is None:
             state = {
                 "tracks": {},
@@ -504,18 +505,18 @@ class DwellTracker:
                 "counted_track_ids": set(),
                 "track_max_dwell": {},
             }
-            self._sources[source_id] = state
+            self._sources[(tenant.get(), source_id)] = state
         return state
 
     def reset_source(self, source_id: str) -> None:
         """Clear all active tracks and counted attendee totals for source_id."""
         with self._lock:
-            self._sources.pop(source_id, None)
+            self._sources.pop((tenant.get(), source_id), None)
 
     def get_source_stats(self, source_id: str) -> dict[str, Any]:
         """Return cumulative visitor pool and average dwell stats for source_id."""
         with self._lock:
-            state = self._sources.get(source_id)
+            state = self._sources.get((tenant.get(), source_id))
             if state is None:
                 return {
                     "total_entered": 0,

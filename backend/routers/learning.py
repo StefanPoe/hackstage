@@ -83,7 +83,7 @@ def _resolve_evidence_file(url: Optional[str]) -> Optional[Path]:
     name = Path(url).name
     if not name or name in (".", ".."):
         return None
-    candidate = database.EVIDENCE_DIR / name
+    candidate = database.media_dir(database.EVIDENCE_DIR) / name
     if candidate.is_file():
         return candidate
     return None
@@ -95,7 +95,7 @@ def _resolve_logo_file(url: Optional[str]) -> Optional[Path]:
     name = Path(url).name
     if not name or name in (".", ".."):
         return None
-    candidate = database.LOGOS_DIR / name
+    candidate = database.media_dir(database.LOGOS_DIR) / name
     if candidate.is_file():
         return candidate
     return None
@@ -647,12 +647,12 @@ async def simulate_review(
 
     sim_bbox = [0.2, 0.2, 0.4, 0.4]
     crop_filename = f"crop_sim_{uuid.uuid4().hex[:10]}.jpg"
-    crop_path = database.EVIDENCE_DIR / crop_filename
+    crop_path = database.media_dir(database.EVIDENCE_DIR) / crop_filename
     _render_simulated_crop(brand_row["name"], brand_row["logo_url"], crop_path)
     crop_url = f"/media/evidence/{crop_filename}"
 
     evidence_filename = f"review_ev_{uuid.uuid4().hex[:12]}.jpg"
-    evidence_path = database.EVIDENCE_DIR / evidence_filename
+    evidence_path = database.media_dir(database.EVIDENCE_DIR) / evidence_filename
     _render_simulated_full_snapshot(
         brand_row["name"],
         brand_row["logo_url"],
@@ -743,9 +743,9 @@ async def accept_review(
         # Copy evidence crop into LOGOS_DIR as a learned positive_template if file exists
         crop_file = _resolve_evidence_file(review.crop_url)
         if crop_file is not None:
-            database.LOGOS_DIR.mkdir(parents=True, exist_ok=True)
+            database.media_dir(database.LOGOS_DIR).mkdir(parents=True, exist_ok=True)
             learned_filename = f"learned_{target_brand_id}_{uuid.uuid4().hex[:8]}.jpg"
-            shutil.copy2(crop_file, database.LOGOS_DIR / learned_filename)
+            shutil.copy2(crop_file, database.media_dir(database.LOGOS_DIR) / learned_filename)
             rule = _insert_rule_if_unique(
                 conn=conn,
                 brand_id=target_brand_id,
