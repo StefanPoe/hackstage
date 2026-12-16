@@ -50,6 +50,8 @@ export function RemoteStreamPreview({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<StreamTelemetry | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [mountNonce] = useState(() => Date.now());
 
   useEffect(() => {
     let cancelled = false;
@@ -89,17 +91,20 @@ export function RemoteStreamPreview({
     : null;
   const effectiveMjpegUrl = customMjpegUrl || defaultMjpegUrl;
   const [frameObjectUrl, setFrameObjectUrl] = useState<string | null>(null);
-  const mjpegSrc =
-    effectiveMjpegUrl && retryCount > 0
-      ? `${effectiveMjpegUrl}${effectiveMjpegUrl.includes("?") ? "&" : "?"}t=${retryCount}`
-      : effectiveMjpegUrl;
+  const mjpegSrc = effectiveMjpegUrl
+    ? `${effectiveMjpegUrl}${effectiveMjpegUrl.includes("?") ? "&" : "?"}s=${mountNonce}-${retryCount}`
+    : null;
   const iframeSrc =
     webrtcUrl && retryCount > 0
       ? `${webrtcUrl}${webrtcUrl.includes("?") ? "&" : "?"}t=${retryCount}`
       : webrtcUrl;
 
   useEffect(() => {
-    setConnectionState("connecting");
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setConnectionState("live");
+    } else {
+      setConnectionState("connecting");
+    }
   }, [source.id, source.url, source.webrtc_url, source.mjpeg_url, retryCount]);
 
   // Poll single JPEG frames instead of holding open 6+ persistent HTTP/1.1 MJPEG sockets
@@ -249,7 +254,8 @@ export function RemoteStreamPreview({
         />
       ) : mjpegSrc ? (
         <img
-          key={`mjpeg-${source.id}-${retryCount}`}
+          ref={imgRef}
+          key={`mjpeg-${source.id}-${mountNonce}-${retryCount}`}
           src={mjpegSrc}
           alt={`${source.name} live stream`}
           className={`h-full w-full object-cover transition-opacity duration-150 ${
