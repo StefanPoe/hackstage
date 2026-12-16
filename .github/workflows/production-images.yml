@@ -1,0 +1,78 @@
+name: Production images
+on:
+  pull_request:
+    paths:
+      - Dockerfile.*
+      - Caddyfile
+      - .dockerignore
+      - docker-compose.prod.yml
+      - mediamtx.yml
+      - .github/workflows/production-images.yml
+      - backend/**
+      - frontend/**
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WEBRTC_HOST: 127.0.0.1
+      SPONSURF_ADMIN_EMAIL: smoke@example.invalid
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Generate disposable settings
+        run: |
+          for var in POSTGRES_PASSWORD DEMO_POSTGRES_PASSWORD SPONSURF_JWT_SECRET SPONSURF_ADMIN_PASSWORD; do
+            echo "$var=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          done
+      - name: Validate Compose and build both Linux images
+        run: |
+          docker compose -f docker-compose.prod.yml config -q
+          docker compose -f docker-compose.prod.yml build api caddy
+      - name: Smoke test on CPU with ephemeral databases and no public TLS
+        run: |
+          cat > /tmp/ci.yml <<'YAML'
+          services:
+            stream-worker:
+              deploy: !reset null
+              environment:
+                SPONSURF_REQUIRE_CUDA: "false"
+            demo:
+              deploy: !reset null
+              environment:
+                SPONSURF_REQUIRE_CUDA: "false"
+            caddy:
+              ports: !override ["127.0.0.1:8080:80"]
+              volumes:
+                - /tmp/Caddyfile:/etc/caddy/Caddyfile:ro
+          YAML
+          sed -E 's/^(demo|pilot)\.sponsurf\.ro /http:\/\/\1.sponsurf.ro /' Caddyfile > /tmp/Caddyfile
+          stack() { docker compose -f docker-compose.prod.yml -f /tmp/ci.yml "$@"; }
+          stack pull postgres demo-postgres mediamtx
+          stack up -d --wait --wait-timeout 180 --pull never --no-build || { stack logs --tail 60; exit 1; }
+          demo() { curl -sS -H 'Host: demo.sponsurf.ro' "http://127.0.0.1:8080$1" "${@:2}"; }
+          pilot() { curl -sS -H 'Host: pilot.sponsurf.ro' "http://127.0.0.1:8080$1" "${@:2}"; }
+          demo /api/health -f | jq -e '.status == "ok"'
+          demo /api/dashboard/summary -f | jq -e '.brands == []'
+          test "$(demo /api/cv/sources -X POST -o /dev/null -w '%{http_code}')" = 403
+          stack exec -d demo ffmpeg -loglevel error -re -f lavfi -i testsrc2=size=480x270:rate=30 -t 45 -g 30 -c:v libx264 -preset ultrafast -f rtsp -rtsp_transport tcp rtsp://mediamtx:8554/camera
+          echo "Checking WebRTC player"
+          demo /webrtc/camera/ -f --max-time 10 -o /tmp/player.html
+          grep -q 'reader.js' /tmp/player.html
+          # MediaMTX redirects the first HLS request to check cookie support.
+          echo "Following HLS session redirect through the reverse proxy"
+          demo /hls/camera/index.m3u8 -fL --max-redirs 3 --max-time 12 --retry 4 --retry-all-errors -o /tmp/live.m3u8
+          grep -q '^#EXTM3U' /tmp/live.m3u8
+          echo "Checking that public publishing is blocked"
+          test "$(demo /webrtc/camera/whip -X POST -o /dev/null -w '%{http_code}')" = 403
+          pilot /brands/example -f | grep -q '<div id="root">'
+          test "$(pilot /api/cv/sources/quota -o /dev/null -w '%{http_code}')" = 401
+          body=$(jq -n '{email:env.SPONSURF_ADMIN_EMAIL,password:env.SPONSURF_ADMIN_PASSWORD}')
+          token=$(pilot /api/auth/login -f -H 'Content-Type: application/json' -d "$body" | jq -er .access_token)
+          pilot /api/cv/sources/quota -f -H "Authorization: Bearer $token" | jq -e '.used == 0 and .max_cameras == 5'
+          stack exec -T stream-worker python -c "import onnxruntime as ort; ort.InferenceSession('data/models/yolo11n.onnx', providers=['CPUExecutionProvider'])"

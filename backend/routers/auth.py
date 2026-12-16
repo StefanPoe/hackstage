@@ -8,17 +8,19 @@ from contextlib import closing
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
+from starlette.requests import HTTPConnection
 
 import database
 from services import tenancy
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 _hasher = PasswordHasher()
+_MEDIA_COOKIE = "__Host-sponsurf-media"
 _local_key = secrets.token_bytes(32)
 _USER = "SELECT id,email,role,tenant_id,brand_id FROM users WHERE id = ?"
 
@@ -65,7 +67,7 @@ class Login(BaseModel):
 
 
 @router.post("/login")
-def login(payload: Login):
+def login(payload: Login, response: Response):
     with closing(database.get_connection(central=True)) as conn:
         row = conn.execute("SELECT id,email,role,tenant_id,brand_id,password_hash FROM users WHERE LOWER(email) = ?",
                            (payload.email.strip().lower(),)).fetchone()
@@ -80,7 +82,17 @@ def login(payload: Login):
     now = int(time.time())
     token = jwt.encode({"sub": user["id"], "iat": now, "exp": now + 28800},
                        signing_key(), algorithm="HS256")
+    if os.getenv("SPONSURF_BROWSER_ORIGIN"):
+        # Native <img>, <video> and browser WebSocket requests cannot set bearer headers.
+        response.set_cookie(_MEDIA_COOKIE, token, max_age=28800, secure=True,
+                            httponly=True, samesite="strict")
     return {"access_token": token, "user": user}
+
+
+@router.post("/logout")
+def logout(response: Response):
+    response.delete_cookie(_MEDIA_COOKIE, secure=True, httponly=True, samesite="strict")
+    return {"ok": True}
 
 
 @router.get("/me")
@@ -131,7 +143,17 @@ class AccessControl:
                 not path.startswith(("/api/", "/media/", "/ws/")) or
                 path in ("/api/auth/login", "/api/health")):
             return await self.app(scope, receive, send)
-        header = Headers(scope=scope).get("authorization", "")
+        headers = Headers(scope=scope)
+        header = headers.get("authorization", "")
+        origin = os.getenv("SPONSURF_BROWSER_ORIGIN")
+        media = path.startswith("/media/") or (path.startswith("/api/cv/sources/") and path.endswith("/stream"))
+        if origin and not header and (
+            (scope.get("method") == "GET" and media and headers.get("sec-fetch-site", "same-origin") == "same-origin")
+            or (scope["type"] == "websocket" and headers.get("origin") == origin)
+        ):
+            token = HTTPConnection(scope).cookies.get(_MEDIA_COOKIE)
+            if token:
+                header = f"Bearer {token}"
         try:
             user = await run_in_threadpool(authenticate, header)
         except HTTPException as exc:

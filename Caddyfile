@@ -1,0 +1,65 @@
+(spa) {
+	root * /srv
+	header X-Content-Type-Options nosniff
+	handle {
+		encode zstd gzip
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+demo.sponsurf.ro {
+	# Only the public relay is exposed. WHEP requires POST/PATCH/DELETE.
+	handle_path /webrtc/* {
+		@read method GET HEAD OPTIONS
+		@whep path_regexp ^/[^/]+/whep(/[^/]+)?$
+		route {
+			reverse_proxy @read mediamtx:8889 {
+				header_down Location ^/ /webrtc/
+			}
+			reverse_proxy @whep mediamtx:8889 {
+				header_down Location ^/ /webrtc/
+			}
+			respond 403
+		}
+	}
+	handle_path /hls/* {
+		@readHLS method GET HEAD OPTIONS
+		route {
+			reverse_proxy @readHLS mediamtx:8888 {
+				header_down Location ^/ /hls/
+			}
+			respond 403
+		}
+	}
+	# The demo backend has no login. Restrict its public surface to showcase reads.
+	@public {
+		method GET HEAD
+		path /api/health /api/auth/me /api/dashboard/summary /api/cv/status /api/cv/sources /api/cv/sources/* /api/cv/detections /api/status/brands /api/status/alerts /api/status/feedback /api/brands/*/mini-dash /api/venue/cameras /media/* /ws/events
+	}
+	handle @public {
+		reverse_proxy demo:8000 {
+			flush_interval -1
+		}
+	}
+	@private path /api/* /media/* /ws/*
+	handle @private {
+		respond 403
+	}
+	import spa
+}
+
+pilot.sponsurf.ro {
+	# Keep capture lifecycle, tenant dwell state, MJPEG and events in one process.
+	@identity path /api/auth/* /api/health /media/*
+	handle @identity {
+		reverse_proxy api:8000
+	}
+	@live path /api/* /ws/*
+	handle @live {
+		reverse_proxy stream-worker:8000 {
+			flush_interval -1
+		}
+	}
+	import spa
+}

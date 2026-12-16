@@ -149,3 +149,20 @@ def test_explicit_limit_without_auth_and_demo_conversion(isolated, monkeypatch):
         assert client.get(SOURCES+"/quota").json()["used"] == 0
         assert client.post(SOURCES, json=LIVE).status_code == 201
         assert client.patch(SOURCES+"/"+sid, json={"url": "webcam://local"}).status_code == 403
+
+
+def test_browser_session_is_read_only_and_origin_bound(pilot, monkeypatch):
+    origin = "https://pilot.sponsurf.ro"
+    monkeypatch.setenv("SPONSURF_BROWSER_ORIGIN", origin)
+    admin = login(pilot, "admin")
+    cookie = "__Host-sponsurf-media=" + admin["Authorization"].split()[1]
+    headers = {"cookie": cookie}
+    assert pilot.get(SOURCES, headers=headers).status_code == 401
+    assert pilot.get(SOURCES+"/unknown/stream", headers=headers).status_code == 404
+    assert pilot.get("/media/logos/none", headers={**headers, "sec-fetch-site": "cross-site"}).status_code == 401
+    with pytest.raises(WebSocketDisconnect):
+        with pilot.websocket_connect("/ws/events", headers={**headers, "origin": "https://demo.sponsurf.ro"}):
+            pytest.fail("Cross-origin cookie accepted")
+    with pilot.websocket_connect("/ws/events", headers={**headers, "origin": origin}) as ws:
+        assert ws.receive_json()["type"] == "system.connected"
+    assert "Max-Age=0" in pilot.post("/api/auth/logout", headers=admin).headers["set-cookie"]

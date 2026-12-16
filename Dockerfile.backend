@@ -1,0 +1,32 @@
+FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu24.04
+
+ENV PATH="/opt/venv/bin:${PATH}" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates python3-venv ffmpeg libglib2.0-0t64 libgomp1 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/venv \
+    && useradd --create-home --uid 10001 sponsurf
+
+WORKDIR /app
+COPY backend/requirements.txt .
+# RapidOCR declares the CPU ORT and GUI OpenCV distributions. Both overwrite
+# files provided by their GPU/headless counterparts, so install its other deps explicitly.
+RUN sed -E '/^(onnxruntime|rapidocr-onnxruntime|opencv-python-headless|pytest)[>=]/d' requirements.txt > /tmp/runtime.txt \
+    && pip install -r /tmp/runtime.txt 'numpy<2.3' opencv-python-headless==4.11.0.86 \
+        onnxruntime-gpu==1.22.0 pyclipper six 'shapely>=2.0.5' PyYAML tqdm yt-dlp \
+    && pip install --no-deps rapidocr-onnxruntime==1.4.4 \
+    && python -c "import cv2, onnxruntime as ort; from rapidocr_onnxruntime import RapidOCR; assert 'CUDAExecutionProvider' in ort.get_available_providers(); RapidOCR()" \
+    && ffmpeg -version
+
+COPY backend/*.py ./
+COPY backend/cv_engine/*.py ./cv_engine/
+COPY backend/services/*.py ./services/
+COPY backend/routers/*.py ./routers/
+COPY backend/data/models/yolo11n.onnx ./data/models/
+RUN mkdir -p data/logos data/evidence data/uploads data/demo_cctv \
+    && chown -R sponsurf:sponsurf data
+USER sponsurf
+RUN python -c "import main; from cv_engine import people; assert people._find_yolo_onnx_model().is_file()"
+EXPOSE 8000
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-access-log"]
