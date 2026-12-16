@@ -22,7 +22,7 @@ jobs:
       WEBRTC_HOST: 127.0.0.1
       SPONSURF_ADMIN_EMAIL: smoke@example.invalid
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Generate disposable settings
@@ -60,6 +60,10 @@ jobs:
           demo /api/health -f | jq -e '.status == "ok"'
           demo /api/dashboard/summary -f | jq -e '.brands == []'
           test "$(demo /api/cv/sources -X POST -o /dev/null -w '%{http_code}')" = 403
+          stack exec -d demo ffmpeg -loglevel error -re -f lavfi -i testsrc2=size=480x270:rate=30 -t 45 -g 30 -c:v libx264 -preset ultrafast -f rtsp -rtsp_transport tcp rtsp://mediamtx:8554/camera
+          demo /webrtc/camera/ -f --max-time 10 | grep -qi '<html'
+          demo /hls/camera/index.m3u8 -f --max-time 12 --retry 4 --retry-all-errors | grep -q '^#EXTM3U'
+          test "$(demo /webrtc/camera/whip -X POST -o /dev/null -w '%{http_code}')" = 403
           pilot /brands/example -f | grep -q '<div id="root">'
           test "$(pilot /api/cv/sources/quota -o /dev/null -w '%{http_code}')" = 401
           body=$(jq -n '{email:env.SPONSURF_ADMIN_EMAIL,password:env.SPONSURF_ADMIN_PASSWORD}')

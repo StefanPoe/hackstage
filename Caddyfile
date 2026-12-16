@@ -14,15 +14,21 @@ demo.sponsurf.ro {
 		@read method GET HEAD OPTIONS
 		@whep path_regexp ^/[^/]+/whep(/[^/]+)?$
 		route {
-			reverse_proxy @read mediamtx:8889
-			reverse_proxy @whep mediamtx:8889
+			reverse_proxy @read mediamtx:8889 {
+				header_down Location ^/ /webrtc/
+			}
+			reverse_proxy @whep mediamtx:8889 {
+				header_down Location ^/ /webrtc/
+			}
 			respond 403
 		}
 	}
 	handle_path /hls/* {
 		@readHLS method GET HEAD OPTIONS
 		route {
-			reverse_proxy @readHLS mediamtx:8888
+			reverse_proxy @readHLS mediamtx:8888 {
+				header_down Location ^/ /hls/
+			}
 			respond 403
 		}
 	}
