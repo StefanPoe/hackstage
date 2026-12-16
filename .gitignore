@@ -28,3 +28,6 @@ backend/data/uploads/
 backend/data/models/*
 !backend/data/models/yolo11n.onnx
 SPONSURF_DEV_CHAT_HISTORY.md
+
+# Local production settings
+.env.prod

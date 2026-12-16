@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager, closing
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,8 +21,20 @@ from ws_manager import broadcaster
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    process = os.getenv("SPONSURF_PROCESS", "combined")
+    if process not in {"api", "worker", "combined"}:
+        raise RuntimeError("Unknown SPONSURF_PROCESS")
+    if os.getenv("SPONSURF_REQUIRE_CUDA") == "true":
+        from cv_engine import people
+
+        session = people._get_onnx_detector()._ensure_session()
+        if session is None or session.get_providers()[0] != "CUDAExecutionProvider":
+            raise RuntimeError("CUDA inference unavailable. Check GPU, driver and detector model.")
     init_db()
-    auth.seed()
+    if process != "worker":
+        auth.seed()
+    elif tenancy.enabled():
+        auth.signing_key()
     status_engine.bind_loop()
     try:
         with closing(get_connection()) as conn:
@@ -31,8 +44,9 @@ async def lifespan(_app: FastAPI):
             try:
                 if row["id"] != "default":
                     init_db()
-                for source in await list_sources(source_type=None, type_filter=None):
-                    stream_worker.sync(source)
+                if process != "api":
+                    for source in await list_sources(source_type=None, type_filter=None):
+                        stream_worker.sync(source)
             finally:
                 tenancy.tenant.reset(token)
         yield
@@ -79,11 +93,13 @@ async def tenant_media(kind: str, filename: str):
     return FileResponse(path)
 
 
-app.include_router(cv_router)
-app.include_router(status_router)
-app.include_router(channels_router)
-app.include_router(learning_router)
-app.include_router(venue_router)
+# The production identity/media process must never start a second capture.
+if os.getenv("SPONSURF_PROCESS") != "api":
+    app.include_router(cv_router)
+    app.include_router(status_router)
+    app.include_router(channels_router)
+    app.include_router(learning_router)
+    app.include_router(venue_router)
 
 
 @app.get("/api/health", response_model=HealthResponse)

@@ -1,0 +1,161 @@
+name: sponsurf
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-db: &db
+  <<: *service
+  image: postgres:16-alpine
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U sponsurf -d sponsurf -h 127.0.0.1"]
+    interval: 5s
+    timeout: 4s
+    retries: 20
+
+x-runtime: &runtime
+  <<: *service
+  image: sponsurf-backend:local
+  init: true
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=4)"]
+    interval: 10s
+    timeout: 6s
+    retries: 10
+    start_period: 40s
+
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          device_ids: ["0"]
+          capabilities: [gpu]
+
+x-pilot: &pilot
+  SPONSURF_ENV: pilot
+  SPONSURF_BROWSER_ORIGIN: https://pilot.sponsurf.ro
+  SPONSURF_AUTH_ENABLED: "true"
+  SPONSURF_MAX_CAMERAS: ${SPONSURF_MAX_CAMERAS:-5}
+  SPONSURF_GDPR_FACE_BLUR: "true"
+  SPONSURF_JWT_SECRET: ${SPONSURF_JWT_SECRET:?set JWT signing secret}
+  DATABASE_URL: postgresql://sponsurf:${POSTGRES_PASSWORD:?set pilot password}@postgres/sponsurf
+
+services:
+  postgres:
+    <<: *db
+    environment:
+      POSTGRES_USER: sponsurf
+      POSTGRES_DB: sponsurf
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set pilot password}
+    volumes: [pilot-db:/var/lib/postgresql/data]
+    networks: [pilot]
+
+  demo-postgres:
+    <<: *db
+    environment:
+      POSTGRES_USER: sponsurf
+      POSTGRES_DB: sponsurf
+      POSTGRES_PASSWORD: ${DEMO_POSTGRES_PASSWORD:?set demo password}
+    volumes: [demo-db:/var/lib/postgresql/data]
+    networks: [showcase]
+
+  mediamtx:
+    <<: *service
+    image: bluenviron/mediamtx:1.22.1
+    environment:
+      MTX_WEBRTCADDITIONALHOSTS: ${WEBRTC_HOST:?set public IPv4}
+      MTX_PATHS_CAMERA_SOURCE: ${DEMO_CAMERA_SOURCE:-publisher}
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - "127.0.0.1:8554:8554"
+      - "8189:8189/udp"
+    networks: [showcase]
+
+  api:
+    <<: *runtime
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    environment:
+      <<: *pilot
+      SPONSURF_PROCESS: api
+      SPONSURF_ADMIN_EMAIL: ${SPONSURF_ADMIN_EMAIL:-}
+      SPONSURF_ADMIN_PASSWORD: ${SPONSURF_ADMIN_PASSWORD:-}
+      SPONSURF_SPONSOR_EMAIL: ${SPONSURF_SPONSOR_EMAIL:-}
+      SPONSURF_SPONSOR_PASSWORD: ${SPONSURF_SPONSOR_PASSWORD:-}
+      SPONSURF_SPONSOR_BRAND_ID: ${SPONSURF_SPONSOR_BRAND_ID:-}
+    volumes: &pilot-media
+      - pilot-logos:/app/data/logos
+      - pilot-evidence:/app/data/evidence
+      - pilot-uploads:/app/data/uploads
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [pilot]
+
+  stream-worker:
+    <<: *runtime
+    deploy: *gpu
+    environment:
+      <<: *pilot
+      SPONSURF_PROCESS: worker
+      SPONSURF_REQUIRE_CUDA: "true"
+      SPONSURF_DETECTOR_MODEL: ${SPONSURF_DETECTOR_MODEL:-yolo11n.onnx}
+      SPONSURF_ALERT_WEBHOOK_URL: ${SPONSURF_ALERT_WEBHOOK_URL:-}
+      SPONSURF_TELEGRAM_CHAT_ID: ${SPONSURF_TELEGRAM_CHAT_ID:-}
+    volumes: *pilot-media
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [pilot]
+
+  demo:
+    <<: *runtime
+    deploy: *gpu
+    environment:
+      DATABASE_URL: postgresql://sponsurf:${DEMO_POSTGRES_PASSWORD:?set demo password}@demo-postgres/sponsurf
+      SPONSURF_ENV: demo
+      SPONSURF_AUTH_ENABLED: "false"
+      SPONSURF_GDPR_FACE_BLUR: "true"
+      SPONSURF_REQUIRE_CUDA: "true"
+      SPONSURF_DETECTOR_MODEL: ${SPONSURF_DETECTOR_MODEL:-yolo11n.onnx}
+    volumes:
+      - demo-logos:/app/data/logos
+      - demo-evidence:/app/data/evidence
+      - demo-uploads:/app/data/uploads
+    depends_on:
+      demo-postgres: {condition: service_healthy}
+      mediamtx: {condition: service_started}
+    networks: [showcase]
+
+  caddy:
+    <<: *service
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [pilot, showcase]
+
+networks:
+  pilot:
+  showcase:
+
+volumes:
+  pilot-db:
+  demo-db:
+  pilot-logos:
+  pilot-evidence:
+  pilot-uploads:
+  demo-logos:
+  demo-evidence:
+  demo-uploads:
+  caddy-data:
+  caddy-config:
