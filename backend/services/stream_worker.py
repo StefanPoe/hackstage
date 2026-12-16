@@ -102,7 +102,7 @@ def _capture(url, stop, probing=False):
         cap.release()
 
 
-def _preview_frame(frame, max_width: int = 960):
+def _preview_frame(frame, max_width: int = 800):
     h, w = frame.shape[:2]
     if w > max_width:
         new_h = max(1, int(round(h * (max_width / w))))
@@ -111,7 +111,7 @@ def _preview_frame(frame, max_width: int = 960):
 
 
 def _jpeg(frame):
-    ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 68])
+    ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 62])
     if not ok:
         raise OSError
     return encoded.tobytes()
@@ -223,7 +223,7 @@ class Worker:
                         self._offline_notified = False
                         self.telemetry["connected"] = True
                         now = time.monotonic()
-                        if now - self._last_preview_at >= 1 / 15:
+                        if now - self._last_preview_at >= 1 / 25:
                             self._last_preview_at = now
                             try:
                                 jpeg = _render_preview(frame, list(self._latest_boxes), self.source)
@@ -388,7 +388,7 @@ class Worker:
             if jpeg is not None and jpeg is not sent:
                 sent = jpeg
                 yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
-            await asyncio.sleep(1 / 30)
+            await asyncio.sleep(1 / 50)
 
 
 # Registry operations run on the FastAPI event loop. Each client shares the same JPEG.
