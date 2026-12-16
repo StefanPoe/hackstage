@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -1669,6 +1669,45 @@ async def stream_source(source_id: str):
     )
 
 
+@router.get("/sources/{source_id}/frame.jpg")
+async def stream_source_frame(source_id: str):
+    source = await get_source(source_id)
+    worker = stream_worker.get_worker(source.id)
+    if worker is None:
+        raise HTTPException(status_code=409, detail="Source is not a live remote stream")
+    jpeg = worker.latest
+    if jpeg is None:
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
+    return Response(
+        content=jpeg,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/sources/{source_id}/telemetry")
+async def source_telemetry(source_id: str) -> dict[str, Any]:
+    source = await get_source(source_id)
+    telemetry = stream_worker.get_telemetry(source.id)
+    if telemetry is None:
+        return {
+            "source_id": source.id,
+            "role": source.role,
+            "active": False,
+            "connected": False,
+            "frames_analyzed": 0,
+            "last_frame_at": None,
+            "people_count": 0,
+            "inside_perimeter": 0,
+            "counted_visitors": 0,
+            "avg_dwell_sec": 0.0,
+            "ocr_texts": [],
+            "detections_count": 0,
+            "recent_brands": [],
+        }
+    return {"active": True, **telemetry}
+
+
 @router.post("/sources", response_model=MediaSource, status_code=201)
 async def create_source(payload: MediaSourceCreate) -> MediaSource:
     conn = database.get_connection()
@@ -1945,15 +1984,6 @@ async def update_source_perimeter(
         conn.close()
 
     stream_worker.sync(source)
-    if prev_state == "live" and source.state == "error":
-        await asyncio.to_thread(
-            status_engine.notify_camera_offline,
-            source.id,
-            source.name,
-            reason="state_changed",
-            state=source.state,
-            brand_id=source.brand_id,
-        )
     await broadcaster.broadcast("cv.source_updated", source.model_dump(mode="json"))
     return source
 

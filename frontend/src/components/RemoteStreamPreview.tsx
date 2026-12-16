@@ -4,6 +4,7 @@ import {
   DEFAULT_STAND_PERIMETER,
   type MediaSource,
   type PerimeterPoint,
+  type StreamTelemetry,
 } from "../types/contracts";
 
 function clonePoints(points?: PerimeterPoint[]): PerimeterPoint[] {
@@ -47,7 +48,30 @@ export function RemoteStreamPreview({
   const [savingPerimeter, setSavingPerimeter] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [telemetry, setTelemetry] = useState<StreamTelemetry | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/cv/sources/${encodeURIComponent(source.id)}/telemetry`,
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as StreamTelemetry;
+        if (!cancelled) setTelemetry(data);
+      } catch {
+        // Silent retry on next poll
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [source.id]);
 
   useEffect(() => {
     if (!editingPerimeter) {
@@ -56,13 +80,13 @@ export function RemoteStreamPreview({
   }, [source.id, source.perimeter, editingPerimeter]);
 
   const webrtcUrl = source.webrtc_url?.trim() || null;
-  const baseMjpegUrl =
-    source.mjpeg_url?.trim() ||
-    `/api/cv/sources/${encodeURIComponent(source.id)}/stream`;
+  const customMjpegUrl = source.mjpeg_url?.trim() || null;
+  const frameUrl = `/api/cv/sources/${encodeURIComponent(source.id)}/frame.jpg`;
+  const [frameObjectUrl, setFrameObjectUrl] = useState<string | null>(null);
   const mjpegSrc =
-    retryCount === 0
-      ? baseMjpegUrl
-      : `${baseMjpegUrl}${baseMjpegUrl.includes("?") ? "&" : "?"}t=${retryCount}`;
+    customMjpegUrl && retryCount > 0
+      ? `${customMjpegUrl}${customMjpegUrl.includes("?") ? "&" : "?"}t=${retryCount}`
+      : customMjpegUrl;
   const iframeSrc =
     webrtcUrl && retryCount > 0
       ? `${webrtcUrl}${webrtcUrl.includes("?") ? "&" : "?"}t=${retryCount}`
@@ -71,6 +95,66 @@ export function RemoteStreamPreview({
   useEffect(() => {
     setConnectionState("connecting");
   }, [source.id, source.url, source.webrtc_url, source.mjpeg_url, retryCount]);
+
+  // Poll single JPEG frames instead of holding open 6+ persistent HTTP/1.1 MJPEG sockets
+  // (which exhausts Chromium's 6-connection-per-origin limit and stalls API/telemetry fetches).
+  useEffect(() => {
+    if (iframeSrc || mjpegSrc) return;
+    let cancelled = false;
+    let timerId: number | null = null;
+    let currentUrl: string | null = null;
+    let consecutiveErrors = 0;
+
+    const scheduleNext = (ms: number) => {
+      if (!cancelled) {
+        timerId = window.setTimeout(() => void fetchFrame(), ms);
+      }
+    };
+
+    const fetchFrame = async () => {
+      try {
+        const res = await fetch(`${frameUrl}?t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (res.status === 204) {
+          scheduleNext(500);
+          return;
+        }
+        if (!res.ok) {
+          consecutiveErrors += 1;
+          if (consecutiveErrors >= 5) {
+            setConnectionState("offline");
+          }
+          scheduleNext(1200);
+          return;
+        }
+        const blob = await res.blob();
+        if (cancelled) return;
+        const nextUrl = URL.createObjectURL(blob);
+        if (currentUrl) URL.revokeObjectURL(currentUrl);
+        currentUrl = nextUrl;
+        consecutiveErrors = 0;
+        setFrameObjectUrl(nextUrl);
+        setConnectionState("live");
+        scheduleNext(250);
+      } catch {
+        if (cancelled) return;
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 5) {
+          setConnectionState("offline");
+        }
+        scheduleNext(1200);
+      }
+    };
+
+    void fetchFrame();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+    };
+  }, [frameUrl, iframeSrc, mjpegSrc, retryCount]);
 
   const roleLabel =
     source.role === "stage"
@@ -98,9 +182,9 @@ export function RemoteStreamPreview({
     setSaveError(null);
     try {
       const res = await fetch(
-        `/api/cv/sources/${encodeURIComponent(source.id)}`,
+        `/api/cv/sources/${encodeURIComponent(source.id)}/perimeter`,
         {
-          method: "PATCH",
+          method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ perimeter }),
         },
@@ -144,7 +228,7 @@ export function RemoteStreamPreview({
         onPointerUp={() => setDragIndex(null)}
         onPointerCancel={() => setDragIndex(null)}
       >
-      {/* Active stream player: WebRTC iframe when available, otherwise MJPEG img */}
+      {/* Active stream player: WebRTC iframe, custom MJPEG URL, or pooled live JPEG frames */}
       {iframeSrc ? (
         <iframe
           key={`webrtc-${source.id}-${retryCount}`}
@@ -157,7 +241,7 @@ export function RemoteStreamPreview({
           onLoad={() => setConnectionState("live")}
           onError={() => setConnectionState("offline")}
         />
-      ) : (
+      ) : mjpegSrc ? (
         <img
           key={`mjpeg-${source.id}-${retryCount}`}
           src={mjpegSrc}
@@ -168,7 +252,15 @@ export function RemoteStreamPreview({
           onLoad={() => setConnectionState("live")}
           onError={() => setConnectionState("offline")}
         />
-      )}
+      ) : frameObjectUrl ? (
+        <img
+          src={frameObjectUrl}
+          alt={`${source.name} live stream`}
+          className={`h-full w-full object-cover transition-opacity duration-150 ${
+            connectionState === "live" ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      ) : null}
 
       {/* Stand perimeter SVG overlay */}
       {isStand && connectionState === "live" && perimeter.length >= 3 && (
@@ -213,7 +305,7 @@ export function RemoteStreamPreview({
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-2 bg-gradient-to-b from-[#303033]/85 to-transparent px-3 py-2">
           <span className="inline-flex items-center gap-2 rounded border border-[#22C98B]/40 bg-[#303033]/90 px-2 py-0.5 text-[11px] font-medium text-[#22C98B] tabular-nums">
             <span className="h-2 w-2 rounded-full bg-[#22C98B]" />
-            {iframeSrc ? "LIVE · WebRTC" : "LIVE · MJPEG"}
+            {iframeSrc ? "LIVE · WebRTC" : mjpegSrc ? "LIVE · MJPEG" : "LIVE · CV"}
           </span>
           <div className="flex items-center gap-2">
             {roleLabel && (
@@ -279,6 +371,76 @@ export function RemoteStreamPreview({
         </div>
       )}
       </div>
+
+      {/* Live CV telemetry strip (Stand: crowd & dwell; Stage: OCR & brand hits) */}
+      {telemetry && telemetry.active && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#3D3D41] px-3 py-2 text-[11px] tabular-nums">
+          {isStand ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3 text-[#B8B8BE]">
+                <span>
+                  People:{" "}
+                  <strong className="font-semibold text-[#F8F8F8]">
+                    {telemetry.people_count}
+                  </strong>
+                </span>
+                <span>
+                  In Zone:{" "}
+                  <strong className="font-semibold text-[#22C98B]">
+                    {telemetry.inside_perimeter}
+                  </strong>
+                </span>
+                <span>
+                  Counted:{" "}
+                  <strong className="font-semibold text-[#FF874D]">
+                    {telemetry.counted_visitors}
+                  </strong>
+                </span>
+                <span>
+                  Avg Dwell:{" "}
+                  <strong className="font-semibold text-[#FF874D]">
+                    {telemetry.avg_dwell_sec.toFixed(1)}s
+                  </strong>
+                </span>
+              </div>
+              <span className="text-[#B8B8BE]">
+                {telemetry.frames_analyzed} frames
+              </span>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2 text-[#B8B8BE]">
+                <span>
+                  Brand Hits:{" "}
+                  <strong className="font-semibold text-[#FFBE32]">
+                    {telemetry.detections_count}
+                  </strong>
+                </span>
+                {telemetry.ocr_texts.length > 0 ? (
+                  <span className="flex flex-wrap items-center gap-1">
+                    <span className="text-[#B8B8BE]">OCR:</span>
+                    {telemetry.ocr_texts.slice(0, 4).map((txt, i) => (
+                      <span
+                        key={`${txt}-${i}`}
+                        className="rounded border border-[#FFBE32]/30 bg-[#303033] px-1.5 py-0.5 text-[10px] font-medium text-[#FFE0A3]"
+                      >
+                        {txt}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="text-[#B8B8BE]">
+                    Scanning stage signage &amp; LEDs...
+                  </span>
+                )}
+              </div>
+              <span className="text-[#B8B8BE]">
+                {telemetry.frames_analyzed} frames
+              </span>
+            </>
+          )}
+        </div>
+      )}
 
       {editablePerimeter && isStand && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#303033] px-3 py-2 text-xs">

@@ -734,12 +734,14 @@ def _match_logo(
 _OCR_ENGINE: Any = None
 _OCR_FAILED = False
 _APPLE_VISION_FAILED = False
+_APPLE_VISION_USE_FAST = False
+_APPLE_VISION_LOCK = threading.Lock()
 _OCR_LOCK = threading.Lock()
 
 
 def _run_apple_vision_ocr(frame: "np.ndarray") -> list[dict[str, Any]]:
-    """Run macOS native Apple Vision text recognition (Neural Engine)."""
-    global _APPLE_VISION_FAILED
+    """Run macOS native Apple Vision text recognition (Neural Engine, Fast CPU fallback)."""
+    global _APPLE_VISION_FAILED, _APPLE_VISION_USE_FAST
     if not (APPLE_VISION_AVAILABLE and CV2_AVAILABLE and NUMPY_AVAILABLE) or _APPLE_VISION_FAILED:
         return []
     h, w = frame.shape[:2]
@@ -755,16 +757,31 @@ def _run_apple_vision_ocr(frame: "np.ndarray") -> list[dict[str, Any]]:
     if not ok:
         return []
     items: list[dict[str, Any]] = []
+    use_fast = (
+        _APPLE_VISION_USE_FAST
+        or os.environ.get("SPONSURF_APPLE_VISION_FAST", "").strip().lower() in ("1", "true", "yes")
+    )
     try:
-        with _objc.autorelease_pool():
+        with _APPLE_VISION_LOCK, _objc.autorelease_pool():
             raw = buf.tobytes()
             data = _NSData.dataWithBytes_length_(raw, len(raw))
-            handler = _Vision.VNImageRequestHandler.alloc().initWithData_options_(data, None)
-            req = _Vision.VNRecognizeTextRequest.alloc().init()
-            req.setRecognitionLevel_(0)  # VNRequestTextRecognitionLevelAccurate
-            req.setUsesLanguageCorrection_(False)
-            req.setMinimumTextHeight_(0.012)
-            success, err = handler.performRequests_error_([req], None)
+
+            def _perform(level: int, cpu_only: bool):
+                handler = _Vision.VNImageRequestHandler.alloc().initWithData_options_(data, None)
+                req = _Vision.VNRecognizeTextRequest.alloc().init()
+                req.setRecognitionLevel_(level)
+                if cpu_only and hasattr(req, "setUsesCPUOnly_"):
+                    req.setUsesCPUOnly_(True)
+                req.setUsesLanguageCorrection_(False)
+                req.setMinimumTextHeight_(0.012)
+                ok_req, err_req = handler.performRequests_error_([req], None)
+                return ok_req, err_req, req
+
+            success, err, req = _perform(1 if use_fast else 0, use_fast)
+            if not success and not use_fast:
+                logger.warning("Apple Vision Accurate OCR failed (%s), switching to Fast CPU mode", err)
+                _APPLE_VISION_USE_FAST = True
+                success, err, req = _perform(1, True)
             if not success:
                 raise RuntimeError(f"Apple Vision OCR error: {err}")
             for obs in req.results() or []:
