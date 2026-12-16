@@ -313,8 +313,26 @@ class Worker:
                     min_dwell_sec=src.min_dwell_sec, dt_sec=dt, perimeter_enabled=True,
                 )
             tracked = stats.get("tracked_people") or []
-            for box, track in zip(boxes, tracked):
-                box.update(kind="person", label=f"#{track['track_id']} {track['dwell_sec']:.1f}s")
+            render_boxes = []
+            for track in tracked:
+                tb = track.get("bbox")
+                if not tb or len(tb) != 4:
+                    continue
+                tx, ty, tw, th = tb
+                dwell_s = float(track.get("dwell_sec", 0.0))
+                tag = f"#{track['track_id']} {dwell_s:.1f}s"
+                if track.get("counted"):
+                    tag += " ✓"
+                render_boxes.append({
+                    "x": int(round(tx * w)),
+                    "y": int(round(ty * h)),
+                    "w": int(round(tw * w)),
+                    "h": int(round(th * h)),
+                    "kind": "person",
+                    "label": tag,
+                    "confidence": float(track.get("confidence", 0.9)),
+                })
+            boxes = render_boxes
             inside_cnt = int(
                 stats.get(
                     "in_perimeter_count",
@@ -341,7 +359,7 @@ class Worker:
                 connected=True,
                 frames_analyzed=self.telemetry["frames_analyzed"] + 1,
                 last_frame_at=datetime.now(timezone.utc).isoformat(),
-                people_count=len(boxes),
+                people_count=len(tracked),
                 inside_perimeter=inside_cnt,
                 counted_visitors=counted_total,
                 avg_dwell_sec=round(avg_dwell, 1),

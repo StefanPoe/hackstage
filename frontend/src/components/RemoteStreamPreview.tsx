@@ -82,11 +82,17 @@ export function RemoteStreamPreview({
   const webrtcUrl = source.webrtc_url?.trim() || null;
   const customMjpegUrl = source.mjpeg_url?.trim() || null;
   const frameUrl = `/api/cv/sources/${encodeURIComponent(source.id)}/frame.jpg`;
+  const isHttps =
+    typeof window !== "undefined" && window.location.protocol === "https:";
+  const defaultMjpegUrl = isHttps
+    ? `/api/cv/sources/${encodeURIComponent(source.id)}/stream`
+    : null;
+  const effectiveMjpegUrl = customMjpegUrl || defaultMjpegUrl;
   const [frameObjectUrl, setFrameObjectUrl] = useState<string | null>(null);
   const mjpegSrc =
-    customMjpegUrl && retryCount > 0
-      ? `${customMjpegUrl}${customMjpegUrl.includes("?") ? "&" : "?"}t=${retryCount}`
-      : customMjpegUrl;
+    effectiveMjpegUrl && retryCount > 0
+      ? `${effectiveMjpegUrl}${effectiveMjpegUrl.includes("?") ? "&" : "?"}t=${retryCount}`
+      : effectiveMjpegUrl;
   const iframeSrc =
     webrtcUrl && retryCount > 0
       ? `${webrtcUrl}${webrtcUrl.includes("?") ? "&" : "?"}t=${retryCount}`
