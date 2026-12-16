@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { downloadWithAuth } from "../lib/auth";
 import {
   ArrowLeft,
   Calendar,
@@ -639,22 +640,32 @@ function BrandCard({
           <>
             <div className="mr-auto flex items-center gap-2">
               <span className="font-mono text-[11px] text-[#B8B8BE]">Report:</span>
-              <a
-                href={`/api/status/brands/${brand.id}/report.pdf`}
-                download
-                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadWithAuth(
+                    `/api/status/brands/${encodeURIComponent(brand.id)}/report.pdf`,
+                    `${brand.name.toLowerCase().replace(/\s+/g, "-")}-report.pdf`,
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
               >
                 <FileDown className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
                 PDF
-              </a>
-              <a
-                href={`/api/status/brands/${brand.id}/report.csv`}
-                download
-                className="inline-flex items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadWithAuth(
+                    `/api/status/brands/${encodeURIComponent(brand.id)}/report.csv`,
+                    `${brand.name.toLowerCase().replace(/\s+/g, "-")}-report.csv`,
+                  )
+                }
+                className="inline-flex cursor-pointer items-center gap-2 rounded-none border border-white/[0.08] bg-[#3D3D41] px-2.5 py-1 font-mono text-[11px] text-[#F8F8F8] transition-colors hover:border-white/[0.16] hover:bg-[#48484D]"
               >
                 <FileDown className="h-3 w-3 text-[#B8B8BE]" strokeWidth={1.5} />
                 CSV
-              </a>
+              </button>
             </div>
             <button
               type="button"
