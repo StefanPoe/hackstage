@@ -157,6 +157,29 @@ def test_decode_onnx_auto_detects_yolo_and_rtdetr_formats() -> None:
     assert len(hf_out) == 1
     assert hf_out[0][:4] == pytest.approx((120.0, 180.0, 280.0, 420.0), abs=1e-2)
 
+    # E) Ultralytics RT-DETR (1, 300, 6) normalized [cx, cy, w, h, score, class_id]
+    rtdetr_nms = np.zeros((1, 300, 6), dtype=np.float32)
+    rtdetr_nms[0, 0] = [0.5149, 0.3120, 0.0317, 0.1641, 0.8491, 0.0]
+    rtdetr_nms[0, 1] = [0.1143, 0.2929, 0.2276, 0.1185, 0.3675, 13.0]
+    nms_out, nms_fmt = people.decode_onnx_person_outputs(
+        [rtdetr_nms],
+        orig_w=1280,
+        orig_h=720,
+        input_w=640,
+        input_h=640,
+        scale_x=640 / 1280.0,
+        scale_y=640 / 720.0,
+        conf_thr=0.20,
+        model_format="rtdetr",
+    )
+    assert nms_fmt == "rtdetr"
+    assert len(nms_out) == 1
+    x1, y1, x2, y2, conf = nms_out[0]
+    assert x1 < x2 and y1 < y2
+    assert (x1 + x2) / 2 == pytest.approx(659.072, abs=1.0)
+    assert (y1 + y2) / 2 == pytest.approx(224.64, abs=1.0)
+    assert conf == pytest.approx(0.8491, abs=1e-4)
+
 
 def test_onnx_detector_end_to_end_with_stub_rtdetr_session(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

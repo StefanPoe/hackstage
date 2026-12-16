@@ -614,10 +614,22 @@ def decode_onnx_person_outputs(
             boxes = preds[mask, :4]
             scores = scores[mask]
             if float(np.max(np.abs(boxes))) <= 2.0:
-                x1 = (boxes[:, 0] * float(input_w) - pad_left) / sx
-                y1 = (boxes[:, 1] * float(input_h) - pad_top) / sy
-                x2 = (boxes[:, 2] * float(input_w) - pad_left) / sx
-                y2 = (boxes[:, 3] * float(input_h) - pad_top) / sy
+                if fmt == "rtdetr" or bool(
+                    np.any((boxes[:, 2] <= boxes[:, 0]) | (boxes[:, 3] <= boxes[:, 1]))
+                ):
+                    cx = boxes[:, 0] * float(input_w)
+                    cy = boxes[:, 1] * float(input_h)
+                    bw = boxes[:, 2] * float(input_w)
+                    bh = boxes[:, 3] * float(input_h)
+                    x1 = (cx - bw / 2.0 - pad_left) / sx
+                    y1 = (cy - bh / 2.0 - pad_top) / sy
+                    x2 = (cx + bw / 2.0 - pad_left) / sx
+                    y2 = (cy + bh / 2.0 - pad_top) / sy
+                else:
+                    x1 = (boxes[:, 0] * float(input_w) - pad_left) / sx
+                    y1 = (boxes[:, 1] * float(input_h) - pad_top) / sy
+                    x2 = (boxes[:, 2] * float(input_w) - pad_left) / sx
+                    y2 = (boxes[:, 3] * float(input_h) - pad_top) / sy
             else:
                 x1 = (boxes[:, 0] - pad_left) / sx
                 y1 = (boxes[:, 1] - pad_top) / sy

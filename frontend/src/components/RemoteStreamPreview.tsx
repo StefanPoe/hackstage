@@ -137,7 +137,7 @@ export function RemoteStreamPreview({
         consecutiveErrors = 0;
         setFrameObjectUrl(nextUrl);
         setConnectionState("live");
-        scheduleNext(250);
+        scheduleNext(45);
       } catch {
         if (cancelled) return;
         consecutiveErrors += 1;
