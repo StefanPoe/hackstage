@@ -23,6 +23,7 @@ from services import status_engine, tenancy
 
 log = logging.getLogger(__name__)
 PROBE_TIMEOUT = 3.0
+YOUTUBE_PROBE_TIMEOUT = 15.0
 _probe_slots = threading.BoundedSemaphore(4)
 
 
@@ -85,10 +86,10 @@ def _capture(url, stop, probing=False):
     if not kind:
         raise ValueError("Expected RTSP, HLS (.m3u8) or YouTube Live URL")
     if kind == "youtube":
-        url = _resolve_youtube(url, stop, PROBE_TIMEOUT if probing else 20)
+        url = _resolve_youtube(url, stop, YOUTUBE_PROBE_TIMEOUT if probing else 20)
     if stop.is_set():
         raise TimeoutError
-    timeout = int(PROBE_TIMEOUT * 1000) if probing else 5000
+    timeout = int((8.0 if kind == "youtube" else PROBE_TIMEOUT) * 1000) if probing else 5000
     cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG, [
         cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, timeout, cv2.CAP_PROP_READ_TIMEOUT_MSEC, timeout,
     ])
@@ -100,11 +101,33 @@ def _capture(url, stop, probing=False):
         cap.release()
 
 
+def _preview_frame(frame, max_width: int = 960):
+    h, w = frame.shape[:2]
+    if w > max_width:
+        new_h = max(1, int(round(h * (max_width / w))))
+        return cv2.resize(frame, (max_width, new_h), interpolation=cv2.INTER_AREA)
+    return frame
+
+
 def _jpeg(frame):
-    ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
+    ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 68])
     if not ok:
         raise OSError
     return encoded.tobytes()
+
+
+def _render_preview(frame, boxes, source: MediaSource) -> bytes:
+    annotated = detector._annotate(frame, boxes, f"{source.name} | {source.role}")
+    if source.role == "stand" and source.perimeter and len(source.perimeter) >= 3:
+        import numpy as np
+
+        h, w = annotated.shape[:2]
+        pts = np.array(
+            [[int(round(nx * w)), int(round(ny * h))] for nx, ny in source.perimeter],
+            dtype=np.int32,
+        )
+        cv2.polylines(annotated, [pts], isClosed=True, color=(0, 160, 245), thickness=2)
+    return _jpeg(_preview_frame(annotated))
 
 
 def _probe(url, stop):
@@ -135,8 +158,10 @@ def _probe(url, stop):
 
 async def probe(url: str) -> StreamProbe:
     stop = threading.Event()
+    cleaned = url.strip()
+    probe_timeout = YOUTUBE_PROBE_TIMEOUT if stream_kind(cleaned) == "youtube" else PROBE_TIMEOUT
     try:
-        return await asyncio.wait_for(asyncio.to_thread(_probe, url.strip(), stop), PROBE_TIMEOUT)
+        return await asyncio.wait_for(asyncio.to_thread(_probe, cleaned, stop), probe_timeout)
     except TimeoutError:
         return StreamProbe(error="Stream timed out")
     finally:
@@ -153,6 +178,8 @@ class Worker:
         self._ready = threading.Event()
         self._tracking = threading.Lock()
         self._offline_notified = False
+        self._latest_boxes: list[dict] = []
+        self._last_preview_at: float = 0.0
         self.reader = threading.Thread(target=contextvars.copy_context().run, args=(self._read,), daemon=True, name=f"read-{source.id}")
         self.consumer = threading.Thread(target=contextvars.copy_context().run, args=(self._run,), daemon=True, name=f"cv-{source.id}")
 
@@ -179,7 +206,17 @@ class Worker:
                         self._frame = frame
                         self._ready.set()
                         self._offline_notified = False
-                        if time.monotonic() - started > 10:
+                        now = time.monotonic()
+                        if now - self._last_preview_at >= 1 / 15:
+                            self._last_preview_at = now
+                            try:
+                                jpeg = _render_preview(frame, list(self._latest_boxes), self.source)
+                                with self._tracking:
+                                    if not self.stop.is_set():
+                                        self.latest = jpeg
+                            except Exception:
+                                pass
+                        if now - started > 10:
                             delay = 1
             except Exception as exc:
                 if not self.stop.is_set():
@@ -242,8 +279,8 @@ class Worker:
             if src.brand_id and stats["newly_counted"]:
                 events.append(dict(brand_id=src.brand_id, kind="stand_people",
                                    value=stats["newly_counted"], confidence=0.9))
-        annotated = detector._annotate(frame, boxes, f"{src.name} | {src.role}")
-        jpeg = _jpeg(annotated)
+        self._latest_boxes = list(boxes)
+        jpeg = _render_preview(frame, boxes, src)
         with self._tracking:
             if self.stop.is_set():
                 return
@@ -263,7 +300,7 @@ class Worker:
             if jpeg is not None and jpeg is not sent:
                 sent = jpeg
                 yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
-            await asyncio.sleep(self.interval / 2)
+            await asyncio.sleep(1 / 30)
 
 
 # Registry operations run on the FastAPI event loop. Each client shares the same JPEG.

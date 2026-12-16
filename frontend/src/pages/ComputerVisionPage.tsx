@@ -1406,6 +1406,14 @@ export function ComputerVisionPage() {
                                 <RemoteStreamPreview
                                   source={cam}
                                   brandName={assignedBrand}
+                                  editablePerimeter
+                                  onSourceUpdated={(upd) =>
+                                    setSources((prev) =>
+                                      prev.map((s) =>
+                                        s.id === upd.id ? upd : s,
+                                      ),
+                                    )
+                                  }
                                 />
                               ) : (
                                 <LiveVideoMonitor

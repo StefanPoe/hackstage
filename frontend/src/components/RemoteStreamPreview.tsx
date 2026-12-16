@@ -1,6 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw, Radio, WifiOff } from "lucide-react";
-import type { MediaSource } from "../types/contracts";
+import {
+  DEFAULT_STAND_PERIMETER,
+  type MediaSource,
+  type PerimeterPoint,
+} from "../types/contracts";
+
+function clonePoints(points?: PerimeterPoint[]): PerimeterPoint[] {
+  const base =
+    points && points.length >= 3 ? points : DEFAULT_STAND_PERIMETER;
+  return base.map(([x, y]) => [x, y]);
+}
 
 export function isRemoteLiveStream(source: MediaSource): boolean {
   const url = (source.url ?? "").trim();
@@ -14,6 +24,8 @@ interface RemoteStreamPreviewProps {
   source: MediaSource;
   brandName?: string | null;
   rounded?: boolean;
+  editablePerimeter?: boolean;
+  onSourceUpdated?: (updated: MediaSource) => void;
 }
 
 type StreamConnectionState = "connecting" | "live" | "offline";
@@ -22,10 +34,26 @@ export function RemoteStreamPreview({
   source,
   brandName,
   rounded = true,
+  editablePerimeter = false,
+  onSourceUpdated,
 }: RemoteStreamPreviewProps) {
   const [connectionState, setConnectionState] =
     useState<StreamConnectionState>("connecting");
   const [retryCount, setRetryCount] = useState(0);
+  const [perimeter, setPerimeter] = useState<PerimeterPoint[]>(() =>
+    clonePoints(source.perimeter),
+  );
+  const [editingPerimeter, setEditingPerimeter] = useState(false);
+  const [savingPerimeter, setSavingPerimeter] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!editingPerimeter) {
+      setPerimeter(clonePoints(source.perimeter));
+    }
+  }, [source.id, source.perimeter, editingPerimeter]);
 
   const webrtcUrl = source.webrtc_url?.trim() || null;
   const baseMjpegUrl =
@@ -51,12 +79,71 @@ export function RemoteStreamPreview({
         ? "Stand · People + Dwell"
         : null;
 
+  const isStand = source.role !== "stage";
+
+  const updatePointFromPointer = (clientX: number, clientY: number, idx: number) => {
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.min(0.98, Math.max(0.02, (clientX - rect.left) / rect.width));
+    const ny = Math.min(0.98, Math.max(0.02, (clientY - rect.top) / rect.height));
+    setPerimeter((prev) =>
+      prev.map((pt, i) => (i === idx ? [Number(nx.toFixed(4)), Number(ny.toFixed(4))] : pt)),
+    );
+  };
+
+  const handleSavePerimeter = async () => {
+    setSavingPerimeter(true);
+    setSaveError(null);
+    try {
+      const res = await fetch(
+        `/api/cv/sources/${encodeURIComponent(source.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ perimeter }),
+        },
+      );
+      if (!res.ok) {
+        throw new Error(`Failed to save perimeter (${res.status})`);
+      }
+      const updated = (await res.json()) as MediaSource;
+      onSourceUpdated?.(updated);
+      setEditingPerimeter(false);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : "Failed to save perimeter",
+      );
+    } finally {
+      setSavingPerimeter(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setPerimeter(clonePoints(source.perimeter));
+    setSaveError(null);
+    setDragIndex(null);
+    setEditingPerimeter(false);
+  };
+
   return (
     <div
-      className={`relative aspect-video w-full overflow-hidden border border-white/[0.08] bg-[#303033] ${
+      className={`overflow-hidden border border-white/[0.08] bg-[#303033] ${
         rounded ? "rounded" : ""
       }`}
     >
+      <div
+        ref={containerRef}
+        className="relative aspect-video w-full overflow-hidden bg-[#303033]"
+        onPointerMove={(e) => {
+          if (editingPerimeter && dragIndex !== null) {
+            updatePointFromPointer(e.clientX, e.clientY, dragIndex);
+          }
+        }}
+        onPointerUp={() => setDragIndex(null)}
+        onPointerCancel={() => setDragIndex(null)}
+      >
       {/* Active stream player: WebRTC iframe when available, otherwise MJPEG img */}
       {iframeSrc ? (
         <iframe
@@ -81,6 +168,44 @@ export function RemoteStreamPreview({
           onLoad={() => setConnectionState("live")}
           onError={() => setConnectionState("offline")}
         />
+      )}
+
+      {/* Stand perimeter SVG overlay */}
+      {isStand && connectionState === "live" && perimeter.length >= 3 && (
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className={`absolute inset-0 h-full w-full ${
+            editingPerimeter ? "pointer-events-auto" : "pointer-events-none"
+          }`}
+        >
+          <polygon
+            points={perimeter
+              .map(([nx, ny]) => `${nx * 100},${ny * 100}`)
+              .join(" ")}
+            fill="rgba(245, 160, 0, 0.12)"
+            stroke="#F5A000"
+            strokeWidth="0.6"
+          />
+          {editingPerimeter &&
+            perimeter.map(([nx, ny], idx) => (
+              <circle
+                key={idx}
+                cx={nx * 100}
+                cy={ny * 100}
+                r={2.2}
+                fill={dragIndex === idx ? "#FFC247" : "#F5A000"}
+                stroke="#222222"
+                strokeWidth="0.5"
+                className="cursor-grab active:cursor-grabbing"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  (e.target as Element).setPointerCapture?.(e.pointerId);
+                  setDragIndex(idx);
+                }}
+              />
+            ))}
+        </svg>
       )}
 
       {/* Top status bar overlay when live */}
@@ -151,6 +276,59 @@ export function RemoteStreamPreview({
             <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
             Reconnect
           </button>
+        </div>
+      )}
+      </div>
+
+      {editablePerimeter && isStand && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#303033] px-3 py-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-[#F8F8F8]">
+              {editingPerimeter ? "Drag the 4 corners" : "Stand perimeter"}
+            </span>
+            {saveError && (
+              <span className="text-[11px] text-[#FF5757]">{saveError}</span>
+            )}
+          </div>
+          {editingPerimeter ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPerimeter(clonePoints(DEFAULT_STAND_PERIMETER))}
+                disabled={savingPerimeter}
+                className="cursor-pointer rounded-none border border-white/[0.12] bg-[#3D3D41] px-2.5 py-1 text-[11px] font-medium text-[#F8F8F8] transition-colors hover:bg-[#48484D] disabled:opacity-50"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                disabled={savingPerimeter}
+                className="cursor-pointer rounded-none border border-white/[0.12] bg-[#3D3D41] px-2.5 py-1 text-[11px] font-medium text-[#B8B8BE] transition-colors hover:bg-[#48484D] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSavePerimeter()}
+                disabled={savingPerimeter}
+                className="cursor-pointer rounded-none border border-[#F5A000] bg-[#F5A000] px-3 py-1 text-[11px] font-bold text-[#222222] transition-colors hover:bg-[#FFC247] disabled:opacity-50"
+              >
+                {savingPerimeter ? "Saving..." : "Save perimeter"}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSaveError(null);
+                setEditingPerimeter(true);
+              }}
+              className="cursor-pointer rounded-none border border-white/[0.12] bg-[#3D3D41] px-2.5 py-1 text-[11px] font-medium text-[#F8F8F8] transition-colors hover:border-[#F5A000] hover:text-[#F5A000]"
+            >
+              Edit perimeter
+            </button>
+          )}
         </div>
       )}
     </div>
