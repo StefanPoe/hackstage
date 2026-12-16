@@ -26,6 +26,7 @@ from typing import Any, Optional
 
 import database
 from database import get_connection, init_db
+from services.tenancy import tenant
 from ws_manager import broadcaster
 
 logger = logging.getLogger("sponsurf.status_engine")
@@ -1152,6 +1153,8 @@ def send_alert_webhook(
     metadata: Optional[dict[str, Any]] = None,
 ) -> bool:
     """POST a Slack/Telegram compatible JSON payload to ``SPONSURF_ALERT_WEBHOOK_URL``."""
+    if tenant.get() != "default":
+        return False
     url = os.environ.get("SPONSURF_ALERT_WEBHOOK_URL", "").strip()
     if not url or not url.startswith(("http://", "https://")):
         return False
@@ -1180,7 +1183,7 @@ def send_alert_webhook(
             status = getattr(resp, "status", 200)
             return 200 <= int(status) < 300
     except Exception as exc:
-        logger.warning("Alert webhook delivery failed (%s): %s", event_type, exc)
+        logger.warning("Alert webhook delivery failed (%s): %s", event_type, type(exc).__name__)
         return False
 
 
@@ -1357,9 +1360,11 @@ def _resolve_evidence_file(evidence_url: Optional[str]) -> Optional[Path]:
     name = Path(raw).name
     if not name or name in (".", ".."):
         return None
-    candidate = database.EVIDENCE_DIR / name
+    if raw != f"/media/evidence/{name}":
+        return None
+    candidate = database.media_dir(database.EVIDENCE_DIR) / name
     try:
-        if candidate.is_file():
+        if not candidate.is_symlink() and candidate.is_file():
             return candidate
     except OSError:
         return None
@@ -1390,17 +1395,13 @@ def _load_gdpr_blurred_snapshot(file_path: str, max_size: tuple[int, int]) -> Op
 
     if _is_gdpr_blur_enabled():
         try:
-            import numpy as np  # type: ignore
-            from cv_engine import privacy as gdpr_privacy  # type: ignore
+            from cv_engine import privacy
 
-            if gdpr_privacy.CV2_AVAILABLE and gdpr_privacy.NUMPY_AVAILABLE:
-                rgb = np.asarray(pil_img)
-                bgr = rgb[:, :, ::-1].copy()
-                blurred_bgr = gdpr_privacy.blur_faces_and_heads(bgr, force=True)
-                if blurred_bgr is not None:
-                    pil_img = Image.fromarray(blurred_bgr[:, :, ::-1])
+            pil_img = privacy.blur_faces_pil(pil_img, force=True)
+            if pil_img is None:
+                return None
         except Exception:
-            pass
+            return None
 
     resample = getattr(getattr(Image, "Resampling", Image), "LANCZOS", Image.BICUBIC)
     pil_img.thumbnail(max_size, resample)
@@ -1415,8 +1416,9 @@ def _fetch_brand_report_data(brand_id: str) -> Optional[dict[str, Any]]:
         if row is None:
             return None
         brand = _build_brand(conn, row)
-        client_name = os.environ.get("SPONSURF_CLIENT_NAME", "").strip() or brand["name"]
-        event_name = os.environ.get("SPONSURF_EVENT_NAME", "").strip() or "SPONSURF Live Event"
+        settings = os.environ if tenant.get() == "default" else {}
+        client_name = settings.get("SPONSURF_CLIENT_NAME", "").strip() or brand["name"]
+        event_name = settings.get("SPONSURF_EVENT_NAME", "").strip() or "SPONSURF Live Event"
 
         timestamps = [
             {
@@ -2150,6 +2152,8 @@ def build_brand_report_pdf(brand_id: str) -> Optional[tuple[str, bytes]]:
                     dr.text((sx + 28, y + 100), _truncate(snap["evidence_url"], 44), font=f_small, fill=MUTED)
 
                 badge = "GDPR FACE-BLURRED" if snap["gdpr_blurred"] else "GDPR BLUR OFF"
+                if loaded_img is None:
+                    badge = "IMAGE UNAVAILABLE"
                 dr.text(
                     (sx + 14, y + img_box_h + 22),
                     _truncate(f"{snap['source_name']} ({snap['kind']})", 40),

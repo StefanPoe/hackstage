@@ -229,7 +229,7 @@ def resolve_demo_streams(raw: str | None = None) -> list[dict[str, Any]]:
                 log.warning("Failed reading SPONSURF_DEMO_STREAMS file %s: %s", path, exc)
                 return []
         else:
-            log.warning("Unrecognized SPONSURF_DEMO_STREAMS value: %s", cleaned)
+            log.warning("Unrecognized SPONSURF_DEMO_STREAMS value")
             return []
 
     if not isinstance(payload, list):

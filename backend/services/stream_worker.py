@@ -167,6 +167,7 @@ class Worker:
         self.stop = threading.Event()
         self.latest: bytes | None = None
         self._frame = None
+        self._generation = 0
         self._ready = threading.Event()
         self._tracking = threading.Lock()
         self._offline_notified = False
@@ -189,14 +190,19 @@ class Worker:
         self.reader = threading.Thread(target=contextvars.copy_context().run, args=(self._read,), daemon=True, name=f"read-{source.id}")
         self.consumer = threading.Thread(target=contextvars.copy_context().run, args=(self._run,), daemon=True, name=f"cv-{source.id}")
 
+    def _disconnect(self):
+        with self._tracking:
+            self._generation += 1
+            self.telemetry["connected"] = False
+            self.latest = self._frame = None
+            self._latest_boxes = []
+
     def cancel(self):
         self.stop.set()
+        self._disconnect()
         self._ready.set()
-        # A late inference must never repopulate tracks after a pause or delete.
-        with self._tracking:
-            self.latest = None
-            if self.source.role == "stand":
-                dwell_tracker.tracker.reset_source(self.source.id)
+        dwell_tracker.tracker.reset_source(self.source.id)
+        detector.reset_temporal_smoother(self.source.id)
 
     def _read(self):
         # Drain the decoder independently so expensive OCR never builds a video backlog.
@@ -209,10 +215,13 @@ class Worker:
                         ok, frame = cap.read()
                         if not ok:
                             raise OSError
-                        self._frame = frame
-                        self._ready.set()
-                        self._offline_notified = False
-                        self.telemetry["connected"] = True
+                        with self._tracking:
+                            if self.stop.is_set():
+                                break
+                            self._frame = frame
+                            self._ready.set()
+                            self._offline_notified = False
+                            self.telemetry["connected"] = True
                         now = time.monotonic()
                         if now - self._last_preview_at >= 1 / 25:
                             self._last_preview_at = now
@@ -226,19 +235,22 @@ class Worker:
                         if now - started > 10:
                             delay = 1
             except Exception as exc:
-                self.telemetry["connected"] = False
+                self._disconnect()
                 if not self.stop.is_set():
                     log.warning("Stream %s disconnected (%s), retry in %ds",
                                 self.source.id, type(exc).__name__, delay)
                     if not self._offline_notified:
                         self._offline_notified = True
-                        status_engine.notify_camera_offline(
-                            self.source.id,
-                            self.source.name,
-                            reason=type(exc).__name__,
-                            state="error",
-                            brand_id=self.source.brand_id,
-                        )
+                        try:
+                            status_engine.notify_camera_offline(
+                                self.source.id,
+                                self.source.name,
+                                reason=type(exc).__name__,
+                                state="error",
+                                brand_id=self.source.brand_id,
+                            )
+                        except Exception as error:
+                            log.warning("Offline notification failed (%s)", type(error).__name__)
             self.stop.wait(delay)
             delay = min(delay * 2, 60)
 
@@ -246,19 +258,24 @@ class Worker:
         previous = None
         while not self.stop.is_set():
             self._ready.wait()
-            self._ready.clear()
-            if self.stop.is_set():
-                break
+            with self._tracking:
+                self._ready.clear()
+                if self.stop.is_set():
+                    break
+                frame, self._frame = self._frame, None
+                generation = self._generation
+            if frame is None:
+                continue
             started = time.monotonic()
             dt = min(started - previous, 2 * self.interval) if previous else self.interval
             previous = started
             try:
-                self._analyze(self._frame, dt)
+                self._analyze(frame, dt, generation)
             except Exception:
                 log.exception("Frame analysis failed for %s", self.source.id)
             self.stop.wait(max(0, self.interval - (time.monotonic() - started)))
 
-    def _analyze(self, frame, dt):
+    def _analyze(self, frame, dt, generation=0):
         src = self.source
         events = []
         if src.role == "stage":
@@ -280,9 +297,8 @@ class Worker:
                 for e in events
                 if e.get("brand_name") or e.get("brand_id")
             ))[:6]
-            self.telemetry.update(
+            metrics = dict(
                 role="stage",
-                connected=True,
                 frames_analyzed=self.telemetry["frames_analyzed"] + 1,
                 last_frame_at=datetime.now(timezone.utc).isoformat(),
                 ocr_texts=ocr_texts if ocr_texts else self.telemetry["ocr_texts"],
@@ -297,7 +313,7 @@ class Worker:
                 for p in boxes
             ]
             with self._tracking:
-                if self.stop.is_set():
+                if self.stop.is_set() or generation != self._generation:
                     return
                 stats = dwell_tracker.tracker.update(
                     source_id=src.id, person_boxes=normalized, perimeter=src.perimeter,
@@ -345,9 +361,8 @@ class Worker:
                     (sum(float(t.get("dwell_sec", 0.0)) for t in tracked) / len(tracked)) if tracked else 0.0,
                 )
             )
-            self.telemetry.update(
+            metrics = dict(
                 role="stand",
-                connected=True,
                 frames_analyzed=self.telemetry["frames_analyzed"] + 1,
                 last_frame_at=datetime.now(timezone.utc).isoformat(),
                 people_count=len(tracked),
@@ -358,12 +373,15 @@ class Worker:
             if src.brand_id and stats["newly_counted"]:
                 events.append(dict(brand_id=src.brand_id, kind="stand_people",
                                    value=stats["newly_counted"], confidence=0.9))
-        self._latest_boxes = list(boxes)
-        jpeg = _render_preview(frame, boxes, src)
+        # Publish a first frame if necessary, without rewinding a newer decoder preview.
+        preview = _render_preview(frame, boxes, src) if self.latest is None else None
         with self._tracking:
-            if self.stop.is_set():
+            if self.stop.is_set() or generation != self._generation:
                 return
-            self.latest = jpeg
+            self.telemetry.update(connected=True, **metrics)
+            self._latest_boxes = list(boxes)
+            if self.latest is None:
+                self.latest = preview
         for event in events:
             if self.stop.is_set():
                 return
@@ -404,27 +422,55 @@ def get_telemetry(source_id: str) -> dict | None:
     return dict(worker.telemetry)
 
 
+# Coalesce quick reconfigurations while a previous native read is unwinding.
+_retiring: dict[str | tuple[str, str], asyncio.Task] = {}
+
+
+def _start(worker):
+    _threads.update((worker.reader, worker.consumer))
+    worker.reader.start()
+    worker.consumer.start()
+
+
+async def _retire(key, old):
+    try:
+        while old.reader.is_alive() or old.consumer.is_alive():
+            await asyncio.sleep(0.025)
+        detector.reset_temporal_smoother(old.source.id)
+        if replacement := workers.get(key):
+            _start(replacement)
+    finally:
+        _retiring.pop(key, None)
+
+
 def stop(source_id: str):
-    worker = workers.pop(_key(source_id), None)
-    if worker:
+    key = _key(source_id)
+    worker = workers.pop(key, None)
+    if not worker:
+        dwell_tracker.tracker.reset_source(source_id)
+        detector.reset_temporal_smoother(source_id)
+    else:
         worker.cancel()
+        if key not in _retiring and (worker.reader.is_alive() or worker.consumer.is_alive()):
+            _retiring[key] = asyncio.create_task(_retire(key, worker))
 
 
 def sync(source: MediaSource):
     current = get_worker(source.id)
     if (source.state != "live" or source.source_type not in ("cctv", "youtube_live")
             or source.id.startswith("sim_") or not stream_kind(source.url or "")):
-        stop(source.id)
+        if current or source.state != "live":
+            stop(source.id)
         return
     if current and current.source.url == source.url and current.source.role == source.role:
         # Metadata and perimeter edits do not interrupt connected MJPEG clients.
         current.source = source
         return
     stop(source.id)
-    worker = workers[_key(source.id)] = Worker(source)
-    _threads.update((worker.reader, worker.consumer))
-    worker.reader.start()
-    worker.consumer.start()
+    key = _key(source.id)
+    worker = workers[key] = Worker(source)
+    if key not in _retiring:
+        _start(worker)
 
 
 async def shutdown():
@@ -434,4 +480,9 @@ async def shutdown():
             workers.pop(key).cancel()
         finally:
             tenancy.tenant.reset(token)
+    retiring = list(_retiring.values())
+    for task in retiring:
+        task.cancel()
+    await asyncio.gather(*retiring, return_exceptions=True)
+    _retiring.clear()
     await asyncio.gather(*(asyncio.to_thread(t.join, 6) for t in list(_threads)))

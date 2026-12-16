@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from database import get_connection, init_db
-from services.quota import admit
+from services.quota import admit, lock_slots
 
 router = APIRouter(prefix="/api/venue", tags=["venue"])
 
@@ -266,6 +266,7 @@ async def update_venue_camera(camera_id: str, payload: VenueCameraUpsert) -> Ven
     init_db()
     conn = get_connection()
     try:
+        lock_slots(conn)
         existing = conn.execute("SELECT * FROM venue_cameras WHERE id = ?", (camera_id,)).fetchone()
         if existing is None:
             raise HTTPException(status_code=404, detail="Venue camera not found")

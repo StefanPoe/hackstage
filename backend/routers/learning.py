@@ -14,6 +14,8 @@ from fastapi import APIRouter, Body, HTTPException, Query
 from pydantic import BaseModel
 
 import database
+from cv_engine.privacy import is_gdpr_face_blur_enabled
+from services.tenancy import tenant
 from schemas import (
     BrandLearningRule,
     BrandLearningStats,
@@ -27,7 +29,7 @@ from ws_manager import broadcaster
 router = APIRouter(prefix="/api/learning", tags=["learning"])
 
 DEDUPE_WINDOW_SEC = 10.0
-_RECENT_REVIEW_CACHE: dict[tuple[str, str, str], float] = {}
+_RECENT_REVIEW_CACHE: dict[tuple[str, str, str, str], float] = {}
 
 
 class SimulateReviewRequest(BaseModel):
@@ -188,7 +190,7 @@ _MINIMAL_JPEG_BYTES = bytes(
 def _render_simulated_crop(brand_name: str, logo_url: Optional[str], dest_path: Path) -> None:
     """Write a real JPEG crop into dest_path using brand logo if available or a generated card."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-    logo_file = _resolve_logo_file(logo_url)
+    logo_file = None if is_gdpr_face_blur_enabled() else _resolve_logo_file(logo_url)
 
     # Try Pillow first
     try:
@@ -257,7 +259,7 @@ def _render_simulated_full_snapshot(
 ) -> None:
     """Write a distinct 640x360 simulated stage/camera full-frame JPEG with a bounding box."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-    logo_file = _resolve_logo_file(logo_url)
+    logo_file = None if is_gdpr_face_blur_enabled() else _resolve_logo_file(logo_url)
     w, h = 640, 360
     bx, by, bw, bh = bbox
     x1 = max(8, int(bx * w))
@@ -450,7 +452,7 @@ async def queue_uncertain_review(
     evidence_url: Optional[str] = None,
 ) -> Optional[PendingReview]:
     """Queue an uncertain detection for human review with 10s dedupe per (source_id, brand_id, method)."""
-    dedupe_key = (str(source_id), str(brand_id), str(method))
+    dedupe_key = (tenant.get(), str(source_id), str(brand_id), str(method))
     now_mono = time.monotonic()
     last_seen = _RECENT_REVIEW_CACHE.get(dedupe_key)
     if last_seen is not None and (now_mono - last_seen) < DEDUPE_WINDOW_SEC:
@@ -496,6 +498,8 @@ async def queue_uncertain_review(
     finally:
         conn.close()
 
+    if len(_RECENT_REVIEW_CACHE) >= 2048:
+        _RECENT_REVIEW_CACHE.pop(next(iter(_RECENT_REVIEW_CACHE)), None)
     _RECENT_REVIEW_CACHE[dedupe_key] = now_mono
 
     await broadcaster.broadcast(

@@ -223,3 +223,114 @@ def test_sqlite_upgrades_existing_sources(tmp_path, monkeypatch):
         assert row["webrtc_url"] is row["mjpeg_url"] is None
     finally:
         conn.close()
+
+
+def test_repeated_restarts_wait_for_inflight_read(client, monkeypatch):
+    first, last = Capture(), Capture()
+    blocked, resume = threading.Event(), threading.Event()
+
+    def read():
+        blocked.set()
+        resume.wait(5)
+        return True, FRAME
+
+    first.read = read
+    captures = Mock(side_effect=[first, last])
+    monkeypatch.setattr(cv2, "VideoCapture", captures)
+    monkeypatch.setattr(sw.people, "detect_people", lambda frame: [])
+    sid = client.post(SOURCES, json=dict(CAMERA, state="live")).json()["id"]
+    original = sw.workers[sid]
+    try:
+        assert blocked.wait(1)
+        for i in range(10):
+            assert client.patch(f"{SOURCES}/{sid}", json={"url": f"rtsp://camera/{i}"}).status_code == 200
+        assert captures.call_count == 1
+        assert len(sw._retiring) == 1
+    finally:
+        resume.set()
+    assert first.released.wait(1)
+    deadline = time.monotonic() + 2
+    while sw.workers[sid].latest is None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert sw.workers[sid].latest and captures.call_count == 2
+    assert captures.call_args.args[0] == "rtsp://camera/9"
+    assert original.latest is original._frame is None
+    assert not original.reader.is_alive() and not original.consumer.is_alive()
+
+
+def test_offline_notification_failure_does_not_stop_reconnect(monkeypatch):
+    worker = sw.Worker(MediaSource(id="camera", **CAMERA))
+    worker._frame, worker.latest = FRAME, b"stale"
+    worker.telemetry["connected"] = True
+    monkeypatch.setattr(sw, "_capture", Mock(side_effect=OSError))
+    monkeypatch.setattr(sw.status_engine, "notify_camera_offline", Mock(side_effect=RuntimeError))
+    delays = []
+
+    def wait(delay):
+        delays.append(delay)
+        if len(delays) == 2:
+            worker.stop.set()
+
+    monkeypatch.setattr(worker.stop, "wait", wait)
+    worker._read()
+    assert delays == [1, 2]
+    assert worker.latest is worker._frame is None
+    assert not worker.telemetry["connected"]
+
+
+def test_youtube_timeout_kills_and_reaps(monkeypatch):
+    from unittest.mock import MagicMock
+
+    process = MagicMock()
+    process.__enter__.return_value = process
+    process.poll.return_value = None
+    monkeypatch.setattr(sw, "find_spec", lambda _: True)
+    monkeypatch.setattr(sw.subprocess, "Popen", Mock(return_value=process))
+    with pytest.raises(TimeoutError):
+        sw._resolve_youtube("https://youtu.be/example", threading.Event(), 0)
+    process.kill.assert_called_once()
+    process.__exit__.assert_called_once()
+
+
+def test_failed_local_opens_release_handles(tmp_path, monkeypatch):
+    from routers import channels
+
+    video = tmp_path / "demo.mp4"
+    video.touch()
+    monkeypatch.setattr(database, "DEMO_CCTV_DIR", tmp_path)
+    cap = Mock()
+    cap.isOpened.return_value = False
+    monkeypatch.setattr(cv2, "VideoCapture", Mock(return_value=cap))
+    sw.detector.analyze_video_file(video, [], "camera")
+    channels._scan_local_demo_livestream({"identifier": video.name}, [])
+    assert cap.release.call_count == 2
+
+
+def test_onnx_recovers_after_transient_inference_error(monkeypatch):
+    monkeypatch.setattr(sw.people, "ONNX_AVAILABLE", True)
+    monkeypatch.setattr(sw.people, "_ONNX_FAILED", False)
+    detector = sw.people.OnnxYoloPersonDetector()
+    detector._session = Mock()
+    detector._session.run.side_effect = [RuntimeError(), []]
+    monkeypatch.setattr(sw.people, "decode_onnx_person_outputs", lambda *a, **k: ([], "yolo"))
+    for _ in range(2):
+        assert detector.detect(FRAME) == []
+    assert detector._session.run.call_count == 2
+
+
+def test_twelve_hours_of_track_turnover_has_constant_history():
+    tracker = sw.dwell_tracker.DwellTracker(max_lost_sec=2)
+    box = {"bbox": [0.4, 0.4, 0.2, 0.3], "confidence": 0.95}
+    # Virtual clock with an entirely new visitor every ten seconds per stand.
+    for camera in range(5):
+        sid = str(camera)
+        for t in range(0, 12 * 3600 + 1, 10):
+            tracker.update(sid, [box], None, min_dwell_sec=1, dt_sec=1, now_ts=t)
+        stats = tracker.get_source_stats(sid)
+        assert stats["total_entered"] == stats["counted_visitors"] == 4321
+        assert stats["avg_dwell_sec"] == 1
+        state = tracker._sources[("default", sid)]
+        assert len(state["tracks"]) == 1
+        assert all(isinstance(value, (int, float)) for key, value in state.items() if key != "tracks")
+        tracker.reset_source(sid)
+    assert not tracker._sources

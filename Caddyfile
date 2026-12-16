@@ -38,9 +38,7 @@ demo.sponsurf.ro {
 		path /api/health /api/auth/me /api/dashboard/summary /api/cv/status /api/cv/sources /api/cv/sources/* /api/cv/detections /api/status/brands /api/status/alerts /api/status/feedback /api/brands/*/mini-dash /api/venue/cameras /media/* /ws/events
 	}
 	handle @public {
-		reverse_proxy demo:8000 {
-			flush_interval -1
-		}
+		reverse_proxy demo:8000
 	}
 	@private path /api/* /media/* /ws/*
 	handle @private {
@@ -57,9 +55,7 @@ pilot.sponsurf.ro {
 	}
 	@live path /api/* /ws/*
 	handle @live {
-		reverse_proxy stream-worker:8000 {
-			flush_interval -1
-		}
+		reverse_proxy stream-worker:8000
 	}
 	import spa
 }

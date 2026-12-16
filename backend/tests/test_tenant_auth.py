@@ -1,4 +1,8 @@
+import asyncio
 import os
+import tempfile
+import threading
+import time
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -6,15 +10,17 @@ from pathlib import Path
 
 import jwt
 import pytest
+from PIL import Image
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import database
+import main
 from main import app
-from routers import auth
-from services import quota
+from routers import auth, cv, learning
+from services import quota, status_engine, tenancy
 
 SOURCES = "/api/cv/sources"
 LIVE = {"source_type": "cctv", "name": "Gate", "state": "live"}
@@ -37,7 +43,17 @@ def login(client, name):
 
 
 @pytest.fixture
-def pilot(isolated, monkeypatch):
+def pilot(isolated, monkeypatch, request, tmp_path):
+    if getattr(request, "param", "sqlite") == "postgres":
+        pgserver = pytest.importorskip("pgserver")
+        directory = tempfile.TemporaryDirectory()
+        request.addfinalizer(directory.cleanup)
+        server = pgserver.get_server(Path(directory.name) / "postgres")
+        request.addfinalizer(server.cleanup)
+        monkeypatch.setenv("DATABASE_URL", server.get_uri())
+    monkeypatch.setattr(database, "EVIDENCE_DIR", tmp_path / "evidence")
+    monkeypatch.setattr(main, "EVIDENCE_DIR", database.EVIDENCE_DIR)
+    monkeypatch.setenv("SPONSURF_DEMO_STREAMS", "true")
     monkeypatch.setenv("SPONSURF_ENV", "pilot")
     monkeypatch.setenv("SPONSURF_JWT_SECRET", os.urandom(32).hex())
     for name in ("ADMIN", "SPONSOR"):
@@ -85,7 +101,10 @@ def test_sponsor_brand_boundary(pilot):
     assert pilot.get("/api/auth/me", headers=sponsor).json()["brand_id"] == "acme"
     pilot.post(SOURCES, headers=admin, json=LIVE)
     own = pilot.post(SOURCES, headers=admin, json=dict(LIVE, brand_id="acme", url="private")).json()
+    status_engine.record_detection_event(own["id"], "acme", "logo_screentime", 1, .9,
+                                         metadata={"url": "private", "excerpt": "private"})
     dash = pilot.get("/api/brands/acme/mini-dash", headers=sponsor).json()
+    assert "private" not in str(dash["cctv_detections"])
     assert [s["id"] for s in dash["all_cctv_sources"]] == [own["id"]]
     assert dash["cctv_sources"][0]["url"] is None
     for path in (SOURCES, "/api/brands/other/mini-dash", "/api/status/brands/other/report.pdf",
@@ -166,3 +185,129 @@ def test_browser_session_is_read_only_and_origin_bound(pilot, monkeypatch):
     with pilot.websocket_connect("/ws/events", headers={**headers, "origin": origin}) as ws:
         assert ws.receive_json()["type"] == "system.connected"
     assert "Max-Age=0" in pilot.post("/api/auth/logout", headers=admin).headers["set-cookie"]
+
+
+@pytest.mark.parametrize("pilot", ["sqlite", "postgres"], indirect=True)
+def test_tenant_media_reports_and_concurrent_admission(pilot, monkeypatch):
+    admin, other, sponsor = [login(pilot, name) for name in ("admin", "other", "sponsor")]
+    assert pilot.get(SOURCES, headers=admin).json() == []
+    sid = pilot.post(SOURCES, json=dict(LIVE, brand_id="acme"), headers=admin).json()["id"]
+    path = f"{SOURCES}/{sid}"
+    for suffix in ("", "/frame.jpg", "/stream", "/telemetry"):
+        assert pilot.get(path + suffix, headers=other).status_code == 404
+        assert pilot.get(path + suffix, headers=sponsor).status_code == 403
+    for headers, code in ((other, 404), (sponsor, 403)):
+        for suffix in ("", "/state"):
+            assert pilot.patch(path + suffix, json={"state": "paused"}, headers=headers).status_code == code
+        assert pilot.delete(path, headers=headers).status_code == code
+    assert pilot.get(path, headers=admin).json()["state"] == "live"
+    proof = "/media/evidence/brand.jpg"
+    Image.new("RGB", (240, 120), "navy").save(database.EVIDENCE_DIR / "brand.jpg")
+    status_engine.record_detection_event(sid, "acme", "logo_screentime", 2, .9, evidence_url=proof)
+    response = pilot.get(proof, headers=sponsor)
+    assert response.status_code == 200 and "no-store" in response.headers["cache-control"]
+    assert pilot.get(proof, headers=other).status_code == 404
+    assert pilot.get("/media/evidence/unassigned.jpg", headers=sponsor).status_code == 403
+    for ext in ("csv", "pdf"):
+        url = "/api/status/brands/acme/report." + ext
+        report = pilot.get(url, headers=sponsor)
+        assert report.status_code == 200
+        assert report.content.startswith(b"%PDF") if ext == "pdf" else proof in report.text
+        assert pilot.get(url, headers=other).status_code == 404
+        assert pilot.get(url.replace("acme", "unassigned"), headers=sponsor).status_code == 403
+
+    # Use separate event loops so synchronous DB work in async handlers actually overlaps.
+    paused = [pilot.post(SOURCES, json=dict(LIVE, state="paused"), headers=admin).json()["id"]
+              for _ in range(6)]
+    gate = threading.Barrier(9, timeout=10)
+
+    def activate(i):
+        client = TestClient(app, headers=admin)
+        gate.wait()
+        if i >= len(paused):
+            return client.post(SOURCES, json=LIVE).status_code
+        suffix = "/state" if i % 2 else ""
+        return client.patch(f"{SOURCES}/{paused[i]}{suffix}", json={"state": "live"}).status_code
+
+    with ThreadPoolExecutor(9) as pool:
+        results = list(pool.map(activate, range(9)))
+    assert results.count(403) == 5 and set(results) <= {200, 201, 403}
+    assert pilot.get(SOURCES+"/quota", headers=admin).json() == {"used": 5, "max_cameras": 5, "can_add": False}
+    assert pilot.get(SOURCES+"/quota", headers=other).json()["used"] == 0
+
+    # A bundled source converted to a real camera must pay for its slot.
+    demo, name, filename, *_ = database.DEFAULT_DEMO_CCTVS[0]
+    with closing(database.get_connection()) as conn:
+        conn.execute("INSERT INTO media_sources (id,name,url,source_type,state) VALUES (?,?,?,'cctv','paused')",
+                     (demo, name, f"/media/demo_cctv/{filename}"))
+        conn.commit()
+    assert pilot.patch(f"{SOURCES}/{demo}/state", headers=admin, json={"state": "live"}).status_code == 200
+    assert pilot.patch(f"{SOURCES}/{demo}", headers=admin, json={"url": "webcam://local"}).status_code == 403
+
+    # Identical logical keys must be independent, including review dedupe and media retention.
+    monkeypatch.setattr(learning, "_RECENT_REVIEW_CACHE", {})
+    for tenant_id in ("default", "other"):
+        token = tenancy.tenant.set(tenant_id)
+        try:
+            with closing(database.get_connection()) as conn:
+                conn.execute("INSERT INTO brands (id,name) VALUES ('acme','Brand') ON CONFLICT DO NOTHING")
+                conn.commit()
+            folder = database.media_dir(database.EVIDENCE_DIR)
+            folder.mkdir(exist_ok=True)
+            evidence = "/media/evidence/proof.jpg"
+            if tenant_id == "other":
+                assert status_engine._resolve_evidence_file(evidence) is None
+            (folder / "proof.jpg").write_text(tenant_id)
+            (folder / "stale.jpg").touch()
+            assert status_engine._resolve_evidence_file(evidence).read_text() == tenant_id
+            review = asyncio.run(learning.queue_uncertain_review(
+                "same", "Gate", "acme", "Brand", "logo_screentime", 1.0, 0.6, "orb", evidence_url=evidence))
+            assert review is not None
+            cv._prune_old_evidence(0)
+            assert not (folder / "stale.jpg").exists()
+            assert (folder / "proof.jpg").exists()
+        finally:
+            tenancy.tenant.reset(token)
+
+
+def test_production_auth_cannot_be_disabled(isolated, monkeypatch):
+    monkeypatch.setenv("SPONSURF_ENV", " Production ")
+    monkeypatch.setenv("SPONSURF_AUTH_ENABLED", "false")
+    monkeypatch.setenv("SPONSURF_JWT_SECRET", " " * 32)
+    with pytest.raises(RuntimeError, match="JWT_SECRET"):
+        with TestClient(app):
+            pytest.fail("Started with empty signing key")
+    monkeypatch.setenv("SPONSURF_JWT_SECRET", os.urandom(32).hex())
+    with TestClient(app) as client:
+        assert client.get(SOURCES).status_code == 401
+
+
+def test_media_cookie_and_explicit_authorization(pilot, monkeypatch):
+    monkeypatch.setenv("SPONSURF_BROWSER_ORIGIN", "https://pilot.sponsurf.ro")
+    admin = login(pilot, "admin")
+    cookie = "__Host-sponsurf-media=" + admin["Authorization"].split()[1]
+    path = SOURCES + "/missing/frame.jpg"
+    assert pilot.get(path, headers={"cookie": cookie}).status_code == 404
+    for extra in ({"origin": "https://demo.sponsurf.ro"}, {"Authorization": ""}, {"Authorization": "bad"}):
+        assert pilot.get(path, headers={"cookie": cookie, **extra}).status_code == 401
+    assert pilot.get(path, headers=list(admin.items()) * 2).status_code == 401
+    assert pilot.get(SOURCES+"/missing/telemetry", headers={"cookie": cookie}).status_code == 401
+
+
+def test_ws_tenant_count_events_and_expiry(pilot):
+    admin, other = login(pilot, "admin"), login(pilot, "other")
+    with pilot.websocket_connect("/ws/events", headers=admin) as ws:
+        assert ws.receive_json()["payload"]["clients"] == 1
+        with pilot.websocket_connect("/ws/events", headers=other) as second:
+            assert second.receive_json()["payload"]["clients"] == 1
+            pilot.post(SOURCES, json=LIVE, headers=admin)
+            second.send_text("ping")
+            assert second.receive_json() == {"type": "pong"}
+            assert ws.receive_json()["type"] == "cv.source_created"
+    uid = pilot.get("/api/auth/me", headers=admin).json()["id"]
+    token = jwt.encode({"sub": uid, "exp": int(time.time()) + 2}, auth.signing_key(), algorithm="HS256")
+    with pilot.websocket_connect("/ws/events", headers={"Authorization": "Bearer " + token}) as ws:
+        assert ws.receive_json()["type"] == "system.connected"
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 4401

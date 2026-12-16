@@ -230,7 +230,13 @@ def save_detection_crop(
     prefix: str = "crop",
 ) -> Optional[str]:
     """Save a cropped region JPEG into the tenant evidence directory and return /media/evidence/... URL."""
-    crop = crop_region(frame_bgr, box)
+    from cv_engine import privacy
+
+    try:
+        protected = privacy.blur_faces_and_heads(frame_bgr, [box])
+        crop = crop_region(protected, box)
+    except Exception:
+        return None
     if crop is None:
         return None
     database.media_dir(database.EVIDENCE_DIR).mkdir(parents=True, exist_ok=True)

@@ -12,13 +12,19 @@ def namespace():
 
 
 def environment():
-    return os.getenv("SPONSURF_ENV", "local").lower()
+    return os.getenv("SPONSURF_ENV", "local").strip().lower()
+
+
+def requires_auth():
+    return environment() not in {"local", "demo", "dev", "development", "test", "pytest"}
 
 
 def enabled():
+    if requires_auth():
+        return True
     flag = os.getenv("SPONSURF_AUTH_ENABLED")
     if flag is None:
-        return environment() in {"pilot", "prod", "production"}
+        return False
     return flag.lower() not in {"false", "0", "off", "no"}
 
 

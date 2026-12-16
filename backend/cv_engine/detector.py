@@ -47,10 +47,8 @@ try:
 except Exception:  # pragma: no cover
     _people_mod = None  # type: ignore[assignment]
 
-try:
-    from cv_engine import privacy as _privacy
-except Exception:  # pragma: no cover
-    _privacy = None  # type: ignore[assignment]
+from cv_engine import privacy as _privacy
+from services.tenancy import tenant
 
 logger = logging.getLogger("sponsurf.cv_engine.detector")
 
@@ -638,6 +636,8 @@ def _load_logo_features(path: Path) -> Optional[dict[str, Any]]:
             entry = {"ok": False, "reason": "error"}
         entry["sig"] = sig
         with _LOGO_CACHE_LOCK:
+            if len(_LOGO_CACHE) >= 128:
+                _LOGO_CACHE.pop(next(iter(_LOGO_CACHE)))
             _LOGO_CACHE[key] = entry
     return entry if entry.get("ok") else None
 
@@ -1039,6 +1039,12 @@ class SigLIPCropVerifier:
             feats = feats / feats.norm(dim=-1, keepdim=True).clamp(min=1e-6)
             return feats[0].detach().cpu().numpy()
 
+    def _cache_reference(self, key, value):
+        with self._lock:
+            if len(self._ref_cache) >= 256:
+                self._ref_cache.pop(next(iter(self._ref_cache)))
+            self._ref_cache[key] = value
+
     def verify_crop(
         self,
         crop_bgr: Optional["np.ndarray"],
@@ -1066,7 +1072,7 @@ class SigLIPCropVerifier:
                     if ref_bgr is not None:
                         ref_emb = self._encode_image(ref_bgr)
                         if ref_emb is not None:
-                            self._ref_cache[cache_key] = ref_emb
+                            self._cache_reference(cache_key, ref_emb)
                 if ref_emb is not None:
                     threshold = SIGLIP_IMAGE_SIM_THRESHOLD
 
@@ -1077,7 +1083,7 @@ class SigLIPCropVerifier:
                 if ref_emb is None:
                     ref_emb = self._encode_text(f"a logo of {brand_name}")
                     if ref_emb is not None:
-                        self._ref_cache[prompt_key] = ref_emb
+                        self._cache_reference(prompt_key, ref_emb)
 
             if ref_emb is None:
                 return {"verified": True, "score": 0.0, "backend": self._backend, "skipped": True}
@@ -1105,11 +1111,11 @@ class TemporalDetectionSmoother:
         self._lock = threading.Lock()
         self._min_hits = max(1, int(min_hits))
         self._window_sec = float(window_sec)
-        self._sources: dict[str, dict[str, Any]] = {}
+        self._sources: dict[tuple[str, str], dict[str, Any]] = {}
 
     def reset_source(self, source_id: str) -> None:
         with self._lock:
-            self._sources.pop(str(source_id), None)
+            self._sources.pop((tenant.get(), str(source_id)), None)
 
     def reset_all(self) -> None:
         with self._lock:
@@ -1128,8 +1134,10 @@ class TemporalDetectionSmoother:
             return dict(hits), []
 
         now = time.monotonic() if now_ts is None else float(now_ts)
-        src_key = str(source_id)
+        src_key = (tenant.get(), str(source_id))
         with self._lock:
+            if src_key not in self._sources and len(self._sources) >= 1024:
+                self._sources.pop(next(iter(self._sources)))
             state = self._sources.setdefault(src_key, {"frame_seq": 0, "brands": {}})
             state["frame_seq"] += 1
             seq = state["frame_seq"]
@@ -1229,6 +1237,7 @@ def _detect_people(frame: "np.ndarray") -> list[dict[str, Any]]:
         return []
     try:
         rects, weights = _get_hog().detectMultiScale(small, winStride=(8, 8), padding=(8, 8), scale=1.05)
+        _TLS.used_hog = True
     except Exception as exc:  # pragma: no cover
         logger.debug("HOG failed: %s", exc)
         return []
@@ -1305,6 +1314,16 @@ def _annotate_pil(frame: "np.ndarray", boxes: list[dict[str, Any]], header: str)
     draw.rectangle([0, 0, im.width, 18], fill=(23, 22, 20))
     draw.text((6, 3), _ascii(header), fill=(240, 240, 240))
     return np.ascontiguousarray(np.asarray(im)[:, :, ::-1])
+
+
+def _save_protected_evidence(frame, boxes, header, source_id) -> Optional[str]:
+    try:
+        protected = _privacy.blur_faces_and_heads(frame, boxes)
+        if protected is not None:
+            return _save_evidence(_annotate(protected, boxes, header), source_id)
+    except Exception:
+        logger.warning("Evidence redaction or encoding failed")
+    return None
 
 
 def _save_evidence(image: "np.ndarray", source_id: str) -> Optional[str]:
@@ -1657,6 +1676,7 @@ def analyze_frame(
 
     # 3) People ---------------------------------------------------------------
     t = time.perf_counter()
+    _TLS.used_hog = False
     people = _detect_people(frame) if detect_people else []
     for p in people:
         boxes.append({"kind": "person", "label": "person", "brand_id": None, **p})
@@ -1666,7 +1686,7 @@ def analyze_frame(
         if _people_mod is not None
         else ("hog" if HOG_AVAILABLE else "unavailable")
     )
-    info["people_detector"] = people_backend
+    info["people_detector"] = "hog" if _TLS.used_hog else people_backend
     timings["people_ms"] = round((time.perf_counter() - t) * 1000, 2)
 
     # 4) Detections -------------------------------------------------------------
@@ -1697,12 +1717,7 @@ def analyze_frame(
     if save_evidence and (not evidence_only_on_hits or detections or boxes or uncertain):
         t = time.perf_counter()
         header = f"SPONSURF | {source_id} | logos: {len(hits)} | people: {len(people)}"
-        evidence_frame = (
-            _privacy.blur_faces_and_heads(frame, boxes)
-            if (_privacy is not None and _privacy.is_gdpr_face_blur_enabled())
-            else frame
-        )
-        url = _save_evidence(_annotate(evidence_frame, boxes, header), source_id)
+        url = _save_protected_evidence(frame, boxes, header, source_id)
         result["evidence_url"] = url
         for det in detections:
             det["evidence_url"] = url
@@ -1750,15 +1765,15 @@ def analyze_video_file(
     norm = normalize_brands(brands)
 
     cap = cv2.VideoCapture(str(path))
-    if not cap.isOpened():
-        info["error"] = "could not open video"
-        return result
 
     logo_agg: dict[str, dict[str, Any]] = {}
     people_agg: dict[str, dict[str, Any]] = {}
     best: Optional[tuple[float, Any, list[dict[str, Any]], int]] = None
     sampled = 0
     try:
+        if not cap.isOpened():
+            info["error"] = "could not open video"
+            return result
         fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
         if not fps or math.isnan(fps) or fps <= 0 or fps > 1000:
             fps = 25.0
@@ -1847,12 +1862,7 @@ def analyze_video_file(
     if save_evidence and best is not None:
         _, frame, boxes, people_n = best
         header = f"SPONSURF | {source_id} | video best frame | people: {people_n}"
-        evidence_frame = (
-            _privacy.blur_faces_and_heads(frame, boxes)
-            if (_privacy is not None and _privacy.is_gdpr_face_blur_enabled())
-            else frame
-        )
-        url = _save_evidence(_annotate(evidence_frame, boxes, header), source_id)
+        url = _save_protected_evidence(frame, boxes, header, source_id)
         result["evidence_url"] = url
         result["boxes"] = boxes
         for det in detections:

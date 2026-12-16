@@ -10,7 +10,7 @@ import database
 from database import DEMO_CCTV_DIR, EVIDENCE_DIR, LOGOS_DIR, UPLOADS_DIR, get_connection, init_db
 from routers import auth
 from routers.channels import router as channels_router
-from routers.cv import list_sources, router as cv_router
+from routers.cv import list_sources, shutdown_simulators, router as cv_router
 from routers.learning import router as learning_router
 from routers.status import router as status_router
 from routers.venue import router as venue_router
@@ -51,6 +51,7 @@ async def lifespan(_app: FastAPI):
                 tenancy.tenant.reset(token)
         yield
     finally:
+        await shutdown_simulators()
         await stream_worker.shutdown()
 
 
@@ -90,7 +91,11 @@ async def tenant_media(kind: str, filename: str):
     path = (root / filename).resolve()
     if path.parent != root.resolve() or not path.is_file():
         raise HTTPException(404)
-    return FileResponse(path)
+    return FileResponse(path, headers={
+        "Cache-Control": "private, no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 # The production identity/media process must never start a second capture.
@@ -205,13 +210,15 @@ async def dashboard_summary() -> DashboardSummary:
 
 @app.websocket("/ws/events")
 async def websocket_events(websocket: WebSocket) -> None:
-    await broadcaster.connect(websocket)
     try:
+        await broadcaster.connect(websocket)
         while True:
             data = await websocket.receive_text()
             if data == "ping":
                 await websocket.send_json({"type": "pong"})
     except WebSocketDisconnect:
+        pass
+    finally:
         broadcaster.disconnect(websocket)
 
 
