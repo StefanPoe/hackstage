@@ -258,7 +258,7 @@ export function RemoteStreamPreview({
           key={`mjpeg-${source.id}-${mountNonce}-${retryCount}`}
           src={mjpegSrc}
           alt={`${source.name} live stream`}
-          className={`h-full w-full object-cover transition-opacity duration-150 ${
+          className={`h-full w-full object-fill transition-opacity duration-150 ${
             connectionState === "live" ? "opacity-100" : "opacity-0"
           }`}
           onLoad={() => setConnectionState("live")}
@@ -268,7 +268,7 @@ export function RemoteStreamPreview({
         <img
           src={frameObjectUrl}
           alt={`${source.name} live stream`}
-          className={`h-full w-full object-cover transition-opacity duration-150 ${
+          className={`h-full w-full object-fill transition-opacity duration-150 ${
             connectionState === "live" ? "opacity-100" : "opacity-0"
           }`}
         />

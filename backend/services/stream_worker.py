@@ -119,15 +119,6 @@ def _jpeg(frame):
 
 def _render_preview(frame, boxes, source: MediaSource) -> bytes:
     annotated = detector._annotate(frame, boxes, f"{source.name} | {source.role}")
-    if source.role == "stand" and source.perimeter and len(source.perimeter) >= 3:
-        import numpy as np
-
-        h, w = annotated.shape[:2]
-        pts = np.array(
-            [[int(round(nx * w)), int(round(ny * h))] for nx, ny in source.perimeter],
-            dtype=np.int32,
-        )
-        cv2.polylines(annotated, [pts], isClosed=True, color=(0, 160, 245), thickness=2)
     return _jpeg(_preview_frame(annotated))
 
 
