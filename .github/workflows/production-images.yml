@@ -61,8 +61,14 @@ jobs:
           demo /api/dashboard/summary -f | jq -e '.brands == []'
           test "$(demo /api/cv/sources -X POST -o /dev/null -w '%{http_code}')" = 403
           stack exec -d demo ffmpeg -loglevel error -re -f lavfi -i testsrc2=size=480x270:rate=30 -t 45 -g 30 -c:v libx264 -preset ultrafast -f rtsp -rtsp_transport tcp rtsp://mediamtx:8554/camera
-          demo /webrtc/camera/ -f --max-time 10 | grep -qi '<html'
-          demo /hls/camera/index.m3u8 -f --max-time 12 --retry 4 --retry-all-errors | grep -q '^#EXTM3U'
+          echo "Checking WebRTC player"
+          demo /webrtc/camera/ -f --max-time 10 -o /tmp/player.html
+          grep -q 'reader.js' /tmp/player.html
+          # MediaMTX redirects the first HLS request to check cookie support.
+          echo "Following HLS session redirect through the reverse proxy"
+          demo /hls/camera/index.m3u8 -fL --max-redirs 3 --max-time 12 --retry 4 --retry-all-errors -o /tmp/live.m3u8
+          grep -q '^#EXTM3U' /tmp/live.m3u8
+          echo "Checking that public publishing is blocked"
           test "$(demo /webrtc/camera/whip -X POST -o /dev/null -w '%{http_code}')" = 403
           pilot /brands/example -f | grep -q '<div id="root">'
           test "$(pilot /api/cv/sources/quota -o /dev/null -w '%{http_code}')" = 401
