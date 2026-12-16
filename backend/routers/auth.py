@@ -1,4 +1,5 @@
 """Central identity store and fail-closed authorization for API, media and events."""
+import asyncio
 import os
 import secrets
 import time
@@ -27,9 +28,9 @@ _USER = "SELECT id,email,role,tenant_id,brand_id FROM users WHERE id = ?"
 
 def signing_key():
     key = os.getenv("SPONSURF_JWT_SECRET")
-    if not key and tenancy.environment() not in {"pilot", "prod", "production"}:
+    if not key and not tenancy.requires_auth():
         return _local_key
-    if not key or len(key.encode()) < 32:
+    if not key or len(key.strip().encode()) < 32:
         raise RuntimeError("Set SPONSURF_JWT_SECRET to at least 32 random bytes")
     return key
 
@@ -102,7 +103,7 @@ async def me():
 
 def authenticate(header):
     if not header and not tenancy.enabled():
-        return dict(id="local", email="local@localhost", role="organizer", tenant_id="default", brand_id=None)
+        return dict(id="local", email="local@localhost", role="organizer", tenant_id="default", brand_id=None), None
     scheme, _, token = header.partition(" ")
     if scheme.lower() == "bearer":
         try:
@@ -110,8 +111,8 @@ def authenticate(header):
             with closing(database.get_connection(central=True)) as conn:
                 row = conn.execute(_USER, (claims["sub"],)).fetchone()
             if row:
-                return dict(row)
-        except jwt.InvalidTokenError:
+                return dict(row), int(claims["exp"])
+        except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
             pass
     raise HTTPException(401, "Missing, invalid or expired access token")
 
@@ -144,18 +145,25 @@ class AccessControl:
                 path in ("/api/auth/login", "/api/health")):
             return await self.app(scope, receive, send)
         headers = Headers(scope=scope)
-        header = headers.get("authorization", "")
+        credentials = headers.getlist("authorization")
+        header = credentials[0] if credentials else ""
+        if len(credentials) > 1 or (credentials and not header):
+            header = "invalid"
         origin = os.getenv("SPONSURF_BROWSER_ORIGIN")
-        media = path.startswith("/media/") or (path.startswith("/api/cv/sources/") and path.endswith("/stream"))
+        media = path.startswith("/media/") or (
+            path.startswith("/api/cv/sources/") and path.count("/") == 5
+            and path.endswith(("/stream", "/frame.jpg"))
+        )
         if origin and not header and (
-            (scope.get("method") == "GET" and media and headers.get("sec-fetch-site", "same-origin") == "same-origin")
+            (scope.get("method") == "GET" and media and headers.get("origin", origin) == origin
+             and headers.get("sec-fetch-site", "same-origin") == "same-origin")
             or (scope["type"] == "websocket" and headers.get("origin") == origin)
         ):
             token = HTTPConnection(scope).cookies.get(_MEDIA_COOKIE)
             if token:
                 header = f"Bearer {token}"
         try:
-            user = await run_in_threadpool(authenticate, header)
+            user, expiry = await run_in_threadpool(authenticate, header)
         except HTTPException as exc:
             if scope["type"] == "websocket":
                 return await send({"type": "websocket.close", "code": 4401})
@@ -170,7 +178,39 @@ class AccessControl:
                 if scope["method"] != "GET" or not await run_in_threadpool(sponsor_read, path, user["brand_id"]):
                     return await JSONResponse({"detail": "Read-only access to your assigned brand only"},
                                               403)(scope, receive, send)
-            await self.app(scope, receive, send)
+            if expiry is not None and (scope["type"] == "websocket" or path.endswith("/stream")):
+                await self._serve_stream(scope, receive, send, header, user, expiry)
+            else:
+                await self.app(scope, receive, send)
         finally:
             tenancy.tenant.reset(context)
             tenancy.principal.reset(identity)
+
+    async def _serve_stream(self, scope, receive, send, header, user, expiry):
+        """End long-lived subscriptions on expiry, deletion or a role/tenant change."""
+        task = asyncio.create_task(self.app(scope, receive, send))
+        try:
+            while not task.done():
+                remaining = expiry - time.time()
+                if remaining <= 0:
+                    break
+                await asyncio.wait({task}, timeout=min(remaining, 30))
+                if task.done():
+                    return await task
+                if time.time() >= expiry:
+                    break
+                try:
+                    current, _ = await run_in_threadpool(authenticate, header)
+                except HTTPException:
+                    break
+                if current != user:
+                    break
+            if task.done():
+                return await task
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 4401})
+            else:
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)

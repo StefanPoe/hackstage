@@ -53,9 +53,10 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 ## Pilot access and camera slots
 
 Local development defaults to an unrestricted organizer in the default tenant.
-Set `SPONSURF_ENV=pilot` for authentication and five slots. The `prod` and
-`production` environments enable authentication without a preset cap.
-`SPONSURF_AUTH_ENABLED` and `SPONSURF_MAX_CAMERAS` override these defaults.
+Pilot and production always require authentication. Set `SPONSURF_ENV=pilot`
+for five slots. The `prod` and `production` environments have no preset cap.
+Use `SPONSURF_AUTH_ENABLED` to opt in locally and `SPONSURF_MAX_CAMERAS`
+to set an explicit limit.
 The default tenant reads its cap at startup. Zero prevents adding cameras.
 
 - Set `SPONSURF_JWT_SECRET` from a secret manager using at least 32 random bytes
@@ -80,7 +81,9 @@ The original database stores identities and the default tenant's data. Provision
 additional tenants and users there with Argon2 password hashes before API startup.
 At startup each additional tenant gets its own SQLite file alongside the default
 database or a separate PostgreSQL schema. The PostgreSQL user needs schema creation
-rights. Keep one API process per deployment while live workers are in-process.
+rights. Host-level Apify credentials, report labels and alert webhooks belong
+to the default tenant. Configure Apify separately for each additional tenant.
+Keep one API process per deployment while live workers are in-process.
 
 ## Local live streams
 

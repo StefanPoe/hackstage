@@ -45,6 +45,7 @@ jobs:
             demo:
               deploy: !reset null
               environment:
+                SPONSURF_DEMO_STREAMS: "false"
                 SPONSURF_REQUIRE_CUDA: "false"
             caddy:
               ports: !override ["127.0.0.1:8080:80"]

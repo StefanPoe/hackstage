@@ -352,7 +352,8 @@ def render_capture_screenshot(
     pasted = False
     if source_image_bytes:
         try:
-            src_img = Image.open(io.BytesIO(source_image_bytes)).convert("RGB")
+            from cv_engine.privacy import blur_faces_pil
+            src_img = blur_faces_pil(Image.open(io.BytesIO(source_image_bytes)).convert("RGB"))
             fitted = ImageOps.contain(src_img, (box_x1 - box_x0 - 8, box_y1 - box_y0 - 8))
             px = box_x0 + ((box_x1 - box_x0) - fitted.width) // 2
             py = box_y0 + ((box_y1 - box_y0) - fitted.height) // 2
@@ -1255,6 +1256,10 @@ def _read_backend_env_file() -> dict[str, str]:
 def _resolve_apify_config(channel: Optional[dict[str, Any]] = None) -> tuple[str, str]:
     """Resolve ``(token, proxy_url)`` from channel dict, environment, ``backend/.env``, or default proxy."""
     ch = channel if isinstance(channel, dict) else {}
+    from services.tenancy import tenant
+    if tenant.get() != "default":
+        proxy = str(ch.get("_apify_proxy_url") or "").strip()
+        return str(ch.get("_apify_token") or "").strip(), "" if proxy == "__disabled__" else proxy
     env_file = _read_backend_env_file()
 
     token = str(

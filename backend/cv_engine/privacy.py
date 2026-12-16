@@ -193,23 +193,17 @@ def blur_faces_and_heads(
     if not force and not is_gdpr_face_blur_enabled():
         return frame_bgr
     if not (CV2_AVAILABLE and NUMPY_AVAILABLE):
-        return frame_bgr
+        raise RuntimeError("Evidence redaction unavailable")
 
-    out = frame_bgr.copy()
-    h, w = out.shape[:2]
-    regions = extract_head_regions(w, h, boxes) + detect_face_regions(out)
+    h, w = frame_bgr.shape[:2]
+    # Detection can miss profiles or small faces. Never leave any region sharp.
+    scale = max(8, max(w, h) // 32)
+    coarse = cv2.resize(frame_bgr, (max(1, w // scale), max(1, h // scale)), interpolation=cv2.INTER_AREA)
+    out = cv2.resize(coarse, (w, h), interpolation=cv2.INTER_NEAREST)
+    regions = extract_head_regions(w, h, boxes) + detect_face_regions(frame_bgr)
     for x1, y1, x2, y2 in regions:
-        rw = x2 - x1
-        rh = y2 - y1
-        if rw < 2 or rh < 2:
-            continue
         roi = out[y1:y2, x1:x2]
-        if roi.size == 0:
-            continue
-        k = min(99, max(23, (min(rw, rh) // 2) | 1))
-        if k % 2 == 0:
-            k += 1
-        out[y1:y2, x1:x2] = cv2.GaussianBlur(roi, (k, k), 0)
+        roi[:] = roi.mean(axis=(0, 1))
     return out
 
 
@@ -225,17 +219,12 @@ def blur_faces_pil(
     if not force and not is_gdpr_face_blur_enabled():
         return pil_img
     if not (PIL_AVAILABLE and ImageFilter is not None):
-        return pil_img
+        raise RuntimeError("Evidence redaction unavailable")
 
-    regions = extract_head_regions(pil_img.width, pil_img.height, boxes)
-    if not regions:
-        return pil_img
-    out = pil_img.copy()
-    for x1, y1, x2, y2 in regions:
-        if x2 - x1 < 2 or y2 - y1 < 2:
-            continue
-        crop = out.crop((x1, y1, x2, y2)).filter(ImageFilter.GaussianBlur(radius=12))
-        out.paste(crop, (x1, y1))
+    out = pil_img.filter(ImageFilter.GaussianBlur(radius=max(3.0, max(pil_img.size) / 32)))
+    for region in extract_head_regions(*pil_img.size, boxes):
+        fill = out.crop(region).resize((1, 1)).getpixel((0, 0))
+        out.paste(fill, region)
     return out
 
 

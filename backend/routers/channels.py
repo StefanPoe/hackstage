@@ -92,6 +92,11 @@ def _load_apify_settings(conn: sqlite3.Connection) -> dict[str, Optional[str]]:
     except sqlite3.Error:
         pass
 
+    # Host credentials belong to the default tenant. Others use their own settings.
+    if tenancy.tenant.get() != "default":
+        return {"apify_token": saved_token, "apify_proxy_url": saved_proxy,
+                "saved_token": saved_token, "saved_proxy": saved_proxy,
+                "env_token": None, "env_proxy": None}
     dotenv_vals = _read_backend_dotenv()
     env_token = (os.environ.get("APIFY_API_TOKEN") or dotenv_vals.get("APIFY_API_TOKEN") or "").strip() or None
     env_proxy = (
@@ -411,19 +416,19 @@ def _scan_local_demo_livestream(
         return _normalize_scraper_result({"message": f"CV detector unavailable: {exc}"})
 
     cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        return _normalize_scraper_result({"message": f"Could not open video: {video_path.name}"})
 
     hits: list[dict[str, Any]] = []
     frames_checked = 0
     last_hit_sec: dict[str, int] = {}
     try:
+        if not cap.isOpened():
+            return _normalize_scraper_result({"message": f"Could not open video: {video_path.name}"})
         fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
         if fps <= 0:
             fps = 25.0
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         step = max(1, int(round(fps * 1.0)))
-        frame_indices = list(range(0, max(1, total_frames), step))[:35]
+        frame_indices = range(0, max(1, total_frames), step)[:35]
 
         for idx in frame_indices:
             cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
@@ -1099,7 +1104,8 @@ async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
         assigned_set = set(assigned_cctv_ids)
         cctv_sources = [s for s in all_cctv_sources if s.id in assigned_set]
 
-        if (tenancy.principal.get() or {}).get("role") == "sponsor":
+        sponsor = (tenancy.principal.get() or {}).get("role") == "sponsor"
+        if sponsor:
             cctv_sources = [s.model_copy(update={"url": None, "webrtc_url": None, "mjpeg_url": None})
                             for s in cctv_sources]
             all_cctv_sources = cctv_sources
@@ -1132,6 +1138,12 @@ async def brand_mini_dash(brand_id: str) -> BrandMiniDash:
             )
             for r in det_rows
         ]
+
+        if sponsor:
+            # Ingest metadata can contain private stream URLs, excerpts and upload locations.
+            for event in cctv_detections:
+                event.metadata = {key: value for key, value in event.metadata.items()
+                                  if key in {"source_name", "source_type", "people_detected", "method"}}
 
         ls_rows = conn.execute(
             """

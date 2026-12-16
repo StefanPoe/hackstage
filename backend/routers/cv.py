@@ -8,6 +8,8 @@ import os
 import random
 import re
 import uuid
+from contextlib import closing
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -17,7 +19,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 import database
-from services import status_engine
+from services import status_engine, stream_worker, tenancy
 from schemas import (
     DEFAULT_PERIMETER,
     DetectionEvent,
@@ -29,8 +31,7 @@ from schemas import (
     SourceState,
     SourceType,
 )
-from services import stream_worker
-from services.quota import admit, is_demo, quota
+from services.quota import admit, lock_slots, quota
 from ws_manager import broadcaster
 
 logger = logging.getLogger("sponsurf.cv")
@@ -81,7 +82,7 @@ def apply_gdpr_face_blur(
 ) -> Any:
     if _blur_faces_and_heads is not None:
         return _blur_faces_and_heads(img, boxes=boxes)
-    return img
+    raise RuntimeError("Evidence redaction unavailable")
 
 
 router = APIRouter(prefix="/api/cv", tags=["computer-vision"])
@@ -108,10 +109,28 @@ EXPOSURE_WEIGHTS: dict[str, float] = {
 # Simulator & Detector Caches
 # ---------------------------------------------------------------------------
 
-_simulator_task: Optional[asyncio.Task] = None
-_simulator_running: bool = False
-_simulator_ticks: int = 0
-_simulator_lock = asyncio.Lock()
+@dataclass
+class _Simulator:
+    task: Optional[asyncio.Task] = None
+    running: bool = False
+    ticks: int = 0
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+_simulators: dict[str, _Simulator] = {}
+
+
+def _simulator():
+    return _simulators.setdefault(tenancy.tenant.get(), _Simulator())
+
+
+async def shutdown_simulators():
+    tasks = [sim.task for sim in _simulators.values() if sim.task and not sim.task.done()]
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    _simulators.clear()
+
 
 # Cache ORB descriptors for brand logos: {path_str: (mtime, kp_count, descriptors, (w, h))}
 _logo_orb_cache: dict[str, tuple[float, Any, Any, tuple[int, int]]] = {}
@@ -458,6 +477,7 @@ def _ensure_source(
     webrtc_url: Optional[str] = None,
     mjpeg_url: Optional[str] = None,
 ) -> MediaSource:
+    lock_slots(conn)
     now_iso = _utc_now_iso()
     if source_id:
         existing = conn.execute(
@@ -498,6 +518,7 @@ def _find_or_create_url_source(
     source_type: SourceType,
     name: Optional[str],
 ) -> MediaSource:
+    lock_slots(conn)
     now_iso = _utc_now_iso()
     existing = conn.execute(
         "SELECT * FROM media_sources WHERE url = ? AND source_type = ? LIMIT 1",
@@ -529,6 +550,9 @@ def _find_or_create_url_source(
 
 
 def _derive_source_name_from_url(url: str, source_type: SourceType) -> str:
+    if source_type == "cctv":
+        # Camera URLs may contain credentials, private hostnames and signed paths.
+        return "CCTV camera"
     clean = re.sub(r"^https?://(www\.)?", "", url.strip(), flags=re.IGNORECASE)
     short = clean.split("?")[0].rstrip("/")
     if len(short) > 48:
@@ -629,33 +653,15 @@ def _prune_old_evidence(max_files: int = 120) -> None:
 
         # Protect any evidence or crop filenames still referenced by pending active-learning reviews
         protected_names: set[str] = set()
-        if database.DB_PATH.exists():
-            conn = None
-            try:
-                conn = database.get_connection()
-                rows = conn.execute(
-                    """
-                    SELECT DISTINCT evidence_url, crop_url
-                    FROM pending_reviews
-                    WHERE status = 'pending'
-                      AND (evidence_url IS NOT NULL OR crop_url IS NOT NULL)
-                    """
-                ).fetchall()
-                for row in rows:
-                    for col in ("evidence_url", "crop_url"):
-                        url_val = row[col]
-                        if url_val:
-                            name = Path(str(url_val)).name
-                            if name and name not in (".", ".."):
-                                protected_names.add(name)
-            except Exception:
-                pass
-            finally:
-                if conn is not None:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
+        with closing(database.get_connection()) as conn:
+            rows = conn.execute(
+                """SELECT DISTINCT evidence_url, crop_url FROM pending_reviews
+                   WHERE status = 'pending' AND (evidence_url IS NOT NULL OR crop_url IS NOT NULL)"""
+            )
+            for row in rows:
+                for col in ("evidence_url", "crop_url"):
+                    if row[col]:
+                        protected_names.add(Path(row[col]).name)
 
         # Never prune social capture screenshots (capture_*), review crops (crop_*),
         # review full-frame snapshots (review_ev_*), or files referenced by pending reviews
@@ -748,7 +754,8 @@ def _save_frame_jpeg(
                         cv2.LINE_AA,
                     )
 
-                cv2.imwrite(str(out_path), img, [int(cv2.IMWRITE_JPEG_QUALITY), 84])
+                if not cv2.imwrite(str(out_path), img, [int(cv2.IMWRITE_JPEG_QUALITY), 84]):
+                    return None
                 if prune:
                     _prune_old_evidence()
                 return f"/media/evidence/{filename}"
@@ -758,7 +765,9 @@ def _save_frame_jpeg(
     if Image is not None:
         try:
             pil_img = Image.open(io.BytesIO(frame_bytes)).convert("RGB")
-            if is_gdpr_face_blur_enabled() and _blur_faces_pil is not None:
+            if is_gdpr_face_blur_enabled():
+                if _blur_faces_pil is None:
+                    return None
                 pil_img = _blur_faces_pil(pil_img, boxes=boxes)
             pil_img.save(str(out_path), format="JPEG", quality=84)
             if prune:
@@ -767,6 +776,8 @@ def _save_frame_jpeg(
         except Exception:
             pass
 
+    if is_gdpr_face_blur_enabled():
+        return None
     try:
         out_path.write_bytes(frame_bytes)
         if prune:
@@ -1014,6 +1025,8 @@ def _load_logo_orb_features(logo_url: Optional[str]) -> Optional[tuple[Any, Any,
     kp, des = orb.detectAndCompute(img, None)
     if des is None or len(kp) < 8:
         return None
+    if len(_logo_orb_cache) >= 128:
+        _logo_orb_cache.pop(next(iter(_logo_orb_cache)), None)
     _logo_orb_cache[key] = (mtime, kp, des, (w, h))
     return kp, des, (w, h)
 
@@ -1436,12 +1449,12 @@ def _ensure_simulator_sources(state: SourceState = "live") -> list[MediaSource]:
 
 
 async def _simulator_loop() -> None:
-    global _simulator_running, _simulator_ticks
+    sim = _simulator()
     tick_idx = 0
     try:
         # Short initial delay so UI immediately sees activity on Start
         await asyncio.sleep(0.7)
-        while _simulator_running:
+        while sim.running:
             conn = database.get_connection()
             try:
                 brands = _load_brands(conn)
@@ -1535,10 +1548,10 @@ async def _simulator_loop() -> None:
                         "source_name": source_name,
                         "source_type": source_type,
                         "excerpt": excerpt,
-                        "tick": _simulator_ticks + 1,
+                        "tick": sim.ticks + 1,
                     },
                 )
-                _simulator_ticks += 1
+                sim.ticks += 1
                 tick_idx += 1
 
             await asyncio.sleep(4.0)
@@ -1547,7 +1560,7 @@ async def _simulator_loop() -> None:
     except Exception as exc:
         logger.exception("Simulator loop crashed: %s", exc)
     finally:
-        _simulator_running = False
+        sim.running = False
 
 
 # ---------------------------------------------------------------------------
@@ -1557,6 +1570,7 @@ async def _simulator_loop() -> None:
 
 @router.get("/status")
 async def cv_module_status() -> dict[str, Any]:
+    sim = _simulator()
     conn = database.get_connection()
     try:
         sources_count = int(
@@ -1584,9 +1598,9 @@ async def cv_module_status() -> dict[str, Any]:
         "detection_count": detection_count,
         "brands_count": brands_count,
         "simulator_running": bool(
-            _simulator_running and _simulator_task is not None and not _simulator_task.done()
+            sim.running and sim.task is not None and not sim.task.done()
         ),
-        "simulator_ticks": _simulator_ticks,
+        "simulator_ticks": sim.ticks,
         "engine_mode": _engine_mode_label(),
         "supported_sources": SUPPORTED_SOURCES,
     }
@@ -1754,6 +1768,7 @@ async def create_source(payload: MediaSourceCreate) -> MediaSource:
 async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> MediaSource:
     conn = database.get_connection()
     try:
+        lock_slots(conn)
         existing = conn.execute(
             "SELECT * FROM media_sources WHERE id = ?", (source_id,)
         ).fetchone()
@@ -1784,15 +1799,13 @@ async def _update_source_impl(source_id: str, payload: MediaSourceUpdate) -> Med
 
         if "url" in fields_set:
             clean_url = payload.url.strip() if payload.url else None
-            if (is_demo(source_id, existing["url"]) and clean_url != existing["url"]
-                    and (payload.state or existing["state"]) == "live"):
-                admit(conn, source_type=existing["source_type"])
             updates.append("url = ?")
             params.append(clean_url)
 
+        if (payload.state or existing["state"]) == "live" and fields_set & {"url", "state"}:
+            admit(conn, source_id=source_id, target_url=clean_url if "url" in fields_set else existing["url"])
+
         if "state" in fields_set and payload.state is not None:
-            if payload.state == "live":
-                admit(conn, source_id=source_id)
             updates.append("state = ?")
             params.append(payload.state)
             updates.append("last_checked_at = ?")
@@ -1869,6 +1882,7 @@ async def patch_source(source_id: str, payload: MediaSourceUpdate) -> MediaSourc
 async def delete_source(source_id: str) -> dict[str, Any]:
     conn = database.get_connection()
     try:
+        lock_slots(conn)
         existing = conn.execute(
             "SELECT id FROM media_sources WHERE id = ?", (source_id,)
         ).fetchone()
@@ -1892,6 +1906,7 @@ async def update_source_state(
 ) -> MediaSource:
     conn = database.get_connection()
     try:
+        lock_slots(conn)
         existing = conn.execute(
             "SELECT * FROM media_sources WHERE id = ?", (source_id,)
         ).fetchone()
@@ -3096,7 +3111,10 @@ async def ingest_url(payload: IngestUrlRequest) -> dict[str, Any]:
             if part
         )
         matches = _match_brands_in_text(combined_text, brands)
-        excerpt = (payload.caption or fetched_text or payload.name or clean_url).strip()
+        if payload.source_type == "cctv":
+            excerpt = (payload.caption or source.name).strip()
+        else:
+            excerpt = (payload.caption or fetched_text or payload.name or clean_url).strip()
 
         for m in matches:
             b = m["brand"]
@@ -3153,9 +3171,9 @@ async def ingest_url(payload: IngestUrlRequest) -> dict[str, Any]:
 
 @router.post("/simulate/start")
 async def start_simulator() -> dict[str, Any]:
-    global _simulator_task, _simulator_running
+    sim = _simulator()
 
-    async with _simulator_lock:
+    async with sim.lock:
         conn = database.get_connection()
         try:
             brands = _load_brands(conn)
@@ -3171,7 +3189,7 @@ async def start_simulator() -> dict[str, Any]:
                 "message": "No sponsor brands found in SQLite. Add at least one brand in Sponsor Status (/status) first.",
             }
 
-        if _simulator_running and _simulator_task is not None and not _simulator_task.done():
+        if sim.running and sim.task is not None and not sim.task.done():
             return {
                 "simulator_running": True,
                 "started": False,
@@ -3181,8 +3199,8 @@ async def start_simulator() -> dict[str, Any]:
             }
 
         sources = _ensure_simulator_sources(state="live")
-        _simulator_running = True
-        _simulator_task = asyncio.create_task(_simulator_loop())
+        sim.running = True
+        sim.task = asyncio.create_task(_simulator_loop())
 
     for src in sources:
         await broadcaster.broadcast("cv.source_updated", src.model_dump(mode="json"))
@@ -3203,18 +3221,18 @@ async def start_simulator() -> dict[str, Any]:
 
 @router.post("/simulate/stop")
 async def stop_simulator() -> dict[str, Any]:
-    global _simulator_task, _simulator_running
+    sim = _simulator()
 
-    async with _simulator_lock:
-        was_running = _simulator_running
-        _simulator_running = False
-        if _simulator_task is not None and not _simulator_task.done():
-            _simulator_task.cancel()
+    async with sim.lock:
+        was_running = sim.running
+        sim.running = False
+        if sim.task is not None and not sim.task.done():
+            sim.task.cancel()
             try:
-                await _simulator_task
+                await sim.task
             except asyncio.CancelledError:
                 pass
-        _simulator_task = None
+        sim.task = None
 
         conn = database.get_connection()
         updated_sources: list[MediaSource] = []
@@ -3241,13 +3259,13 @@ async def stop_simulator() -> dict[str, Any]:
         await broadcaster.broadcast("cv.source_updated", src.model_dump(mode="json"))
     await broadcaster.broadcast(
         "cv.simulator",
-        {"running": False, "ticks_completed": _simulator_ticks},
+        {"running": False, "ticks_completed": sim.ticks},
     )
 
     return {
         "simulator_running": False,
         "stopped": was_running,
-        "ticks_completed": _simulator_ticks,
+        "ticks_completed": sim.ticks,
         "message": "Live Event Simulator stopped." if was_running else "Simulator was already stopped.",
     }
 

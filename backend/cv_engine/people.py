@@ -833,7 +833,6 @@ class OnnxYoloPersonDetector:
         conf_thr: float = 0.20,
     ) -> list[dict[str, Any]]:
         """Detect people in ``frame_bgr`` using RT-DETR or YOLO11 ONNX."""
-        global _ONNX_FAILED
         if not (ONNX_AVAILABLE and CV2_AVAILABLE and NUMPY_AVAILABLE) or _ONNX_FAILED:
             return []
 
@@ -897,7 +896,7 @@ class OnnxYoloPersonDetector:
                 outputs = sess.run(None, feed)
         except Exception as exc:  # pragma: no cover - runtime inference failure
             logger.warning("ONNX person inference failed, falling back: %s", exc)
-            _ONNX_FAILED = True
+            # A single failed frame must not disable inference for every camera.
             return []
 
         decoded, detected_fmt = decode_onnx_person_outputs(

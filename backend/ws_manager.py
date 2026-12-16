@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from typing import Any
 from fastapi import WebSocket
@@ -18,7 +19,7 @@ class EventBroadcaster:
             {
                 "type": "system.connected",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
-                "payload": {"clients": len(self._connections)},
+                "payload": {"clients": self.active_count},
             }
         )
 
@@ -31,20 +32,17 @@ class EventBroadcaster:
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "payload": payload,
         }
-        stale: list[WebSocket] = []
-        for ws in list(self._connections):
-            if ws.state.tenant != tenant.get():
-                continue
+        async def deliver(ws):
             try:
-                await ws.send_json(message)
+                await asyncio.wait_for(ws.send_json(message), timeout=2)
             except Exception:
-                stale.append(ws)
-        for ws in stale:
-            self._connections.discard(ws)
+                self.disconnect(ws)
+
+        await asyncio.gather(*(deliver(ws) for ws in self._connections if ws.state.tenant == tenant.get()))
 
     @property
     def active_count(self) -> int:
-        return len(self._connections)
+        return sum(ws.state.tenant == tenant.get() for ws in self._connections)
 
 
 broadcaster = EventBroadcaster()

@@ -483,7 +483,7 @@ class DwellTracker:
         min_app_sim: float = _MIN_APP_SIM,
         reid_app_thr: float = _REID_APP_THR,
     ) -> None:
-        self._lock = threading.Lock()
+        self._locks = tuple(threading.Lock() for _ in range(64))
         self._sources: dict[tuple[str, str], dict[str, Any]] = {}
         self._high_thr = float(high_thr)
         self._low_thr = float(low_thr)
@@ -501,21 +501,20 @@ class DwellTracker:
                 "tracks": {},
                 "counted_attendees_total": 0,
                 "next_track_id": 1,
-                "entered_track_ids": set(),
-                "counted_track_ids": set(),
-                "track_max_dwell": {},
+                "total_entered": 0,
+                "dwell_sum": 0.0,
             }
             self._sources[(tenant.get(), source_id)] = state
         return state
 
     def reset_source(self, source_id: str) -> None:
         """Clear all active tracks and counted attendee totals for source_id."""
-        with self._lock:
+        with self._locks[hash((tenant.get(), source_id)) % len(self._locks)]:
             self._sources.pop((tenant.get(), source_id), None)
 
     def get_source_stats(self, source_id: str) -> dict[str, Any]:
         """Return cumulative visitor pool and average dwell stats for source_id."""
-        with self._lock:
+        with self._locks[hash((tenant.get(), source_id)) % len(self._locks)]:
             state = self._sources.get((tenant.get(), source_id))
             if state is None:
                 return {
@@ -524,17 +523,10 @@ class DwellTracker:
                     "uncounted_passersby": 0,
                     "avg_dwell_sec": 0.0,
                 }
-            entered: set[int] = state["entered_track_ids"]
-            counted: set[int] = state["counted_track_ids"]
-            max_dwell: dict[int, float] = state["track_max_dwell"]
-            total_entered = len(entered)
-            counted_visitors = len(counted)
+            total_entered = state["total_entered"]
+            counted_visitors = state["counted_attendees_total"]
             uncounted_passersby = max(0, total_entered - counted_visitors)
-            avg_dwell_sec = (
-                round(sum(max_dwell.values()) / len(max_dwell), 1)
-                if max_dwell
-                else 0.0
-            )
+            avg_dwell_sec = round(state["dwell_sum"] / total_entered, 1) if total_entered else 0.0
             return {
                 "total_entered": total_entered,
                 "counted_visitors": counted_visitors,
@@ -650,7 +642,7 @@ class DwellTracker:
             and all(d.confidence >= _FALLBACK_SPAWN_MIN_CONF for d in detections)
         )
 
-        with self._lock:
+        with self._locks[hash((tenant.get(), source_id)) % len(self._locks)]:
             state = self._get_source_state(source_id)
             tracks: dict[int, dict[str, Any]] = state["tracks"]
 
@@ -786,10 +778,12 @@ class DwellTracker:
                         tr["dwell_sec"] += dt
                         tr["last_in_zone_ts"] = now
                         in_perimeter_count += 1
-                        state["entered_track_ids"].add(tid)
-                        prev_max = state["track_max_dwell"].get(tid, 0.0)
-                        if tr["dwell_sec"] > prev_max:
-                            state["track_max_dwell"][tid] = float(tr["dwell_sec"])
+                        # Keep only the cumulative contribution of expired tracks.
+                        if "max_dwell" not in tr:
+                            state["total_entered"] += 1
+                        previous = tr.get("max_dwell", 0.0)
+                        tr["max_dwell"] = max(previous, tr["dwell_sec"])
+                        state["dwell_sum"] += tr["max_dwell"] - previous
                     elif (
                         tr["last_in_zone_ts"] is not None
                         and (now - tr["last_in_zone_ts"]) > self._exit_grace_sec
@@ -804,7 +798,6 @@ class DwellTracker:
                         tr["counted"] = True
                         just_counted = True
                         state["counted_attendees_total"] += 1
-                        state["counted_track_ids"].add(tid)
                         newly_counted += 1
 
                     person_state = (

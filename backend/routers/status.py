@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -159,7 +160,7 @@ async def upload_brand_logo(brand_id: str, file: UploadFile = File(...)) -> dict
 @router.get("/brands/{brand_id}/report.csv")
 async def download_brand_report_csv(brand_id: str) -> Response:
     engine.bind_loop()
-    result = engine.build_brand_report_csv(brand_id)
+    result = await asyncio.to_thread(engine.build_brand_report_csv, brand_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Brand not found")
     filename, csv_text = result
@@ -173,7 +174,7 @@ async def download_brand_report_csv(brand_id: str) -> Response:
 @router.get("/brands/{brand_id}/report.pdf")
 async def download_brand_report_pdf(brand_id: str) -> Response:
     engine.bind_loop()
-    result = engine.build_brand_report_pdf(brand_id)
+    result = await asyncio.to_thread(engine.build_brand_report_pdf, brand_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Brand not found")
     filename, pdf_bytes = result

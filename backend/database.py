@@ -368,10 +368,10 @@ def init_db() -> None:
         _ensure_column(conn, "media_sources", "mjpeg_url", "TEXT")
         from services import demo_streams
 
-        if tenancy.tenant.get() == "default":
+        if tenancy.tenant.get() == "default" and not tenancy.enabled() and tenancy.default_limit() is None:
             if demo_streams.is_enabled():
                 demo_streams.seed_demo_streams(conn)
-            elif not tenancy.enabled() and tenancy.default_limit() is None:
+            else:
                 _seed_default_demo_cctvs(conn)
                 _seed_default_youtube_livestream(conn)
         conn.commit()

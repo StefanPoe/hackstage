@@ -116,3 +116,32 @@ for db in postgres demo-postgres; do
   stack exec -T "$db" pg_restore -l < "$backup/$db.dump" > /dev/null || exit 1
 done
 ```
+
+## 8. Task 7.1 pre-launch burn-in
+
+Use a staging L4 running the release images and five approved test feeds, including both camera roles. Confirm the CUDA provider as in step 5. Keep the public demo workload representative of launch. Use synthetic subjects for evidence checks.
+
+1. Record the commit, image IDs, driver version and start time. Open the dashboard and one MJPEG preview. Save the following measurements every five minutes for at least 12 hours. The commands collect resource counts without capturing frames, request headers or stream URLs.
+
+   ```bash
+   umask 077
+   samples=$(mktemp "$HOME/sponsurf-burn-in.XXXXXXXX")
+   for sample in $(seq 0 144); do
+     {
+       date -u
+       nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader
+       sudo docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.PIDs}}'
+       stack exec -T stream-worker python -c 'from pathlib import Path
+   for proc in Path("/proc").glob("[0-9]*"):
+       try:
+           print(proc.name, (proc/"comm").read_text().strip(), "fds", len(list((proc/"fd").iterdir())), "threads", len(list((proc/"task").iterdir())))
+       except (FileNotFoundError, PermissionError):
+           continue'
+     } >> "$samples" 2>&1
+     if [ "$sample" -lt 144 ]; then sleep 300; fi
+   done
+   ```
+
+2. Interrupt and restore a test feed, rapidly pause and resume a second camera, and close the preview. Check that offline previews clear, processing resumes once per camera, and worker thread and descriptor counts return to baseline. Compare host and GPU memory after warm-up and after each reconnect. Investigate sustained growth, restarts or stalled frame counters before launch.
+3. At the eight-hour JWT expiry, confirm the original event and video subscriptions close. Sign in again and check organizer and sponsor access separately. Export CSV and PDF for a test sponsor and verify the brand, totals and redacted images. With privacy enabled, saved evidence uses full-frame redaction plus detected head masks. Unreadable proof images should appear as unavailable.
+4. Save the elapsed time, resource ranges, disconnect and recovery times, failures and report review result in the release record. Keep the hardware check open until the live run is complete.
