@@ -881,7 +881,8 @@ class OnnxYoloPersonDetector:
             feed[self._orig_target_sizes_input] = np.array([[w0, h0]], dtype=np.int64)
 
         try:
-            outputs = sess.run(None, feed)
+            with self._lock:
+                outputs = sess.run(None, feed)
         except Exception as exc:  # pragma: no cover - runtime inference failure
             logger.warning("ONNX person inference failed, falling back: %s", exc)
             _ONNX_FAILED = True

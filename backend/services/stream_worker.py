@@ -11,6 +11,7 @@ import threading
 import time
 import weakref
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from importlib.util import find_spec
 from urllib.parse import urlsplit
 
@@ -180,6 +181,20 @@ class Worker:
         self._offline_notified = False
         self._latest_boxes: list[dict] = []
         self._last_preview_at: float = 0.0
+        self.telemetry: dict = {
+            "source_id": source.id,
+            "role": source.role,
+            "connected": False,
+            "frames_analyzed": 0,
+            "last_frame_at": None,
+            "people_count": 0,
+            "inside_perimeter": 0,
+            "counted_visitors": 0,
+            "avg_dwell_sec": 0.0,
+            "ocr_texts": [],
+            "detections_count": 0,
+            "recent_brands": [],
+        }
         self.reader = threading.Thread(target=contextvars.copy_context().run, args=(self._read,), daemon=True, name=f"read-{source.id}")
         self.consumer = threading.Thread(target=contextvars.copy_context().run, args=(self._run,), daemon=True, name=f"cv-{source.id}")
 
@@ -206,6 +221,7 @@ class Worker:
                         self._frame = frame
                         self._ready.set()
                         self._offline_notified = False
+                        self.telemetry["connected"] = True
                         now = time.monotonic()
                         if now - self._last_preview_at >= 1 / 15:
                             self._last_preview_at = now
@@ -219,6 +235,7 @@ class Worker:
                         if now - started > 10:
                             delay = 1
             except Exception as exc:
+                self.telemetry["connected"] = False
                 if not self.stop.is_set():
                     log.warning("Stream %s disconnected (%s), retry in %ds",
                                 self.source.id, type(exc).__name__, delay)
@@ -260,6 +277,27 @@ class Worker:
             )
             boxes = result["boxes"]
             events = result["detections"]
+            engine_info = result.get("engine_info") or {}
+            raw_ocr = engine_info.get("ocr_texts") or []
+            ocr_texts = [
+                (item.get("text") if isinstance(item, dict) else str(item)).strip()
+                for item in raw_ocr
+            ]
+            ocr_texts = [t for t in ocr_texts if t][:10]
+            matched_brands = list(dict.fromkeys(
+                str(e.get("brand_name") or e.get("brand_id") or "")
+                for e in events
+                if e.get("brand_name") or e.get("brand_id")
+            ))[:6]
+            self.telemetry.update(
+                role="stage",
+                connected=True,
+                frames_analyzed=self.telemetry["frames_analyzed"] + 1,
+                last_frame_at=datetime.now(timezone.utc).isoformat(),
+                ocr_texts=ocr_texts if ocr_texts else self.telemetry["ocr_texts"],
+                detections_count=self.telemetry["detections_count"] + len(events),
+                recent_brands=matched_brands if matched_brands else self.telemetry["recent_brands"],
+            )
         else:
             h, w = frame.shape[:2]
             boxes = people.detect_people(frame)
@@ -274,8 +312,40 @@ class Worker:
                     source_id=src.id, person_boxes=normalized, perimeter=src.perimeter,
                     min_dwell_sec=src.min_dwell_sec, dt_sec=dt, perimeter_enabled=True,
                 )
-            for box, track in zip(boxes, stats["tracked_people"]):
+            tracked = stats.get("tracked_people") or []
+            for box, track in zip(boxes, tracked):
                 box.update(kind="person", label=f"#{track['track_id']} {track['dwell_sec']:.1f}s")
+            inside_cnt = int(
+                stats.get(
+                    "in_perimeter_count",
+                    stats.get(
+                        "currently_inside",
+                        sum(1 for t in tracked if t.get("in_perimeter") or t.get("inside_perimeter")),
+                    ),
+                )
+            )
+            counted_total = int(
+                stats.get(
+                    "counted_attendees_total",
+                    stats.get("counted_total", stats.get("newly_counted", 0)),
+                )
+            )
+            avg_dwell = float(
+                stats.get(
+                    "avg_dwell_sec",
+                    (sum(float(t.get("dwell_sec", 0.0)) for t in tracked) / len(tracked)) if tracked else 0.0,
+                )
+            )
+            self.telemetry.update(
+                role="stand",
+                connected=True,
+                frames_analyzed=self.telemetry["frames_analyzed"] + 1,
+                last_frame_at=datetime.now(timezone.utc).isoformat(),
+                people_count=len(boxes),
+                inside_perimeter=inside_cnt,
+                counted_visitors=counted_total,
+                avg_dwell_sec=round(avg_dwell, 1),
+            )
             if src.brand_id and stats["newly_counted"]:
                 events.append(dict(brand_id=src.brand_id, kind="stand_people",
                                    value=stats["newly_counted"], confidence=0.9))
@@ -316,6 +386,13 @@ def _key(source_id):
 
 def get_worker(source_id):
     return workers.get(_key(source_id))
+
+
+def get_telemetry(source_id: str) -> dict | None:
+    worker = get_worker(source_id)
+    if worker is None:
+        return None
+    return dict(worker.telemetry)
 
 
 def stop(source_id: str):

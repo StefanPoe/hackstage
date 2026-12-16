@@ -376,3 +376,19 @@ export interface LearningSummary {
   negative_rules_learned: number;
   per_brand: BrandLearningStats[];
 }
+
+export interface StreamTelemetry {
+  source_id: string;
+  role: "stand" | "stage";
+  active: boolean;
+  connected: boolean;
+  frames_analyzed: number;
+  last_frame_at?: string | null;
+  people_count: number;
+  inside_perimeter: number;
+  counted_visitors: number;
+  avg_dwell_sec: number;
+  ocr_texts: string[];
+  detections_count: number;
+  recent_brands: string[];
+}
