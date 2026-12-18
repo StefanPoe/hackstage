@@ -100,9 +100,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return false;
     }
   });
-  const [theme, setTheme] = useState<"light" | "dark">(() =>
-    document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light",
-  );
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    try {
+      return localStorage.getItem("sponsurf-proto-theme") === "light" ? "light" : "dark";
+    } catch {
+      return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+    }
+  });
 
   useEffect(() => {
     try {
