@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, Lock, LogIn, Mail, ShieldCheck } from "lucide-react";
-import { SponsurfLogo } from "../components/SponsurfLogo";
+import { BrandLockup } from "../components/Brand";
+import { Button, inputCls } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
 export function LoginPage() {
@@ -26,7 +27,7 @@ export function LoginPage() {
     try {
       const user = await login({ email: trimmedEmail, password });
       if (user.role === "sponsor" && user.brand_id) {
-        navigate(`/brands/${encodeURIComponent(user.brand_id)}`, {
+        navigate(`/partners/${encodeURIComponent(user.brand_id)}`, {
           replace: true,
         });
       } else {
@@ -42,45 +43,37 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F2F0EF] px-4 py-12 text-[#222222]">
-      <div className="w-full max-w-md space-y-6">
-        {/* Brand Header on Light Canvas */}
+    <div className="flex min-h-screen flex-col items-center justify-center bg-bg px-4 py-12 text-ink">
+      <div className="w-full max-w-[420px] space-y-6">
         <div className="flex flex-col items-center text-center">
-          <SponsurfLogo className="h-9 w-auto object-contain" />
-          <p className="mt-2 text-xs text-[#55555C]">
-            Live Festival Sponsor Intelligence · Pilot Access
+          <BrandLockup size={28} />
+          <p className="mt-2 text-[13px] text-muted">
+            Live Festival Sponsor Intelligence · NIBIRU 2026 Pilot
           </p>
         </div>
 
-        {/* Floating Charcoal Login Card */}
-        <div className="overflow-hidden rounded-lg border border-white/[0.08] border-t-2 border-t-[#F5A000] bg-[#303033] text-[#F8F8F8] shadow-[0_12px_28px_-6px_rgba(34,34,34,0.24),0_4px_10px_-2px_rgba(34,34,34,0.12)]">
-          <div className="flex items-center justify-between border-b border-white/[0.08] bg-[#3D3D41] px-6 py-4">
+        <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-lift">
+          <div className="flex items-center justify-between border-b border-line bg-surface-2 px-5 py-3.5">
             <div className="flex items-center gap-2">
-              <ShieldCheck
-                className="h-4 w-4 text-[#F5A000]"
-                strokeWidth={1.75}
-              />
-              <h1 className="text-sm font-semibold tracking-tight text-[#F8F8F8]">
-                Sign in to SPONSURF
+              <ShieldCheck className="h-4 w-4 text-accent" strokeWidth={1.75} />
+              <h1 className="text-[14px] font-semibold tracking-tight">
+                Sign in to SponSURF
               </h1>
             </div>
-            <span className="rounded border border-[#22C98B]/40 bg-[#22C98B]/15 px-2 py-0.5 text-[10.5px] font-medium text-[#22C98B]">
+            <span className="rounded-[5px] bg-success/12 px-2 py-0.5 font-mono text-[11px] font-medium text-success">
               PILOT
             </span>
           </div>
 
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-6">
-            <div>
-              <label
-                htmlFor="login-email"
-                className="mb-1.5 block text-[11px] font-medium text-[#B8B8BE]"
-              >
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-5">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="login-email" className="text-[13px] font-medium">
                 Email address
               </label>
               <div className="relative">
                 <Mail
-                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#B8B8BE]"
-                  strokeWidth={1.5}
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted"
+                  strokeWidth={1.6}
                 />
                 <input
                   id="login-email"
@@ -89,23 +82,20 @@ export function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="organizer@festival.ro"
-                  className="w-full rounded border border-white/[0.08] bg-[#3D3D41] py-2.5 pr-3 pl-9 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 transition-colors focus:border-[#F5A000] focus:outline-none"
+                  placeholder="organizer@nibiru.ro"
+                  className={`${inputCls} pl-9`}
                 />
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="login-password"
-                className="mb-1.5 block text-[11px] font-medium text-[#B8B8BE]"
-              >
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="login-password" className="text-[13px] font-medium">
                 Password
               </label>
               <div className="relative">
                 <Lock
-                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#B8B8BE]"
-                  strokeWidth={1.5}
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted"
+                  strokeWidth={1.6}
                 />
                 <input
                   id="login-password"
@@ -115,7 +105,7 @@ export function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full rounded border border-white/[0.08] bg-[#3D3D41] py-2.5 pr-3 pl-9 text-xs text-[#F8F8F8] placeholder-[#B8B8BE]/60 transition-colors focus:border-[#F5A000] focus:outline-none"
+                  className={`${inputCls} pl-9`}
                 />
               </div>
             </div>
@@ -123,7 +113,7 @@ export function LoginPage() {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded border border-[#FF5757]/40 bg-[#FF5757]/10 px-3 py-2.5 text-xs text-[#FF5757]"
+                className="flex items-start gap-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2.5 text-[12.5px] text-danger"
               >
                 <AlertTriangle
                   className="mt-0.5 h-3.5 w-3.5 shrink-0"
@@ -133,19 +123,20 @@ export function LoginPage() {
               </div>
             )}
 
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={submitting}
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-none border border-[#F5A000] bg-[#F5A000] px-4 py-2.5 text-xs font-bold text-[#222222] transition-colors duration-150 hover:bg-[#FFC247] disabled:cursor-not-allowed disabled:opacity-60"
+              className="h-9 w-full"
             >
               <LogIn className="h-4 w-4" strokeWidth={1.75} />
               {submitting ? "Signing in..." : "Sign In"}
-            </button>
+            </Button>
           </form>
 
-          <div className="border-t border-white/[0.08] bg-[#3D3D41]/60 px-6 py-3 text-[11px] text-[#B8B8BE]">
+          <div className="border-t border-line bg-surface-2/70 px-5 py-3 text-[12px] text-muted">
             Organizers access full fleet &amp; brand controls. Sponsor accounts
-            open directly into their live brand portal.
+            open directly into their read-only live brand portal.
           </div>
         </div>
       </div>
