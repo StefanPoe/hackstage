@@ -1,34 +1,126 @@
 @import "tailwindcss";
 
+/*
+  SPONSURF design tokens, "console" edition (Vercel / Attio / Notion inspired).
+  Neutral greys, hairline borders, small radii, one restrained accent.
+  Every color in the UI points at one of these variables, so the light/dark
+  toggle only has to swap the values below (see [data-theme="dark"]).
+*/
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
-  --font-sans: "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* Headings use the UI face too: a console reads as one typeface. */
+  --font-display: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Tighter corners everywhere (rounded-2xl was 16px, now 10px). */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 12px;
+
+  /* Geist looks heavy above 600, so "extrabold" headings land on semibold+. */
+  --font-weight-extrabold: 640;
+  --font-weight-bold: 600;
+}
+
+@theme inline {
+  --color-bg: var(--ss-bg);
+  --color-surface: var(--ss-surface);
+  --color-surface-2: var(--ss-surface-2);
+  --color-surface-3: var(--ss-surface-3);
+  --color-ink: var(--ss-ink);
+  --color-muted: var(--ss-muted);
+  --color-line: var(--ss-line);
+  --color-accent: var(--ss-accent);
+  --color-accent-hover: var(--ss-accent-hover);
+  --color-accent-soft: var(--ss-accent-soft);
+  --color-accent-strong: var(--ss-accent-strong);
+  --color-on-accent: var(--ss-on-accent);
+  --color-hl: var(--ss-hl);
+  --color-success: var(--ss-success);
+  --color-warning: var(--ss-warning);
+  --color-danger: var(--ss-danger);
+
+  --shadow-card: var(--ss-shadow-card);
+  --shadow-lift: var(--ss-shadow-lift);
 }
 
 @layer base {
   :root {
     color-scheme: light;
-    --ss-bg: #F2F0EF;
-    --ss-surface: #303033;
-    --ss-graphite: #3D3D41;
-    --ss-amber: #F5A000;
-    --ss-honey: #FFC247;
-    --ss-emerald: #22C98B;
+    --ss-bg: #fafafa;
+    --ss-surface: #ffffff;
+    --ss-surface-2: #f5f5f5;
+    --ss-surface-3: #ebebeb;
+    --ss-ink: #171717;
+    --ss-muted: #666666;
+    --ss-line: #e8e8e8;
+    --ss-accent: #5b2eff;      /* laser violet, used sparingly */
+    --ss-accent-hover: #4a1fef;
+    --ss-accent-soft: #f0ecff;
+    --ss-accent-strong: #4319d6;
+    --ss-on-accent: #ffffff;
+    --ss-hl: #f5a000;          /* brand amber (from the logo) */
+    --ss-success: #18864b;
+    --ss-warning: #b25e09;
+    --ss-danger: #d93036;
+    --ss-shadow-card: 0 1px 1px rgb(0 0 0 / 0.02);
+    --ss-shadow-lift: 0 0 0 1px rgb(0 0 0 / 0.06), 0 4px 8px -2px rgb(0 0 0 / 0.06), 0 16px 32px -8px rgb(0 0 0 / 0.12);
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --ss-bg: #0a0a0a;
+    --ss-surface: #111111;
+    --ss-surface-2: #1a1a1a;
+    --ss-surface-3: #242424;
+    --ss-ink: #ededed;
+    --ss-muted: #9a9a9a;
+    --ss-line: #262626;
+    --ss-accent: #8c6bff;
+    --ss-accent-hover: #a088ff;
+    --ss-accent-soft: #1e1838;
+    --ss-accent-strong: #c4b5ff;
+    --ss-on-accent: #ffffff;
+    --ss-hl: #ffb627;
+    --ss-success: #3fbf6f;
+    --ss-warning: #e5a23a;
+    --ss-danger: #ff5c5f;
+    --ss-shadow-card: 0 1px 1px rgb(0 0 0 / 0.3);
+    --ss-shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  }
+
+  html {
+    background-color: var(--ss-bg);
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #F2F0EF;
-    color: #222222;
+    font-feature-settings: "ss01", "cv11";
+    background-color: var(--ss-bg);
+    color: var(--ss-ink);
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Subtle light scrollbar */
+  ::selection {
+    background: color-mix(in oklab, var(--ss-accent) 25%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ss-accent);
+    outline-offset: 2px;
+  }
+
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(34, 34, 34, 0.22) #F2F0EF;
+    scrollbar-color: color-mix(in oklab, var(--ss-ink) 22%, transparent) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -37,17 +129,43 @@
   }
 
   *::-webkit-scrollbar-track {
-    background: #F2F0EF;
+    background: transparent;
   }
 
   *::-webkit-scrollbar-thumb {
-    background: rgba(34, 34, 34, 0.22);
+    background: color-mix(in oklab, var(--ss-ink) 22%, transparent);
     border-radius: 3px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: rgba(245, 160, 0, 0.7);
+    background: var(--ss-accent);
   }
+}
+
+/* Scrolls, but shows no scrollbar (collapsed sidebar rail). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* A thin, faint scrollbar that gets a little stronger when you point at the area. */
+.scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--ss-ink) 9%, transparent) transparent;
+}
+.scroll-quiet:hover {
+  scrollbar-color: color-mix(in oklab, var(--ss-ink) 18%, transparent) transparent;
+}
+.scroll-quiet::-webkit-scrollbar {
+  width: 4px;
+}
+.scroll-quiet::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--ss-ink) 9%, transparent);
+}
+.scroll-quiet:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--ss-ink) 18%, transparent);
 }
 
 .tabular-nums,
@@ -57,70 +175,56 @@
 
 @layer components {
   .sponsurf-surface {
-    background-color: #303033;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 12px 28px -6px rgba(34, 34, 34, 0.24), 0 4px 10px -2px rgba(34, 34, 34, 0.12);
+    background-color: var(--ss-surface);
+    border: 1px solid color-mix(in oklab, var(--ss-ink) 8%, transparent);
+    box-shadow: var(--ss-shadow-card);
   }
 
   .sponsurf-hud-corner {
     position: absolute;
     width: 14px;
     height: 14px;
-    border-color: rgba(245, 160, 0, 0.75);
+    border-color: color-mix(in oklab, var(--ss-accent) 75%, transparent);
     border-style: solid;
     pointer-events: none;
     z-index: 10;
   }
 
-  /* Charcoal / Graphite button */
+  /* Neutral button */
   .btn-chrome {
-    background: #303033;
-    color: #F8F8F8;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.12);
-    transition: all 140ms ease;
+    background: var(--ss-surface);
+    color: var(--ss-ink);
+    border: 1px solid color-mix(in oklab, var(--ss-ink) 12%, transparent);
+    box-shadow: var(--ss-shadow-card);
+    border-radius: 8px;
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
   }
 
   .btn-chrome:hover {
-    background: #3D3D41;
-    border-color: rgba(255, 255, 255, 0.18);
-    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.18);
+    background: var(--ss-surface-2);
+    border-color: color-mix(in oklab, var(--ss-ink) 22%, transparent);
   }
 
   .btn-chrome:active {
     transform: translateY(0.5px);
   }
 
-  /* Golden Amber (#F5A000) CTA button — Computer Vision */
-  .btn-chrome-indigo {
-    background: #F5A000;
-    color: #222222;
-    font-weight: 700;
-    border: 1px solid rgba(34, 34, 34, 0.12);
-    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.12);
-    transition: all 140ms ease;
-  }
-
-  .btn-chrome-indigo:hover {
-    background: #FFC247;
-    border-color: rgba(34, 34, 34, 0.18);
-    box-shadow: 0 10px 24px rgba(245, 160, 0, 0.28);
-  }
-
-  /* Golden Amber (#F5A000) CTA button — Sponsor Status */
+  /* Primary (accent) buttons — kept under their old names so pages don't change */
+  .btn-chrome-indigo,
   .btn-chrome-plum {
-    background: #F5A000;
-    color: #222222;
-    font-weight: 700;
-    border: 1px solid rgba(34, 34, 34, 0.12);
-    box-shadow: 0 8px 22px rgba(34, 34, 34, 0.12);
-    transition: all 140ms ease;
+    background: var(--ss-accent);
+    color: var(--ss-on-accent);
+    font-weight: 600;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    box-shadow: var(--ss-shadow-card);
+    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
   }
 
+  .btn-chrome-indigo:hover,
   .btn-chrome-plum:hover {
-    background: #FFC247;
-    border-color: rgba(34, 34, 34, 0.18);
-    box-shadow: 0 10px 24px rgba(245, 160, 0, 0.28);
+    background: var(--ss-accent-hover);
+    box-shadow: var(--ss-shadow-lift);
   }
 }
 
@@ -134,3 +238,204 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Floating deal summary slides in from the right. */
+@keyframes cart-in {
+  from { transform: translateX(24px); opacity: 0; }
+}
+
+/* Labels on the 3D Promenade map (letters as printed on the official NIBIRU map). */
+.pm-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  transform: translateY(-50%);
+}
+.pm-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+  border: 1.5px solid #fff;
+}
+.pm-place .pm-dot { background: #6b6b6b; }
+.pm-partner .pm-dot { background: #e5007d; }
+.pm-name {
+  display: none;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.94);
+  color: #1b1a23;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
+  border-left: 3px solid var(--pm-brand, #6b6b6b);
+}
+.pm-name img {
+  display: inline-block;
+  height: 14px;
+  width: auto;
+  max-width: 60px;
+  object-fit: contain;
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.pm-label:hover .pm-name,
+.pm-label:focus-visible .pm-name,
+.pm-label.show-name .pm-name,
+.pm-label.is-selected .pm-name { display: inline-block; }
+.pm-label.is-selected .pm-dot { background: #171717; transform: scale(1.25); }
+.pm-label:focus-visible { outline: 2px solid #171717; outline-offset: 2px; border-radius: 999px; }
+
+/* Movable CCTV cameras on the 3D Promenade ("Show cameras"). */
+.pm-cam {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  pointer-events: auto;
+  cursor: grab;
+  color: #fff;
+  background: #171717;
+  border: 1.5px solid #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+  transform: translateY(-50%);
+  touch-action: none;
+}
+.pm-cam:active { cursor: grabbing; }
+.pm-cam:hover, .pm-cam.is-selected { background: #e5007d; }
+.pm-cam.is-selected { transform: translateY(-50%) scale(1.2); }
+.pm-cam:focus-visible { outline: 2px solid #e5007d; outline-offset: 2px; }
+
+/* CCTV picture-in-picture on the 3D Promenade (the stand camera of the selected pitch). */
+.pm-cctv {
+  position: absolute;
+  z-index: 5;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid #1b1a23;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.35);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: #fff;
+  /* CCTV look: the 3D picture underneath is drawn into this corner of the canvas. */
+  backdrop-filter: saturate(0.45) contrast(1.12) brightness(0.92);
+  background:
+    repeating-linear-gradient(0deg, rgb(0 0 0 / 0.07) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.45));
+}
+.pm-cctv-boxes { position: absolute; inset: 0; pointer-events: none; }
+.pm-cctv-box {
+  position: absolute;
+  display: none;
+  border: 1.5px solid #ffd166;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+.pm-cctv-box span {
+  position: absolute;
+  top: -15px;
+  left: -1.5px;
+  background: #ffd166;
+  color: #1b1a23;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 3px;
+  line-height: 13px;
+  white-space: nowrap;
+}
+.pm-cctv-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 64px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 6px 8px;
+  font-size: 11px;
+  text-shadow: 0 1px 2px #000;
+}
+.pm-cctv-name { font-weight: 700; }
+.pm-cctv-rec { display: inline-flex; align-items: center; gap: 5px; opacity: 0.95; }
+.pm-cctv-rec i { width: 7px; height: 7px; border-radius: 999px; background: #ff3b3b; }
+@keyframes pm-blink { 50% { opacity: 0; } }
+.pm-cctv-bottom { position: absolute; left: 8px; bottom: 6px; font-size: 11px; font-weight: 700; }
+.pm-cctv-bottom span { background: rgb(0 0 0 / 0.6); border-radius: 4px; padding: 2px 6px; }
+/* Small feeds in the partner camera grid: no name or clock on the picture, smaller count and labels. */
+.pm-cctv-lite .pm-cctv-top { display: none; }
+.pm-cctv-lite .pm-cctv-bottom { font-size: 9.5px; left: 5px; bottom: 4px; }
+.pm-cctv-lite .pm-cctv-box span { display: none; }
+.pm-cctv-actions { position: absolute; top: 5px; right: 5px; display: flex; gap: 4px; }
+.pm-cctv-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  cursor: pointer;
+}
+.pm-cctv-actions button:hover { background: rgb(0 0 0 / 0.8); }
+.pm-cctv-actions button:focus-visible { outline: 2px solid #ffd166; }
+.pm-cctv-off {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  background:
+    repeating-radial-gradient(circle at 30% 40%, rgb(255 255 255 / 0.06) 0 1px, transparent 1px 3px),
+    #15141a;
+}
+
+/* Partner report: print as an A4 page in the console look, always on the light palette. */
+@media print {
+  @page { size: A4; margin: 12mm 10mm; }
+  html, body { background: #fff !important; }
+  .report { background: #fff; color: var(--ss-ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  :root, :root[data-theme="dark"] {
+    color-scheme: light;
+    --ss-bg: #ffffff; --ss-surface: #ffffff; --ss-surface-2: #f5f5f5; --ss-surface-3: #ebebeb;
+    --ss-ink: #171717; --ss-muted: #666666; --ss-line: #e8e8e8;
+    --ss-hl: #f5a000; --ss-success: #18864b; --ss-warning: #b25e09; --ss-danger: #d93036;
+  }
+  .report-sheet { max-width: none; }
+  .report-block h2 { break-after: avoid; }
+}
+
+/* ── Subtle motion ─────────────────────────────────────────────────────────
+   Short, transform/opacity only, and switched off by prefers-reduced-motion (rule above).
+   The 3D Promenade is deliberately still and gets none of this. */
+@keyframes ss-fade { from { opacity: 0; } }
+@keyframes ss-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ss-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+@keyframes ss-drop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes ss-drawer { from { transform: translateX(-100%); } }
+.anim-fade { animation: ss-fade 160ms ease-out both; }
+.anim-page { animation: ss-rise 220ms cubic-bezier(0.2, 0, 0, 1) backwards; }
+.anim-pop { animation: ss-pop 170ms cubic-bezier(0.2, 0, 0, 1) both; }
+.anim-drop { animation: ss-drop 140ms cubic-bezier(0.2, 0, 0, 1) both; transform-origin: top; }
+.anim-drop-up { animation: ss-pop 140ms cubic-bezier(0.2, 0, 0, 1) both; transform-origin: bottom; }
+.anim-drawer { animation: ss-drawer 220ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes ss-bar { from { transform: scaleX(0); } }
+.anim-bar { animation: ss-bar 600ms cubic-bezier(0.2, 0, 0, 1) backwards; transform-origin: left; }
