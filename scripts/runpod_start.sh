@@ -102,5 +102,8 @@ if [ "${SPONSURF_RUNPOD_SEED_RTSP:-1}" = "1" ]; then
 fi
 
 PORT="${SPONSURF_PORT:-8000}"
+if [ -z "${SPONSURF_BROWSER_ORIGIN:-}" ] && [ -n "${RUNPOD_POD_ID:-}" ]; then
+  export SPONSURF_BROWSER_ORIGIN="https://${RUNPOD_POD_ID}-${PORT}.proxy.runpod.net"
+fi
 echo "[6/6] Starting SPONSURF API on 0.0.0.0:${PORT} (model=${SPONSURF_DETECTOR_MODEL})..."
 exec uvicorn main:app --app-dir backend --host 0.0.0.0 --port "$PORT"
