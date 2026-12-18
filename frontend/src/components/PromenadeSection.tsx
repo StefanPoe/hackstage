@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Cctv, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { PARTNERS } from "../data/mock";
 import { useStore } from "../data/store";
 import {
   ACTIVATIONS, ALL_POIS, cameraForPoi, STAGE_POIS, type PromCam, DEMO_CLIPS, KIND_LABEL, type Poi, type PoiKind,
@@ -17,7 +18,12 @@ const ALL_ON: Record<PoiKind, boolean> = { partner: true, location: true, experi
 /** The 3D Promenade with its spot list and details. Lives on the Overview page. */
 export function PromenadeSection() {
   const box = useRef<HTMLElement>(null);
-  const { partners, deals, partner, theme } = useStore();
+  const { partners: records, deals, partner, theme, demo } = useStore();
+  // Map geometry uses the venue's original artwork IDs even when API IDs differ.
+  const partners = useMemo(() => demo ? records : PARTNERS.map(p => {
+    const live = records.find(r => r.artworkId === p.id);
+    return live ? { ...live, id: p.id } : p;
+  }), [records, demo]);
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [resetN, setResetN] = useState(0);
@@ -284,11 +290,11 @@ function Details({
   poi: Poi; deals: Deal[]; partnerName: (id: string) => string | undefined; onClose: () => void; onGo: (id: string) => void;
   cameraShown: boolean; onShowCamera: () => void;
 }) {
-  const { partner } = useStore();
+  const { partner, partners, demo } = useStore();
   const p = poi.partnerId ? partner(poi.partnerId) : undefined;
   const deal = p ? deals.find((d) => d.partnerId === p.id && d.season === 2026) : undefined;
   const next = p ? deals.find((d) => d.partnerId === p.id && d.season === 2027) : undefined;
-  const others = p ? ACTIVATIONS.filter((a) => a.partnerId === p.id && a.id !== poi.id) : [];
+  const others = p ? ACTIVATIONS.filter((a) => a.partnerId === poi.partnerId && a.id !== poi.id) : [];
   // Places branded by a partner ("by BT", "Lidl").
   const sponsoredBy = !p ? ["BT", "Lidl", "Ursus"].find((n) => poi.name.includes(n)) : undefined;
   const items = deal?.deliverables.filter((x) => isKpi(x.kind) && (x.assetId === poi.id || x.kind === "stand_visitors")).slice(0, 3) ?? [];
@@ -352,8 +358,8 @@ function Details({
               ))}
             </div>
           )}
-          <StandCamera poi={poi} partnerId={p.id} shown={cameraShown} onShow={onShowCamera} />
-          <Link to={`/partners/${p.id}`} className="text-[13.5px] font-semibold text-accent hover:text-accent-hover">Open partner page →</Link>
+          <StandCamera poi={poi} partnerId={poi.partnerId!} shown={cameraShown} onShow={onShowCamera} />
+          {partners.some(record => record.id === p.id) && <Link to={`/partners/${p.id}`} className="text-[13.5px] font-semibold text-accent hover:text-accent-hover">Open partner page →</Link>}
         </>
       )}
       {sponsoredBy && (
@@ -361,7 +367,9 @@ function Details({
           Branded by {sponsoredBy}.{" "}
           {(() => {
             const id = { BT: "p-bt", Lidl: "p-lidl", Ursus: "p-ursus" }[sponsoredBy]!;
-            return <Link to={`/partners/${id}`} className="font-semibold text-accent">{partnerName(id) ?? sponsoredBy} partner page →</Link>;
+            const record = partner(id);
+            if (!demo && !record.artworkId) return null;
+            return <Link to={`/partners/${record.id}`} className="font-semibold text-accent">{partnerName(id) ?? sponsoredBy} partner page →</Link>;
           })()}
         </p>
       )}

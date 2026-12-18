@@ -55,8 +55,11 @@ export function expectedNow(x: Deliverable) {
 }
 
 /** Pace = delivered so far vs. what should be delivered by now. */
+export const livePace = { on_track: "on_pace", completed: "met", at_risk: "slipping", behind: "behind" } as const;
+
 export function pace(x: Deliverable): PaceStatus {
   if (x.current >= x.target) return "met";
+  if (x.health) return livePace[x.health];
   const f = elapsed(x.scope);
   if (f === 0) return "upcoming";
   if (f >= 1) return "missed";
@@ -105,7 +108,7 @@ export function dealHealth(deal: Deal, scope: Scope = "season") {
   const bad = items.filter((x) => pace(x) === "behind" || pace(x) === "missed").length;
   const slipping = items.filter((x) => pace(x) === "slipping").length;
   const status: PaceStatus = items.length === 0 ? "upcoming" : bad > 0 ? "behind" : slipping > 0 ? "slipping" : "on_pace";
-  return { items, good, total: items.length, status };
+  return { items, good, total: items.length, status: deal.health ? livePace[deal.health] : status };
 }
 
 export function fixFor(x: Deliverable, partnerName: string) {

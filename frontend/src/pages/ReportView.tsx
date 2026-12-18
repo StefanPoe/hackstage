@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, Link2, Printer, Send } from "lucide-react";
+import { LivePerformance, LiveProof, ReportDownloads, useMiniDash } from "../components/PilotReport";
 import { useStore } from "../data/store";
 import { DEMO_NOW, DEMO_TODAY, VENUE } from "../data/mock";
 import { assetById, elapsed, eventById, fmtDate, fmtNum, fmtRange, fmtValue, inScope, isKpi, KIND_LABEL, MEASURE_LABEL, pace, PACE_LABEL, PACE_STYLE, pct } from "../lib/kpi";
@@ -10,9 +11,23 @@ import { BrandLockup } from "../components/Brand";
 /** The page a partner receives. Standalone: no app chrome. */
 export function ReportView() {
   const { dealId, scope = "season" } = useParams();
-  const { deal: getDeal, partner, sendReport, sentReports, notify } = useStore();
+  const { deal: getDeal, partner, sendReport, sentReports, notify, live, demo } = useStore();
   const deal = getDeal(dealId ?? "");
-  if (!deal) return <div className="p-10">Report not found. <Link to="/reports" className="text-accent">Back</Link></div>;
+  const brand = live.snapshot?.brands.find(b => b.id === dealId || b.id === deal?.partnerId);
+  const dash = useMiniDash(brand?.id);
+  if (!demo && brand) return <div className="report min-h-screen bg-bg">
+    <article className="report-sheet mx-auto flex max-w-[920px] flex-col gap-6 bg-surface px-8 py-8 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to={"/partners/" + brand.id}><BrandLockup size={22} /></Link>
+        <ReportDownloads id={brand.id} />
+      </div>
+      <h1 className="text-[30px] font-semibold">{brand.name} · Pilot report</h1>
+      <LivePerformance brand={dash?.brand ?? brand} />
+      <LiveProof dash={dash} />
+    </article>
+    <Toast />
+  </div>;
+  if (!demo || !deal) return <div className="p-10">Report not found. <Link to="/reports" className="text-accent">Back</Link></div>;
   const p = partner(deal.partnerId);
   const ev = scope === "season" ? null : eventById(scope);
   const items = deal.deliverables.filter((x) => inScope(x, scope));

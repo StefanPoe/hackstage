@@ -5,6 +5,7 @@ import { EVENTS } from "../data/mock";
 import type { Partner } from "../data/types";
 import { PACE_LABEL, PACE_STYLE, type PaceStatus, type Scope } from "../lib/kpi";
 import { useStore } from "../data/store";
+import { MediaImage } from "./MediaImage";
 import { LOGOS } from "../data/logos";
 import { Select } from "./Select";
 
@@ -149,7 +150,12 @@ export function Stat({ label, value, unit, note, tone, to }: { label: string; va
  * Wide wordmarks get a wider tile (up to 2.2 × the height) so they stay readable.
  */
 export function BrandMark({ partner, size = 40 }: { partner: Partner; size?: number }) {
-  const logo = LOGOS[partner.id];
+  if (partner.logo) return (
+    <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center rounded-lg bg-white p-1 ring-1 ring-black/[0.06]" style={{ width: size, height: size }}>
+      <MediaImage url={partner.logo} alt={partner.initials} className="h-full w-full object-contain" />
+    </span>
+  );
+  const logo = LOGOS[partner.artworkId ?? partner.id];
   if (logo) {
     const pad = Math.max(2, Math.round(size * 0.12));
     const inner = size - pad * 2;

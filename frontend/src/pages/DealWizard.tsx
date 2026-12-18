@@ -56,7 +56,7 @@ const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(3
 export function DealWizard() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { partners, deals, saveDeal, addPartner, notify, sidebarCollapsed } = useStore();
+  const { partners, deals, saveDeal, saving, notify, sidebarCollapsed } = useStore();
   const wide = useWide();
   const [cartOpen, setCartOpen] = useState(true);
   const editing = deals.find((d) => d.id === params.get("deal"));
@@ -72,7 +72,9 @@ export function DealWizard() {
   const [items, setItems] = useState<Deliverable[]>(editing?.deliverables ?? []);
   const [fee, setFee] = useState<number>(editing?.fee ?? 0);
   const [inKind, setInKind] = useState<number>(editing?.inKind ?? 0);
-  const [schedule, setSchedule] = useState<keyof typeof SCHEDULES>("30-40-30");
+  const [schedule, setSchedule] = useState<keyof typeof SCHEDULES>(
+    editing?.payments.length === 1 ? "single" : editing?.payments.length === 2 ? "50-50" : "30-40-30",
+  );
   const [makeGood, setMakeGood] = useState(editing?.makeGood || MAKE_GOODS[0]);
   const [owner, setOwner] = useState(editing?.owner ?? TEAM[0].name);
   const [title, setTitle] = useState(editing?.title ?? "");
@@ -216,14 +218,12 @@ export function DealWizard() {
       contact: contact ?? { name: "—", role: "Main contact", email: "—" },
       since: season,
     };
-    addPartner(p);
-    setPartnerId(p.id);
     return p;
   }
 
-  function save(status: Deal["status"]) {
+  async function save(status: Deal["status"]) {
     const p = ensurePartner();
-    if (!p) return;
+    if (!p || (editing && editing.partnerId !== p.id)) return;
     const parts = SCHEDULES[schedule];
     const labels = parts.length === 3 ? ["On signing", "Before season", "After final report"] : parts.length === 2 ? ["On signing", "After final report"] : ["On signing"];
     const dues = parts.length === 3 ? ["04-15", "06-30", "09-30"] : parts.length === 2 ? ["04-15", "09-30"] : ["04-15"];
@@ -242,11 +242,11 @@ export function DealWizard() {
       payments: parts.map((f, i) => ({ id: `pay${i + 1}`, label: `${labels[i]} (${Math.round(f * 100)}%)`, due: `${season}-${dues[i]}`, amount: Math.round(fee * f), paid: editing?.payments[i]?.paid ?? false })),
       makeGood,
       owner,
-      activity: [{ at: "2026-08-06", who: "You", text: editing ? "Deal updated." : `${origin === "contract" ? "Deal created from the uploaded contract" : origin === "preset" ? "Deal created from a preset" : "Custom deal created"}${status === "signed" ? ", marked as signed." : ", proposal ready."}` }, ...(editing?.activity ?? [])],
-      documents: [...(contract ? [{ name: contract.file, size: contract.size, at: "2026-08-06" }] : []), ...(editing?.documents ?? [])],
+      activity: [{ at: new Date().toISOString().slice(0, 10), who: "You", text: editing ? "Deal updated." : `${origin === "contract" ? "Deal created from the uploaded contract" : origin === "preset" ? "Deal created from a preset" : "Custom deal created"}${status === "signed" ? ", marked as signed." : ", proposal ready."}` }, ...(editing?.activity ?? [])],
+      documents: [...(contract ? [{ name: contract.file, size: contract.size, at: new Date().toISOString().slice(0, 10) }] : []), ...(editing?.documents ?? [])],
       probability: editing?.probability ?? (status === "signed" ? 100 : 40),
     };
-    saveDeal(deal);
+    if (!await saveDeal(deal, p)) return;
     notify(editing ? "Deal saved" : `Deal with ${p.name} created`);
     navigate(`/deals/${deal.id}`);
   }
@@ -315,7 +315,7 @@ export function DealWizard() {
           <li key={s}>
             <button
               type="button"
-              onClick={() => i < step && setStep(i)}
+              onClick={() => i < step && (!editing || i > 0) && setStep(i)}
               disabled={i > step}
               aria-current={i === step ? "step" : undefined}
               aria-label={`Step ${i + 1}: ${s}`}
@@ -363,9 +363,9 @@ export function DealWizard() {
 
           {step === 1 && (
             <Card className="flex flex-col gap-5">
-              <SectionTitle title="Who is the partner?" sub="Pick a brand you already work with, or add a new one." />
+              <SectionTitle title="Who is the partner?" sub={editing ? "This deal belongs to " + partner?.name : "Pick a brand you already work with, or add a new one."} />
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {partners.map((p) => (
+                {partners.filter(p => !editing || p.id === editing.partnerId).map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -381,10 +381,10 @@ export function DealWizard() {
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-1 gap-4 border-t border-ink/[0.07] pt-5 sm:grid-cols-2">
+              {!editing && <div className="grid grid-cols-1 gap-4 border-t border-ink/[0.07] pt-5 sm:grid-cols-2">
                 <Field label="Or a new brand">{(id) => <input id={id} className={inputCls} value={newBrand.name} placeholder="Brand name" onChange={(e) => { setNewBrand({ ...newBrand, name: e.target.value }); setPartnerId(""); }} />}</Field>
                 <Field label="Category">{(id) => <input id={id} className={inputCls} value={newBrand.category} placeholder="e.g. Ice cream" onChange={(e) => setNewBrand({ ...newBrand, category: e.target.value })} />}</Field>
-              </div>
+              </div>}
               <Field label="Season">
                 {(id) => (
                   <Select id={id} className="max-w-[240px]" value={String(season)} onChange={(v) => setSeason(Number(v))} options={[{ value: "2027", label: "2027 (next summer)" }, { value: "2026", label: "2026 (this summer)" }]} />
@@ -574,14 +574,14 @@ export function DealWizard() {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => save("proposal")}>Save as proposal</Button>
-                <Button variant="primary" onClick={() => save("signed")} disabled={clashes.length > 0 || !!exclusivityClash}>Save as signed</Button>
+                <Button disabled={saving} onClick={() => save("proposal")}>Save as proposal</Button>
+                <Button variant="primary" onClick={() => save("signed")} disabled={saving || clashes.length > 0 || !!exclusivityClash}>Save as signed</Button>
               </div>
             </Card>
           )}
 
           <div className="flex justify-between">
-            <Button onClick={() => (step === 0 ? navigate(-1) : setStep(step - 1))}><ArrowLeft className="h-4 w-4" /> {step === 0 ? "Cancel" : "Back"}</Button>
+            <Button onClick={() => (step === 0 || (editing && step === 1) ? navigate(-1) : setStep(step - 1))}><ArrowLeft className="h-4 w-4" /> {step === 0 ? "Cancel" : "Back"}</Button>
             {step > 0 && step < 4 && (
               <Button variant="primary" disabled={!canNext} onClick={() => setStep(step + 1)}>
                 Next <ArrowRight className="h-4 w-4" />
@@ -621,8 +621,8 @@ export function DealWizard() {
               </Button>
             ) : (
               <>
-                <Button variant="primary" className="w-full" onClick={() => save("signed")} disabled={clashes.length > 0 || !!exclusivityClash}>Save as signed</Button>
-                <Button className="w-full" onClick={() => save("proposal")}>Save as proposal</Button>
+                <Button variant="primary" className="w-full" onClick={() => save("signed")} disabled={saving || clashes.length > 0 || !!exclusivityClash}>Save as signed</Button>
+                <Button className="w-full" disabled={saving} onClick={() => save("proposal")}>Save as proposal</Button>
               </>
             )}
           </div>

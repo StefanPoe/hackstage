@@ -17,7 +17,7 @@ type Filter = "all" | CamState;
 
 /** Camera health & live backend camera fleet management (5-camera Pilot cap + perimeter editor). */
 export function Cameras() {
-  const { notify } = useStore();
+  const { notify, demo, live } = useStore();
   const { isSponsor } = useAuth();
   const {
     sources,
@@ -53,6 +53,7 @@ export function Cameras() {
     [filter, kind, q],
   );
 
+  const venueDemo = demo && !sources.length && !live.snapshot?.sources.length;
   const liveBackendCount = sources.filter((s) => s.state === "live").length;
   const remoteSources = sources.filter(isRemoteLiveStream);
   const otherBackendSources = sources.filter((s) => !isRemoteLiveStream(s));
@@ -99,9 +100,9 @@ export function Cameras() {
         actions={
           <>
             <PilotQuotaMeter quota={quota} />
-            <span className="hidden items-center gap-1.5 text-[12.5px] text-muted sm:inline-flex">
+            {venueDemo && <span className="hidden items-center gap-1.5 text-[12.5px] text-muted sm:inline-flex">
               <Radio className="h-3.5 w-3.5" /> Ops desk: radio channel 3
-            </span>
+            </span>}
             {!isSponsor && (
               <Button
                 variant="primary"
@@ -118,6 +119,7 @@ export function Cameras() {
       <QuotaBanner message={quotaNotice} onDismiss={() => setQuotaNotice(null)} />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {venueDemo ? <>
         <Stat
           label="Live"
           value={n("live") + liveBackendCount}
@@ -142,6 +144,12 @@ export function Cameras() {
           value={`${avgUptime.toFixed(1)}%`}
           note="Average of all cameras"
         />
+        </> : <>
+          <Stat label="Live" value={liveBackendCount} unit={"of " + sources.length} note="Sources switched on" />
+          <Stat label="Connected" value={live.readings.filter(s => s.connected).length} note="Receiving remote video" />
+          <Stat label="Stand cameras" value={sources.filter(s => s.role !== "stage").length} />
+          <Stat label="Stage cameras" value={sources.filter(s => s.role === "stage").length} />
+        </>}
       </div>
 
       {/* Real Backend Live Cameras (WebRTC / MJPEG / Pooled JPEG + Interactive 4-Corner Perimeter Editor) */}
@@ -252,7 +260,7 @@ export function Cameras() {
             {otherBackendSources.length > 0 && (
               <div className="flex flex-col gap-2">
                 <span className="text-[12.5px] font-medium text-muted">
-                  Local / Demo Backend Sources ({otherBackendSources.length})
+                  Other camera sources ({otherBackendSources.length})
                 </span>
                 <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
                   {otherBackendSources.map((src) => {
@@ -316,6 +324,7 @@ export function Cameras() {
         )}
       </Card>
 
+      {venueDemo && <>
       {problems.length > 0 && (
         <Card pad={false}>
           <div className="p-4 sm:p-5">
@@ -470,6 +479,7 @@ export function Cameras() {
         </p>
       </div>
 
+      </>}
       <AddCameraModal
         open={addOpen}
         onClose={() => setAddOpen(false)}

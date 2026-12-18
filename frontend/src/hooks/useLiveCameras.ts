@@ -1,3 +1,4 @@
+import { openEventSocket } from "../lib/auth";
 import { useCallback, useEffect, useState } from "react";
 import type {
   BrandProgress,
@@ -141,8 +142,7 @@ export function useLiveCameras() {
     const connect = () => {
       if (disposed) return;
       try {
-        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-        ws = new WebSocket(`${proto}//${window.location.host}/ws/events`);
+        ws = openEventSocket("/ws/events");
       } catch {
         return;
       }

@@ -10,11 +10,12 @@ from schemas import (
     AlertNotification,
     BrandCreate,
     BrandProgress,
+    OrganizerBrand,
     BrandUpdate,
     FeedbackCreate,
     FeedbackEntry,
 )
-from services import status_engine as engine
+from services import status_engine as engine, tenancy
 from ws_manager import broadcaster
 
 router = APIRouter(prefix="/api/status", tags=["status"])
@@ -61,10 +62,10 @@ async def status_module_health() -> dict[str, object]:
 
 # ----------------------------- brands ------------------------------------- #
 
-@router.get("/brands", response_model=list[BrandProgress])
+@router.get("/brands", response_model=list[OrganizerBrand])
 async def list_brands() -> list[dict]:
     engine.bind_loop()
-    return engine.list_brands()
+    return engine.list_brands(include_terms=tenancy.environment() != "demo")
 
 
 @router.post("/brands", response_model=BrandProgress, status_code=201)
@@ -78,6 +79,7 @@ async def create_brand(payload: BrandCreate) -> dict:
             payload.obligations,
             event_start_date=payload.event_start_date,
             event_end_date=payload.event_end_date,
+            terms=payload.nibiru,
         )
     except engine.StatusError as exc:
         raise _http(exc)
@@ -97,6 +99,7 @@ async def update_brand(brand_id: str, payload: BrandUpdate) -> dict:
             "tier": payload.tier,
             "keywords": payload.keywords,
             "obligations": payload.obligations,
+            "terms": payload.nibiru,
         }
         if "event_start_date" in payload.model_fields_set:
             update_kwargs["event_start_date"] = payload.event_start_date

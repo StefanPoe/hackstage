@@ -366,6 +366,7 @@ def init_db() -> None:
         _ensure_column(conn, "media_sources", "role", "TEXT NOT NULL DEFAULT 'stand'")
         _ensure_column(conn, "media_sources", "webrtc_url", "TEXT")
         _ensure_column(conn, "media_sources", "mjpeg_url", "TEXT")
+        _ensure_column(conn, "brands", "nibiru_json", "TEXT")
         from services import demo_streams
 
         if tenancy.tenant.get() == "default" and not tenancy.enabled() and tenancy.default_limit() is None:

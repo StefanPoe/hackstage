@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { Check, FileUp, Pencil } from "lucide-react";
 import { useStore } from "../data/store";
 import { assetById, eventById, FESTIVAL_RATE, fmtDate, fmtEur, fmtEurFull, fmtValue, isKpi, MEASURE_LABEL, pace, pct, elapsed, vsRateCard, zoneById } from "../lib/kpi";
@@ -13,7 +13,8 @@ type Tab = "deliverables" | "payments" | "documents" | "activity" | "terms";
 
 export function DealDetail() {
   const { id } = useParams();
-  const { deal: getDeal, partner, setDealStatus, setDealTier, markPaid, notify } = useStore();
+  const navigate = useNavigate();
+  const { deal: getDeal, partner, setDealStatus, setDealTier, markPaid, notify, demo, deleteDeal, saving } = useStore();
   const deal = getDeal(id ?? "");
   const [tab, setTab] = useState<Tab>("deliverables");
   if (!deal) return <Empty title="Deal not found" action={<Button to="/deals">Back to deals</Button>} />;
@@ -36,8 +37,11 @@ export function DealDetail() {
         actions={
           <>
             <Button to={`/deals/new?deal=${deal.id}`}><Pencil className="h-4 w-4" /> Edit deal</Button>
+            {!demo && <Button variant="danger" disabled={saving} onClick={async () => {
+              if (window.confirm("Delete this deal and its goals? The partner will be kept.") && await deleteDeal(deal)) navigate("/partners/" + p.id);
+            }}>Delete deal</Button>}
             {next && (
-              <Button variant="primary" onClick={() => { setDealStatus(deal.id, next, `Moved to “${STATUS_LABEL[next]}”.`); notify(`${p.name}: ${STATUS_LABEL[next]}`); }}>
+              <Button variant="primary" onClick={() => { setDealStatus(deal.id, next, `Moved to “${STATUS_LABEL[next]}”.`); }}>
                 Move to “{STATUS_LABEL[next]}”
               </Button>
             )}
@@ -61,7 +65,7 @@ export function DealDetail() {
           })}
           {deal.status !== "completed" && deal.status !== "lost" && (
             <li className="ml-auto">
-              <button type="button" onClick={() => { setDealStatus(deal.id, "lost", "Marked as lost."); notify("Deal marked as lost"); }} className="text-[13px] font-semibold text-muted hover:text-danger">
+              <button type="button" onClick={() => { setDealStatus(deal.id, "lost", "Marked as lost."); }} className="text-[13px] font-semibold text-muted hover:text-danger">
                 Mark as lost
               </button>
             </li>
@@ -72,7 +76,7 @@ export function DealDetail() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Card className="flex flex-col gap-1 !p-4">
           <span id="deal-tier" className="text-[12.5px] text-muted">Tier</span>
-          <Select size="sm" ariaLabelledBy="deal-tier" value={deal.tier} onChange={(v) => { setDealTier(deal.id, v as Tier); notify(`${p.name} moved to ${TIER_LABEL[v as Tier]}`); }} options={tierOptions().map((o) => ({ ...o, icon: <TierDot tier={o.value as Tier} /> }))} />
+          <Select size="sm" ariaLabelledBy="deal-tier" value={deal.tier} onChange={(v) => { setDealTier(deal.id, v as Tier); }} options={tierOptions().map((o) => ({ ...o, icon: <TierDot tier={o.value as Tier} /> }))} />
           <span className="text-[12.5px] text-muted">{TIER_ROLE[deal.tier].split(",")[0]} · admin can change</span>
         </Card>
         {[
@@ -154,7 +158,7 @@ export function DealDetail() {
                   <span className="text-[12.5px] text-muted">Due {fmtDate(x.due)} {x.due.slice(0, 4)}</span>
                 </div>
                 <span className="text-[15px] font-semibold tabular-nums">{fmtEurFull(x.amount)}</span>
-                {x.paid ? <Pill tone="success">Received</Pill> : <Button size="sm" onClick={() => { markPaid(deal.id, x.id); notify("Payment marked as received"); }}>Mark received</Button>}
+                {x.paid ? <Pill tone="success">Received</Pill> : <Button size="sm" onClick={() => { markPaid(deal.id, x.id); }}>Mark received</Button>}
               </li>
             ))}
           </ul>

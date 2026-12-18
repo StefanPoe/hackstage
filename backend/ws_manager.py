@@ -12,7 +12,10 @@ class EventBroadcaster:
         self._connections: set[WebSocket] = set()
 
     async def connect(self, websocket: WebSocket) -> None:
-        await websocket.accept()
+        if isinstance(websocket, WebSocket) and "sponsurf" in websocket.scope.get("subprotocols", []):
+            await websocket.accept(subprotocol="sponsurf")
+        else:
+            await websocket.accept()
         websocket.state.tenant = tenant.get()
         self._connections.add(websocket)
         await websocket.send_json(

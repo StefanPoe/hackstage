@@ -588,6 +588,7 @@ async def learning_summary() -> LearningSummary:
     )
 
 
+@router.get("/queue", response_model=list[PendingReview])
 @router.get("/reviews", response_model=list[PendingReview])
 async def list_reviews(
     status: str = Query(default="pending"),
@@ -706,6 +707,7 @@ async def simulate_review(
     return review
 
 
+@router.post("/reviews/{review_id}/approve")
 @router.post("/reviews/{review_id}/accept")
 async def accept_review(
     review_id: str,

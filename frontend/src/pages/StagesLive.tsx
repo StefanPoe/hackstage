@@ -1,4 +1,9 @@
-import { useState } from "react";
+import { useChannels } from "../data/useChannels";
+import { request } from "../data/backend";
+import type { DetectionEvent, LivestreamTimestamp, MediaSource, StreamTelemetry } from "../types/contracts";
+import { RemoteStreamPreview, isRemoteLiveStream } from "../components/RemoteStreamPreview";
+import { MediaImage } from "../components/MediaImage";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, MonitorPlay, RotateCw, VideoOff } from "lucide-react";
 import { useStore } from "../data/store";
@@ -11,6 +16,11 @@ type Tab = "stages" | "live";
 
 export function StagesLive() {
   const [tab, setTab] = useState<Tab>("stages");
+  const { live } = useStore();
+  const stages = live.snapshot!.sources.filter(s => s.role === "stage");
+  const { data, error } = useChannels<LivestreamTimestamp>("livestream-timestamps");
+  const streams = data?.channels.filter(c => c.platform === "youtube") ?? [];
+  const demo = tab === "stages" ? !stages.length : data && !streams.length && !data.items.length;
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -22,11 +32,29 @@ export function StagesLive() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: "stages", label: `Stage screens (${STAGE_SCREENS.length})` },
+          { id: "stages", label: `Stage screens (${stages.length || STAGE_SCREENS.length})` },
           { id: "live", label: "YouTube livestream" },
         ]}
       />
-      {tab === "stages" ? <Stages /> : <Livestream />}
+      {demo && <p className="text-sm text-muted">NIBIRU demo · No {tab === "stages" ? "stage cameras" : "livestreams"} yet.</p>}
+      {tab === "stages" ? (demo ? <Stages /> : <div className="grid gap-6 xl:grid-cols-2">
+        {stages.map(source => <StageCamera key={source.id} source={source} />)}
+      </div>) : <>
+        {error && <p role="alert">{error}</p>}
+        {demo ? <Livestream /> : data && <Card>
+          <SectionTitle title="Livestream detections" sub={streams.map(c => c.display_name).join(" · ")} />
+          {!data.items.length && <p className="mt-4 text-sm text-muted">No brands detected yet.</p>}
+          {data.items.map(item => {
+            const url = item.deep_link_url || item.livestream_url;
+            return <div key={item.id} className="flex items-center gap-3 border-b border-line py-3 text-sm">
+              <Pill>{item.timestamp_label}</Pill>
+              <span className="flex-1">{item.brand_name} · {item.livestream_title}</span>
+              <span>{item.method} · {Math.round(item.confidence * 100)}%</span>
+              {/^https?:\/\//i.test(url) && <a href={url} target="_blank" rel="noreferrer" aria-label="View timestamp"><ExternalLink size={16} /></a>}
+            </div>;
+          })}
+        </Card>}
+      </>}
     </div>
   );
 }
@@ -252,4 +280,41 @@ function Livestream() {
       </div>
     </div>
   );
+}
+
+function StageCamera({ source }: { source: MediaSource }) {
+  const { live } = useStore();
+  const [sample, setSample] = useState<StreamTelemetry>();
+  const [hits, setHits] = useState<DetectionEvent[]>([]);
+  const [failed, setFailed] = useState(false);
+  const reading = live.readings.find(s => s.source_id === source.id) ?? sample;
+  useEffect(() => {
+    const controller = new AbortController();
+    const id = encodeURIComponent(source.id);
+    Promise.all([
+      request<StreamTelemetry>("/api/cv/sources/" + id + "/telemetry", "GET", undefined, controller.signal),
+      request<DetectionEvent[]>("/api/cv/detections?limit=20&source_id=" + id, "GET", undefined, controller.signal),
+    ]).then(([telemetry, detections]) => {
+      if (controller.signal.aborted) return;
+      setSample(telemetry);
+      setHits(detections);
+      setFailed(false);
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [source.id, live.snapshot]);
+  return <Card className="flex flex-col gap-4">
+    <SectionTitle title={source.name} sub={reading?.connected ? "Connected" : source.state === "live" ? "Waiting for video" : source.state} />
+    {source.state === "live" && isRemoteLiveStream(source) && <RemoteStreamPreview source={source} />}
+    {failed && <p role="alert">Could not refresh stage data.</p>}
+    {reading && <>
+      <div className="flex gap-2"><Pill>{fmtNum(reading.frames_analyzed)} frames</Pill><Pill>{fmtNum(reading.detections_count)} detections</Pill></div>
+      <p className="text-sm">Recent brands · {reading.recent_brands.join(", ") || "—"}</p>
+      <p className="break-words font-mono text-xs text-muted">OCR · {reading.ocr_texts.join(" · ") || "—"}</p>
+    </>}
+    {hits.map(hit => <div key={hit.id} className="flex items-center gap-3 border-t border-line pt-3 text-sm">
+      {hit.evidence_url && <MediaImage url={hit.evidence_url} alt="Detection" className="h-10 w-16 rounded object-cover" />}
+      <span className="flex-1">{hit.brand_name} · {hit.kind.replaceAll("_", " ")}</span>
+      <span className="text-xs text-muted">{Math.round(hit.confidence * 100)}% · {new Date(hit.created_at).toLocaleTimeString()}</span>
+    </div>)}
+  </Card>;
 }

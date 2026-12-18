@@ -756,12 +756,17 @@ def _name_taken(conn: sqlite3.Connection, name: str, exclude_id: Optional[str] =
 # brand CRUD
 # --------------------------------------------------------------------------- #
 
-def list_brands() -> list[dict[str, Any]]:
+def list_brands(*, include_terms: bool = False) -> list[dict[str, Any]]:
     init_db()
     conn = get_connection()
     try:
         rows = conn.execute("SELECT * FROM brands ORDER BY rowid").fetchall()
-        return [_build_brand(conn, r) for r in rows]
+        brands = [_build_brand(conn, r) for r in rows]
+        if include_terms:
+            for brand, row in zip(brands, rows):
+                if row["nibiru_json"]:
+                    brand["nibiru"] = json.loads(row["nibiru_json"])
+        return brands
     finally:
         conn.close()
 
@@ -776,6 +781,15 @@ def get_brand(brand_id: str) -> Optional[dict[str, Any]]:
         conn.close()
 
 
+def _save_terms(conn, brand_id, terms):
+    if terms is None:
+        return
+    encoded = terms.model_dump_json()
+    if len(encoded.encode()) > 512_000:
+        raise StatusError("Deal terms exceed the maximum size")
+    conn.execute("UPDATE brands SET nibiru_json = ? WHERE id = ?", (encoded, brand_id))
+
+
 def create_brand(
     name: str,
     tier: str = "partner",
@@ -783,6 +797,7 @@ def create_brand(
     obligations: Optional[list[Any]] = None,
     event_start_date: Optional[str] = None,
     event_end_date: Optional[str] = None,
+    terms=None,
 ) -> dict[str, Any]:
     init_db()
     name = name.strip()
@@ -800,6 +815,7 @@ def create_brand(
             (brand_id, name, (tier or "partner").strip() or "partner",
              json.dumps(_clean_keywords(keywords or [name])), start_date, end_date, _now_iso()),
         )
+        _save_terms(conn, brand_id, terms)
         _sync_obligations(conn, brand_id, obligations or [])
         brand = _refresh_brand(conn, brand_id)
         _insert_feedback(
@@ -823,6 +839,7 @@ def update_brand(
     obligations: Optional[list[Any]] = None,
     event_start_date: Any = _UNSET,
     event_end_date: Any = _UNSET,
+    terms=None,
 ) -> dict[str, Any]:
     init_db()
     conn = get_connection()
@@ -855,6 +872,7 @@ def update_brand(
                 "UPDATE brands SET event_start_date = ?, event_end_date = ? WHERE id = ?",
                 (validated_start, validated_end, brand_id),
             )
+        _save_terms(conn, brand_id, terms)
         if obligations is not None:
             _sync_obligations(conn, brand_id, obligations)
         brand = _refresh_brand(conn, brand_id)
@@ -1196,6 +1214,8 @@ def notify_camera_offline(
     brand_id: Optional[str] = None,
 ) -> bool:
     """Trigger webhook when a live camera goes offline or enters an error state."""
+    publish("cv.camera_offline", {"source_id": source_id, "source_name": source_name,
+                                  "brand_id": brand_id, "state": state, "reason": reason})
     label = (source_name or source_id).strip()
     text = f"[SPONSURF ALERT] Camera offline/error: {label} ({source_id}) -> state={state} ({reason})"
     return send_alert_webhook(
