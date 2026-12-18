@@ -14,6 +14,12 @@ export function getAuthToken(): string | null {
   }
 }
 
+export function openEventSocket(path: "/ws/live" | "/ws/events") {
+  const token = getAuthToken();
+  return new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + path,
+    token ? ["sponsurf", "bearer." + token] : []);
+}
+
 export function setAuthToken(token: string): void {
   try {
     window.localStorage.setItem(AUTH_TOKEN_KEY, token);
@@ -160,16 +166,16 @@ export async function fetchCurrentUser(): Promise<AuthMeResult> {
       return { status: "disabled" };
     }
     if (!res.ok) {
-      return { status: "disabled" };
+      return { status: "unauthenticated" };
     }
     const data: unknown = await res.json();
     const user = parseAuthUser(data);
     if (user) {
       return { status: "authenticated", user };
     }
-    return { status: "disabled" };
+    return { status: "unauthenticated" };
   } catch {
-    return { status: "disabled" };
+    return { status: "unauthenticated" };
   }
 }
 
@@ -202,19 +208,8 @@ export async function downloadWithAuth(
   url: string,
   fallbackFilename: string,
 ): Promise<void> {
-  const token = getAuthToken();
-  if (!token) {
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fallbackFilename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    return;
-  }
-
   const res = await apiFetch(url);
-  if (!res.ok) return;
+  if (!res.ok) throw new Error("Report download failed (" + res.status + ")");
   const blob = await res.blob();
   const objectUrl = URL.createObjectURL(blob);
   const a = document.createElement("a");

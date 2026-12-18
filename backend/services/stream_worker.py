@@ -415,6 +415,15 @@ def get_worker(source_id):
     return workers.get(_key(source_id))
 
 
+def live_snapshot():
+    """Called on the registry event loop, scoped to the subscriber's tenant."""
+    return [
+        {**worker.telemetry, "active": True, "brand_id": worker.source.brand_id,
+         "source_name": worker.source.name}
+        for key, worker in workers.items() if key == _key(worker.source.id)
+    ]
+
+
 def get_telemetry(source_id: str) -> dict | None:
     worker = get_worker(source_id)
     if worker is None:

@@ -47,6 +47,7 @@ function AuthenticatedRoutes() {
   const { lang, currency } = usePrefs();
   const { user, isSponsor } = useAuth();
 
+  if (isSponsor && !user?.brand_id) return <LoginPage />;
   if (isSponsor && user?.brand_id) {
     const target = `/partners/${encodeURIComponent(user.brand_id)}`;
     return (
@@ -98,7 +99,7 @@ function AuthenticatedRoutes() {
 }
 
 function AppGate() {
-  const { loading, authRequired } = useAuth();
+  const { user, loading, authRequired } = useAuth();
 
   if (loading) {
     return (
@@ -115,20 +116,18 @@ function AppGate() {
     return <LoginPage />;
   }
 
-  return <AuthenticatedRoutes />;
+  return <StoreProvider key={[user?.tenant_id, user?.id, user?.role, user?.brand_id].join(":")}><AuthenticatedRoutes /></StoreProvider>;
 }
 
 export function App() {
   const { lang } = usePrefs();
   useEffect(() => applyLanguage(), [lang]);
   return (
-    <StoreProvider>
-      <BrowserRouter>
-        <AuthProvider>
-          <AppGate />
-        </AuthProvider>
-      </BrowserRouter>
-    </StoreProvider>
+    <BrowserRouter>
+      <AuthProvider>
+        <AppGate />
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

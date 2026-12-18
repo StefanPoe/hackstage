@@ -10,12 +10,13 @@ import { BrandMark, cx, PacePill } from "./ui";
  * It opens upwards into a panel; worst goals first, each with a suggested fix.
  */
 export function Notifications() {
-  const { deals, partner, scope } = useStore();
+  const { deals, partner, scope, live, demo, notify } = useStore();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string[]>([]);
   const root = useRef<HTMLDivElement>(null);
-  const alerts = alertsFor(deals).filter((a) => inScope(a.item, scope));
-  const left = alerts.filter((a) => !done.includes(a.deal.id + a.item.id)).length;
+  const alerts = demo ? alertsFor(deals).filter((a) => inScope(a.item, scope)) : [];
+  const count = live.alerts.length + alerts.length;
+  const left = live.alerts.length + alerts.filter((a) => !done.includes(a.deal.id + a.item.id)).length;
 
   // Close on Escape or a click outside.
   useEffect(() => {
@@ -41,14 +42,28 @@ export function Notifications() {
           <header className="flex items-start gap-3 border-b border-line px-4 py-3">
             <div className="flex min-w-0 flex-1 flex-col">
               <h2 className="text-[14px] font-semibold">Needs attention</h2>
-              <p className="text-[12.5px] text-muted">{alerts.length ? `${left} of ${alerts.length} open · worst first` : "All clear"}</p>
+              <p className="text-[12.5px] text-muted">{count ? `${left} of ${count} open · worst first` : "All clear"}</p>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close notifications" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.06] hover:text-ink">
               <X className="h-4 w-4" />
             </button>
           </header>
           <ul className="scroll-quiet flex flex-col divide-y divide-line overflow-y-auto px-4">
-            {alerts.length === 0 && <li className="py-8 text-center text-[14px] text-muted">All clear.</li>}
+            {count === 0 && <li className="py-8 text-center text-[14px] text-muted">All clear.</li>}
+            {live.alerts.map(a => (
+              <li key={a.id} className="flex flex-col gap-2 py-3.5 text-[13px]">
+                <div className="flex items-center gap-2.5">
+                  {a.brand_id && <Link to={"/partners/" + a.brand_id}><BrandMark partner={partner(a.brand_id)} size={26} /></Link>}
+                  <strong className={a.severity === "critical" ? "text-danger" : "text-warning"}>{a.title}</strong>
+                </div>
+                <span>{a.message}</span>
+                {a.suggestion && <span className="text-muted">{a.suggestion}</span>}
+                <button className="inline-flex items-center gap-1.5 self-start rounded-md border border-line px-2 py-1 text-xs"
+                  onClick={() => live.acknowledge(a.id).catch(() => notify("Could not acknowledge alert"))}>
+                  <Check className="h-3.5 w-3.5" /> Mark as handled
+                </button>
+              </li>
+            ))}
             {alerts.map(({ deal, item, status }) => {
               const p = partner(deal.partnerId);
               const key = deal.id + item.id;

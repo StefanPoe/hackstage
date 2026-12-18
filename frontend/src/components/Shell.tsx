@@ -108,11 +108,11 @@ function SearchBox() {
 }
 
 export function Shell() {
-  const { queueCount, deals, theme, toggleTheme, sidebarCollapsed, toggleSidebar } = useStore();
+  const { queueCount, deals, demo, live, theme, toggleTheme, sidebarCollapsed, toggleSidebar } = useStore();
   const { user, isSponsor, hasToken, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
-  const alertCount = alertsFor(deals).length;
+  const alertCount = live.alerts.length + (demo ? alertsFor(deals).length : 0);
   const sponsorTarget = user?.brand_id ? `/partners/${encodeURIComponent(user.brand_id)}` : "/partners";
   const showUserIdentity = Boolean(hasToken || (user && user.email !== "local@localhost"));
   const displayName = showUserIdentity && user ? user.email.split("@")[0] : "Alexandra B.";
@@ -317,7 +317,7 @@ export function Shell() {
               )}
               <span className="hidden items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[11.5px] text-muted xl:inline-flex">
                 <span className="relative flex h-1.5 w-1.5"><span className="absolute inset-0 animate-ping rounded-full bg-success/60 motion-reduce:hidden" /><span className="h-1.5 w-1.5 rounded-full bg-success" /></span>
-                <span className="text-ink">Demo</span> Thu 06 Aug 2026 · 21:40
+                {demo ? <><span className="text-ink">Demo</span> Thu 06 Aug 2026 · 21:40</> : <span className="text-ink">{live.error ? "Updates paused" : "Pilot"}</span>}
               </span>
             </div>
           </div>
@@ -328,9 +328,9 @@ export function Shell() {
         </main>
         {/* The deal builder has its own floating summary in that corner. */}
         {!isSponsor && location.pathname !== "/deals/new" && <Notifications />}
-        <footer className="mx-auto max-w-[1320px] px-4 pb-10 text-[12px] text-muted sm:px-6">
+        {demo && <footer className="mx-auto max-w-[1320px] px-4 pb-10 text-[12px] text-muted sm:px-6">
           Prototype with demo data. Partner brands are the ones on the official NIBIRU map 2026; deals, contacts, fees and numbers are illustrative.
-        </footer>
+        </footer>}
       </div>
       <Toast />
     </div>

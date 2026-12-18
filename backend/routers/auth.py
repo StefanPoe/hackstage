@@ -149,6 +149,12 @@ class AccessControl:
         header = credentials[0] if credentials else ""
         if len(credentials) > 1 or (credentials and not header):
             header = "invalid"
+        # Browsers cannot set Authorization on a WebSocket. Accept a bearer
+        # credential in the handshake without putting it in the request URL.
+        protocols = scope.get("subprotocols", [])
+        if (scope["type"] == "websocket" and not credentials and len(protocols) == 2
+                and protocols[0] == "sponsurf" and protocols[1].startswith("bearer.")):
+            header = "Bearer " + protocols[1][7:]
         origin = os.getenv("SPONSURF_BROWSER_ORIGIN")
         media = path.startswith("/media/") or (
             path.startswith("/api/cv/sources/") and path.count("/") == 5

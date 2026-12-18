@@ -311,3 +311,61 @@ def test_ws_tenant_count_events_and_expiry(pilot):
         with pytest.raises(WebSocketDisconnect) as closed:
             ws.receive_json()
         assert closed.value.code == 4401
+
+
+@pytest.mark.parametrize("pilot", ["sqlite", "postgres"], indirect=True)
+def test_nibiru_terms_and_swipes(pilot):
+    admin, sponsor, other = (login(pilot, name) for name in ("admin", "sponsor", "other"))
+    brands = "/api/status/brands"
+    terms = {"category": "Travel", "since": 2026, "contact": {"name": "Private contact"},
+             "deals": [{"id": "d1", "title": "Season", "season": 2026, "status": "active",
+                        "tier": "gold", "fee": 1000, "inKind": 0, "events": "season",
+                        "deliverables": [], "payments": [], "activity": [], "documents": []}]}
+    created = pilot.post(brands, headers=admin, json={"name": "New partner", "nibiru": terms})
+    assert created.status_code == 201
+    assert "nibiru" not in created.json()
+    assert any(b["nibiru"] == terms for b in pilot.get(brands, headers=admin).json())
+    assert pilot.delete(brands + "/" + created.json()["id"], headers=admin).is_success
+    assert pilot.patch(brands + "/acme", headers=admin, json={"nibiru": terms}).is_success
+    assert pilot.patch(brands + "/acme", headers=admin, json={"name": "Acme Ltd"}).is_success
+    assert any(b["id"] == "acme" and b["nibiru"] == terms for b in pilot.get(brands, headers=admin).json())
+    assert "Private contact" not in pilot.get(brands, headers=other).text
+    assert pilot.get(brands, headers=sponsor).status_code == 403
+    assert "Private contact" not in pilot.get("/api/brands/acme/mini-dash", headers=sponsor).text
+
+    learning = "/api/learning/"
+    for action in ("approve", "deny"):
+        review = pilot.post(learning + "reviews/simulate", headers=admin, json={"brand_id": "acme"}).json()
+        queue = pilot.get(learning + "queue", headers=admin).json()
+        assert review in queue
+        assert pilot.get(learning + "queue", headers=sponsor).status_code == 403
+        assert review not in pilot.get(learning + "queue", headers=other).json()
+        url = learning + "reviews/" + review["id"] + "/" + action
+        assert pilot.post(url, headers=sponsor).status_code == 403
+        assert pilot.post(url, headers=admin).is_success
+        assert not any(r["id"] == review["id"] for r in pilot.get(learning + "queue", headers=admin).json())
+    rules = pilot.get(learning + "rules", headers=admin).json()
+    assert any(rule["rule_type"].startswith("negative_") for rule in rules)
+
+
+def test_live_browser_socket_scoped_telemetry(pilot, monkeypatch):
+    from schemas import MediaSource
+    from services import stream_worker
+
+    def protocols(user):
+        return ["sponsurf", "bearer." + login(pilot, user)["Authorization"].split()[1]]
+
+    with pytest.raises(WebSocketDisconnect):
+        with pilot.websocket_connect("/ws/live", subprotocols=protocols("sponsor")):
+            pytest.fail("Sponsor joined live feed")
+    own = stream_worker.Worker(MediaSource(id="gate", name="Gate", source_type="cctv"))
+    other = stream_worker.Worker(MediaSource(id="gate", name="Private", source_type="cctv"))
+    own.telemetry["inside_perimeter"] = 7
+    with monkeypatch.context() as patch:
+        patch.setattr(stream_worker, "workers", {"gate": own, ("other", "gate"): other})
+        with pilot.websocket_connect("/ws/live", subprotocols=protocols("admin")) as ws:
+            assert ws.accepted_subprotocol == "sponsurf"
+            assert ws.receive_json()["type"] == "system.connected"
+            sample = ws.receive_json()
+            assert sample["type"] == "cv.telemetry"
+            assert [(s["source_name"], s["inside_perimeter"]) for s in sample["payload"]["sources"]] == [("Gate", 7)]

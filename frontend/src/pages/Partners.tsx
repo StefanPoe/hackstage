@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
+import { measured, publicDemo } from "../data/backend";
 import { useStore } from "../data/store";
 import type { Tier } from "../data/types";
-import { dealHealth, fmtEur, fmtNum, PACE_LABEL } from "../lib/kpi";
-import { BrandMark, Button, Card, cx, Empty, FestivalTags, inputCls, PacePill, PageHeader, Pill, Tabs } from "../components/ui";
+import { livePace, dealHealth, fmtEur, fmtNum, PACE_LABEL } from "../lib/kpi";
+import { BrandMark, Button, Card, cx, Empty, FestivalTags, inputCls, Modal, Field, PacePill, PageHeader, Pill, Tabs } from "../components/ui";
 import { TIER_LABEL, TIER_ROLE, TIERS, TierBadge, TierDot } from "../components/Tier";
 
 export { TIER_LABEL };
@@ -14,7 +15,18 @@ type TierTab = "all" | Tier | "none";
 const rank = (t: Tier | null) => (t ? TIERS.indexOf(t) : TIERS.length);
 
 export function Partners() {
-  const { partners, deals } = useStore();
+  const { partners, deals, live, demo, saving, createPartner } = useStore();
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState("");
+  async function add() {
+    if (!name.trim() || !await createPartner(name.trim(), category.trim())) return;
+    setName("");
+    setCategory("");
+    setQ("");
+    setTab("all");
+    setAdding(false);
+  }
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<TierTab>("all");
   const navigate = useNavigate();
@@ -22,11 +34,11 @@ export function Partners() {
   const rows = useMemo(
     () =>
       partners.map((p) => {
-        const d26 = deals.find((d) => d.partnerId === p.id && d.season === 2026 && (d.status === "active" || d.status === "completed"));
+        const d26 = deals.find((d) => d.partnerId === p.id && d.season === 2026 && (d.status === "active" || d.status === "completed")) ?? (!demo ? deals.find(d => d.partnerId === p.id) : undefined);
         const d27 = deals.find((d) => d.partnerId === p.id && d.season === 2027);
         return { p, d26, d27, tier: (d26 ?? d27)?.tier ?? null };
       }),
-    [partners, deals],
+    [partners, deals, demo],
   );
   const list = useMemo(() => {
     return rows
@@ -41,10 +53,18 @@ export function Partners() {
       <PageHeader
         title="Partners"
         subtitle="Every brand NIBIRU works with."
-        actions={
-<Button variant="primary" to="/deals/new"><Plus className="h-4 w-4" /> New deal</Button>
-        }
+        actions={<>
+          {!publicDemo && <Button onClick={() => setAdding(true)}>New partner</Button>}
+          <Button variant="primary" to="/deals/new"><Plus className="h-4 w-4" /> New deal</Button>
+        </>}
       />
+      <Modal title="New partner" open={adding} onClose={() => setAdding(false)}
+        footer={<Button variant="primary" onClick={add} disabled={saving || !name.trim()}>Create partner</Button>}>
+        <div className="flex flex-col gap-4">
+          <Field label="Partner name">{id => <input id={id} className={inputCls} value={name} onChange={e => setName(e.target.value)} maxLength={120} />}</Field>
+          <Field label="Category">{id => <input id={id} className={inputCls} value={category} onChange={e => setCategory(e.target.value)} />}</Field>
+        </div>
+      </Modal>
 
       <Tabs<TierTab>
         label="Partner tiers"
@@ -83,7 +103,8 @@ export function Partners() {
             <tbody>
               {list.map(({ p, d26, d27 }) => {
                 const h = d26 ? dealHealth(d26) : null;
-                const stand = d26?.deliverables.filter((x) => x.kind === "stand_visitors").reduce((s, x) => s + x.current, 0) ?? 0;
+                const brand = live.snapshot?.brands.find(b => b.id === p.id);
+                const stand = brand ? measured(brand, "stand_visitors") : d26?.deliverables.filter((x) => x.kind === "stand_visitors").reduce((s, x) => s + x.current, 0) ?? 0;
                 const evs = d26 && d26.events !== "season" ? <FestivalTags ids={d26.events} /> : d26 ? "Whole season" : null;
                 return (
                   <tr
@@ -102,18 +123,19 @@ export function Partners() {
                     </td>
                     {d26 ? (
                       <>
-                        <td><TierBadge tier={d26.tier} /></td>
+                        <td>{brand && !brand.nibiru && !TIERS.some(t => t === brand.tier.toLowerCase())
+                          ? <Pill>{brand.tier}</Pill> : <TierBadge tier={d26.tier} />}</td>
                         <td className="max-w-[240px] text-muted">{evs}</td>
                         <td className="text-muted">{d26.exclusivity ?? <span className="text-muted/50">—</span>}</td>
-                        <td className="text-right font-mono text-[12.5px] tabular-nums">{fmtEur(d26.fee + d26.inKind)}</td>
-                        <td className="text-right font-mono text-[12.5px] tabular-nums">{h?.good}<span className="text-muted">/{h?.total}</span></td>
+                        <td className="text-right font-mono text-[12.5px] tabular-nums">{brand && !brand.nibiru ? "—" : fmtEur(d26.fee + d26.inKind)}</td>
+                        <td className="text-right font-mono text-[12.5px] tabular-nums">{h?.total ? <>{h.good}<span className="text-muted">/{h.total}</span></> : "—"}</td>
                         <td className="text-right font-mono text-[12.5px] tabular-nums">{fmtNum(stand)}</td>
                       </>
                     ) : (
-                      <td colSpan={6} className="text-muted">{d27 && <TierBadge tier={d27.tier} className="mr-2" />}{d27 ? `${d27.title}, ${fmtEur(d27.fee)}` : "No deal yet. Start one from the partner page."}</td>
+                      brand ? <><td colSpan={5} className="text-muted">No deal</td><td className="text-right">{fmtNum(stand)}</td></> : <td colSpan={6} className="text-muted">{d27 && <TierBadge tier={d27.tier} className="mr-2" />}{d27 ? `${d27.title}, ${fmtEur(d27.fee)}` : "No deal yet. Start one from the partner page."}</td>
                     )}
                     <td className="pr-4">
-                      {h && h.total > 0 ? <PacePill status={h.status} label={d26?.status === "completed" ? "Completed" : PACE_LABEL[h.status]} /> : d27 ? <Pill tone="accent">2027 {d27.status}</Pill> : <Pill>No deal</Pill>}
+                      {brand ? <PacePill status={livePace[brand.health]} /> : h && h.total > 0 ? <PacePill status={h.status} label={d26?.status === "completed" ? "Completed" : PACE_LABEL[h.status]} /> : d27 ? <Pill tone="accent">2027 {d27.status}</Pill> : <Pill>No deal</Pill>}
                     </td>
                   </tr>
                 );

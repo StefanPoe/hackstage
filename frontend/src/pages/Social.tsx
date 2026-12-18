@@ -1,3 +1,7 @@
+import { useChannels } from "../data/useChannels";
+import { publicDemo } from "../data/backend";
+import type { EventChannel, SocialCapture } from "../types/contracts";
+import { MediaImage } from "../components/MediaImage";
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Camera, ChevronRight, Eye, Heart, Info, Plus } from "lucide-react";
@@ -27,7 +31,15 @@ type Tab = "summary" | "accounts" | "posts" | "setup";
 export function Social() {
   const { deals, partner } = useStore();
   const [tab, setTab] = useState<Tab>("summary");
-  const [accounts, setAccounts] = useState<SocialAccount[]>(SOCIAL_ACCOUNTS);
+  const { data, busy, change, error } = useChannels<SocialCapture>("social-captures");
+  if (!data) return <Card>{error || "Loading channels…"}</Card>;
+  const { channels, items } = data;
+  const demo = !channels.length && !items.length;
+  const isRule = (c: EventChannel) => ["location", "hashtag"].includes(c.platform);
+  const accounts = channels.filter(c => !isRule(c));
+  const rules = channels.filter(isRule);
+  const create = (platform: string, identifier: string, display_name = identifier) =>
+    change("", "POST", { platform, identifier, display_name });
 
   const socialGoals = activeDeals(deals).flatMap((d) => d.deliverables.filter((x) => x.kind === "social_mentions").map((x) => ({ d, x, st: pace(x) })));
   const onPace = socialGoals.filter((g) => isGood(g.st)).length;
@@ -41,12 +53,19 @@ export function Social() {
         title="Social media"
         subtitle="Every partner brand seen on social: posts by NIBIRU and festival accounts, plus public posts found by tags, locations and hashtags."
       />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Brand posts by our accounts" value={fmtNum(ownBrandPosts)} note={`On ${accounts.length} accounts`} />
+      {error && <p role="alert">{error}</p>}
+      {demo && <p className="text-sm text-muted">NIBIRU demo · No channels or captures yet.</p>}
+      {demo ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Brand posts by our accounts" value={fmtNum(ownBrandPosts)} note={`On ${SOCIAL_ACCOUNTS.length} accounts`} />
         <Stat label="Public posts showing a brand" value={fmtNum(scraped)} note="Found by tracking rules" />
         <Stat label="Reach of our accounts" value={fmtShort(reach)} note="Views this season" />
         <Stat label="Social goals on pace" value={onPace} unit={`of ${socialGoals.length}`} tone={onPace === socialGoals.length ? "good" : "warn"} note={`${socialGoals.length - onPace} need attention`} />
-      </div>
+      </div> : <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Accounts" value={accounts.length} />
+        <Stat label="Tracking rules" value={rules.length} />
+        <Stat label="Recent captures" value={items.length} note="Latest 500" />
+        <Stat label="Brands found" value={new Set(items.map(i => i.brand_id)).size} />
+      </div>}
 
       <Tabs
         label="Social media views"
@@ -60,7 +79,7 @@ export function Social() {
         ]}
       />
 
-      {tab === "summary" && (
+      {tab === "summary" && demo && (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <Card pad={false}>
             <div className="p-4 sm:p-5"><SectionTitle title="Brands on social" sub="Posts showing each brand this season. Our posts count toward contracts; public posts are a bonus." /></div>
@@ -124,9 +143,11 @@ export function Social() {
         </div>
       )}
 
-      {tab === "accounts" && <Accounts rows={accounts} setRows={setAccounts} />}
-      {tab === "posts" && <Posts />}
-      {tab === "setup" && <Setup />}
+      {tab === "accounts" && <Accounts demo={demo} rows={accounts} busy={busy} change={change}
+        onAdd={a => create(a.platform.toLowerCase(), a.handle, ownerName(a.owner) + " · " + a.handle)} />}
+      {tab === "posts" && demo && <Posts />}
+      {tab === "setup" && <Setup demo={demo} rows={rules} busy={busy} change={change} create={create} />}
+      {!demo && (tab === "summary" || tab === "posts") && <Captures items={items} summary={tab === "summary"} />}
     </div>
   );
 }
@@ -171,25 +192,66 @@ function Thumb({ post, size }: { post: SocialPost; size?: number }) {
   );
 }
 
-function Accounts({ rows, setRows }: { rows: SocialAccount[]; setRows: React.Dispatch<React.SetStateAction<SocialAccount[]>> }) {
-  const { notify } = useStore();
+type ChannelProps = {
+  demo: boolean;
+  rows: EventChannel[];
+  busy: boolean;
+  change: ReturnType<typeof useChannels>["change"];
+};
+
+function ChannelList({ rows, busy, change }: ChannelProps) {
+  if (!rows.length) return <Card>No channels configured here.</Card>;
+  return <Card pad={false}>
+    {rows.map(c => <div key={c.id} className="flex flex-wrap items-center gap-3 border-b border-line p-4 text-sm last:border-0">
+      <Pill>{c.platform}</Pill><strong className="min-w-0 flex-1 truncate">{c.display_name}</strong>
+      <span className="text-muted">{c.status} · {c.items_found} found</span>
+      <Button size="sm" disabled={busy} onClick={() => change("/" + encodeURIComponent(c.id) + "/scan", "POST")}>Scan</Button>
+      <Button size="sm" disabled={busy} onClick={() => {
+        if (confirm("Remove " + c.display_name + "?")) void change("/" + encodeURIComponent(c.id), "DELETE");
+      }}>Remove</Button>
+    </div>)}
+  </Card>;
+}
+
+function Captures({ items, summary }: { items: SocialCapture[]; summary: boolean }) {
+  const { partner } = useStore();
+  if (!items.length) return <Card>No posts captured yet.</Card>;
+  const totals = new Map<string, number>();
+  for (const i of items) totals.set(i.brand_id, (totals.get(i.brand_id) ?? 0) + 1);
+  return <div className={cx("grid gap-6", summary && "xl:grid-cols-2")}>
+    {summary && <Card>
+      <SectionTitle title="Brands on social" />
+      {Array.from(totals, ([id, count]) => <Link key={id} to={"/partners/" + encodeURIComponent(id)} className="flex items-center gap-3 border-b border-line py-3 text-sm">
+        <BrandMark partner={partner(id)} size={28} /><span className="flex-1">{partner(id).name}</span>{count}<ChevronRight size={14} />
+      </Link>)}
+    </Card>}
+    <Card>
+      <SectionTitle title="Recent posts" />
+      {(summary ? items.slice(0, 8) : items).map(i => <article key={i.id} className="flex items-center gap-4 border-b border-line py-3 text-sm">
+        {i.screenshot_url && <MediaImage url={i.screenshot_url} alt="Post proof" className="size-16 rounded-lg object-cover" />}
+        <div className="min-w-0 flex-1"><strong>{i.author_handle} · {i.platform}</strong>
+          <p className="line-clamp-2 break-words">{i.caption}</p>
+          <p className="text-xs text-muted">{i.brand_name} · {Math.round(i.confidence * 100)}% · {new Date(i.captured_at).toLocaleString()}</p>
+        </div>
+        {i.post_url && /^https?:\/\//i.test(i.post_url) && <a href={i.post_url} target="_blank" rel="noreferrer">View post</a>}
+      </article>)}
+    </Card>
+  </div>;
+}
+
+function Accounts({ onAdd, ...props }: ChannelProps & { onAdd: (a: SocialAccount) => Promise<boolean> }) {
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const rows = SOCIAL_ACCOUNTS;
   const groups = ACCOUNT_OWNERS.map((o) => o.id).filter((id) => rows.some((r) => r.owner === id));
-  const add = (a: SocialAccount) => {
-    setRows((r) => [...r, a]);
-    setAdding(false);
-    setOpen(a.id);
-    notify(`Connected ${a.handle} (${a.platform})`);
-  };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <p className="flex-1 text-[12.5px] text-muted">Click an account to see its branded posts and the screenshot saved for each one.</p>
-        <Count n={rows.length} label="accounts" />
-        <Button variant="primary" size="sm" onClick={() => setAdding(true)}><Plus /> Add account</Button>
+        <p className="flex-1 text-[12.5px] text-muted">Connect a channel to track its posts.</p>
+        <Count n={props.demo ? rows.length : props.rows.length} label="accounts" />
+        <Button variant="primary" size="sm" disabled={publicDemo || props.busy} onClick={() => setAdding(true)}><Plus /> Add account</Button>
       </div>
-      <Card pad={false} className="overflow-x-auto">
+      {props.demo ? <Card pad={false} className="overflow-x-auto">
         <table className="w-full min-w-[820px] border-separate border-spacing-0 text-left text-[13px]">
           <thead>
             <tr className="text-[12px] text-muted [&>th]:border-b [&>th]:border-line [&>th]:bg-surface-2/60 [&>th]:px-3 [&>th]:py-2 [&>th]:font-normal">
@@ -202,18 +264,18 @@ function Accounts({ rows, setRows }: { rows: SocialAccount[]; setRows: React.Dis
             ))}
           </tbody>
         </table>
-      </Card>
-      <AddAccount open={adding} onClose={() => setAdding(false)} onAdd={add} taken={rows} />
+      </Card> : <ChannelList {...props} />}
+      <AddAccount open={adding} onClose={() => setAdding(false)} onAdd={async a => { if (await onAdd(a)) setAdding(false); }} taken={props.rows} />
     </div>
   );
 }
 
-function AddAccount({ open, onClose, onAdd, taken }: { open: boolean; onClose: () => void; onAdd: (a: SocialAccount) => void; taken: SocialAccount[] }) {
+function AddAccount({ open, onClose, onAdd, taken }: { open: boolean; onClose: () => void; onAdd: (a: SocialAccount) => void; taken: EventChannel[] }) {
   const [platform, setPlatform] = useState<Platform>("Instagram");
   const [owner, setOwner] = useState("nibiru");
   const [handle, setHandle] = useState("");
   const clean = handle.trim() ? (platform === "Facebook" || platform === "YouTube" || handle.trim().startsWith("@") ? handle.trim() : `@${handle.trim()}`) : "";
-  const dup = taken.some((t) => t.platform === platform && t.handle.toLowerCase() === clean.toLowerCase());
+  const dup = taken.some((t) => t.platform === platform.toLowerCase() && t.identifier.toLowerCase() === clean.toLowerCase());
   const submit = () => {
     if (!clean || dup) return;
     onAdd({ id: `acc-${Date.now()}`, platform, handle: clean, owner, followers: 0, posts: 0, brandPosts: 0, reach: 0, status: "Connected" });
@@ -227,12 +289,12 @@ function AddAccount({ open, onClose, onAdd, taken }: { open: boolean; onClose: (
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={submit} disabled={!clean || dup}><Plus /> Connect account</Button></>}
     >
       <div className="flex flex-col gap-4">
-        <Field label="Platform">{(id) => <Select id={id} value={platform} onChange={(v) => setPlatform(v as Platform)} options={(["Instagram", "TikTok", "Facebook", "YouTube"] as Platform[]).map((p) => ({ value: p, label: p }))} />}</Field>
+        <Field label="Platform">{(id) => <Select id={id} value={platform} onChange={(v) => setPlatform(v as Platform)} options={(["Instagram", "TikTok", "YouTube"] as Platform[]).map((p) => ({ value: p, label: p }))} />}</Field>
         <Field label="Account" hint={dup ? "This account is already on the list." : platform === "Facebook" || platform === "YouTube" ? "Page or channel name" : "The @handle"}>
           {(id) => <input id={id} value={handle} onChange={(e) => setHandle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} placeholder={platform === "Facebook" ? "NIBIRU Costinești" : platform === "YouTube" ? "NIBIRU Live" : "@account"} className={inputCls} />}
         </Field>
         <Field label="Belongs to">{(id) => <Select id={id} value={owner} onChange={setOwner} options={ACCOUNT_OWNERS.map((o) => ({ value: o.id, label: o.name }))} />}</Field>
-        <p className="text-[12px] text-muted">An admin of the account logs in once to allow read access. After that, every new post is checked for partner brands and a screenshot is saved as proof.</p>
+        <p className="text-[12px] text-muted">Scanning uses the configured backend provider.</p>
       </div>
     </Modal>
   );
@@ -450,22 +512,19 @@ function Posts() {
   );
 }
 
-function Setup() {
-  const { notify } = useStore();
-  const [rules, setRules] = useState<TrackRule[]>(TRACK_RULES);
+function Setup({ create, ...props }: ChannelProps & { create: (platform: string, identifier: string) => Promise<boolean> }) {
+  const rules = TRACK_RULES;
   const [kind, setKind] = useState<TrackRule["kind"]>("hashtag");
   const [value, setValue] = useState("");
-  const add = () => {
+  const add = async () => {
     const v = value.trim();
-    if (!v) return;
-    const val = kind === "hashtag" && !v.startsWith("#") ? `#${v}` : kind === "tag" && !v.startsWith("@") ? `@${v}` : v;
-    setRules((r) => [{ id: `r${Date.now()}`, kind, value: val, platforms: ["Instagram", "TikTok"], found: 0, on: true }, ...r]);
-    setValue("");
-    notify(`Now tracking ${val}`);
+    if (!v || props.busy) return;
+    const val = kind === "hashtag" && !v.startsWith("#") ? "#" + v : v;
+    if (await create(kind, val)) setValue("");
   };
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-      <Card pad={false}>
+      {props.demo ? <Card pad={false}>
         <div className="p-4 sm:p-5"><SectionTitle title="What we look for" sub="Public posts matching a rule are scanned for partner logos and products." /></div>
         <ul className="flex flex-col border-t border-line">
           {rules.map((r) => (
@@ -479,7 +538,7 @@ function Setup() {
                 role="switch"
                 aria-checked={r.on}
                 aria-label={`Track ${r.value}`}
-                onClick={() => setRules((rs) => rs.map((x) => (x.id === r.id ? { ...x, on: !x.on } : x)))}
+                disabled
                 className={cx("relative h-5 w-9 shrink-0 rounded-full transition-colors", r.on ? "bg-ink" : "bg-ink/15")}
               >
                 <span className={cx("absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-bg shadow transition-transform duration-150", r.on && "translate-x-4")} />
@@ -487,12 +546,12 @@ function Setup() {
             </li>
           ))}
         </ul>
-      </Card>
+      </Card> : <ChannelList {...props} />}
       <Card className="flex flex-col gap-3 self-start">
-        <SectionTitle title="Add a rule" sub="For example a festival hashtag, a place or an account people tag." />
-        <Select ariaLabel="Rule type" value={kind} onChange={(v) => setKind(v as TrackRule["kind"])} options={[{ value: "hashtag", label: "Hashtag" }, { value: "location", label: "Location" }, { value: "tag", label: "Tagged account" }]} />
+        <SectionTitle title="Add a rule" sub="For example a festival hashtag, or a place." />
+        <Select ariaLabel="Rule type" value={kind} onChange={(v) => setKind(v as TrackRule["kind"])} options={[{ value: "hashtag", label: "Hashtag" }, { value: "location", label: "Location" }]} />
         <input value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder={kind === "hashtag" ? "#stardust2026" : kind === "location" ? "Place name" : "@account"} aria-label="Rule value" className={inputCls} />
-        <Button variant="primary" onClick={add} disabled={!value.trim()}><Plus /> Add rule</Button>
+        <Button variant="primary" onClick={add} disabled={publicDemo || props.busy || !value.trim()}><Plus /> Add rule</Button>
         <p className="text-[12px] text-muted">Only public posts are read. Found posts under 80% sure go to Review before they count.</p>
       </Card>
     </div>

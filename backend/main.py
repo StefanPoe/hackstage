@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager, closing
 from datetime import datetime, timezone
+import asyncio
 import os
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -208,15 +209,26 @@ async def dashboard_summary() -> DashboardSummary:
     )
 
 
+@app.websocket("/ws/live")
 @app.websocket("/ws/events")
 async def websocket_events(websocket: WebSocket) -> None:
     try:
         await broadcaster.connect(websocket)
         while True:
-            data = await websocket.receive_text()
+            if websocket.url.path == "/ws/live":
+                try:
+                    data = await asyncio.wait_for(websocket.receive_text(), timeout=2)
+                except asyncio.TimeoutError:
+                    # Sample once per interval, never buffer video frames or per-frame events.
+                    await asyncio.wait_for(websocket.send_json({
+                        "type": "cv.telemetry", "payload": {"sources": stream_worker.live_snapshot()},
+                    }), timeout=5)
+                    continue
+            else:
+                data = await websocket.receive_text()
             if data == "ping":
                 await websocket.send_json({"type": "pong"})
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, asyncio.TimeoutError):
         pass
     finally:
         broadcaster.disconnect(websocket)

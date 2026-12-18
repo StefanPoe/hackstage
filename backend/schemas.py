@@ -106,7 +106,32 @@ class ContractObligationInput(BaseModel):
     unit: str
 
 
+class DealTerms(BaseModel):
+    # Commercial terms only. Measured values always come from detections.
+    model_config = {"extra": "allow"}
+    id: str = Field(pattern=r"^[a-zA-Z0-9_-]+$", max_length=128)
+    title: str
+    season: int
+    tier: Literal["platinum", "gold", "silver", "bronze"]
+    status: Literal["lead", "proposal", "negotiation", "signed", "active", "completed", "lost"]
+    fee: float = Field(ge=0)
+    inKind: float = Field(ge=0)
+    events: Literal["season"] | list[str]
+    deliverables: list[dict[str, Any]]
+    payments: list[dict[str, Any]]
+    activity: list[dict[str, Any]]
+    documents: list[dict[str, Any]]
+
+
+class Portfolio(BaseModel):
+    category: str
+    since: int
+    contact: dict[str, str]
+    deals: list[DealTerms] = Field(max_length=100)
+
+
 class BrandCreate(BaseModel):
+    nibiru: Optional[Portfolio] = None
     name: str = Field(min_length=1, max_length=120)
     tier: str = "partner"
     keywords: list[str] = Field(default_factory=list)
@@ -116,6 +141,7 @@ class BrandCreate(BaseModel):
 
 
 class BrandUpdate(BaseModel):
+    nibiru: Optional[Portfolio] = None
     name: Optional[str] = None
     tier: Optional[str] = None
     keywords: Optional[list[str]] = None
@@ -141,6 +167,11 @@ class BrandProgress(BaseModel):
     health: BrandHealth = "on_track"
     obligations: list[ContractObligation] = Field(default_factory=list)
     kpi_breakdown: Optional[dict[str, Any]] = None
+
+
+class OrganizerBrand(BrandProgress):
+    # This field must never be serialized by BrandMiniDash or event broadcasts.
+    nibiru: Optional[Portfolio] = None
 
 
 class FeedbackEntry(BaseModel):

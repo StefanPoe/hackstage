@@ -3,10 +3,12 @@ import { useSearchParams } from "react-router-dom";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Eye, Heart, X } from "lucide-react";
 import { useStore } from "../data/store";
+import { MediaImage } from "../components/MediaImage";
+import { request } from "../data/backend";
 import { CAMERAS } from "../data/mock";
 import type { SocialPost } from "../data/media";
 import { fmtShort, PlatformBadge, SOURCE_LABEL } from "./Social";
-import { activeDeals, assetById, fmtDate, zoneById } from "../lib/kpi";
+import { assetById, fmtDate, zoneById } from "../lib/kpi";
 import { BrandMark, cx, Empty, Frame, PageHeader, Stat } from "../components/ui";
 
 /** How far (px) a card has to be dragged before letting go counts as an answer. */
@@ -37,7 +39,7 @@ const brandOf = (it: Item) => (it.source === "camera" ? it.det.guessPartnerId : 
  * Swipe or drag right (or press →) = yes, it is that brand. Left (or ←) = no.
  */
 export function Review() {
-  const { review, pendingPosts, reviewed, partner, resolveReview, resolvePost, deals, notify } = useStore();
+  const { review, pendingPosts, reviewed, partner, resolveReview, resolvePost, partners, notify, live, demo, saving } = useStore();
   const [params, setParams] = useSearchParams();
   const source: Source = params.get("source") === "camera" ? "camera" : params.get("source") === "social" ? "social" : "all";
   const cams = useMemo<Item[]>(() => review.map((det) => ({ id: det.id, source: "camera", det })), [review]);
@@ -49,6 +51,8 @@ export function Review() {
   const [leaving, setLeaving] = useState<Dir | null>(null);
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
 
+  const swipeTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(swipeTimer.current), []);
   const item = queue[0];
   const accuracy = Math.round((reviewed.accepted / Math.max(1, reviewed.accepted + reviewed.rejected)) * 100);
   const reduceMotion = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -56,17 +60,17 @@ export function Review() {
   /** Throw the top card off screen, then record the answer. */
   const swipe = useCallback(
     (dir: Dir) => {
-      if (!item || leaving) return;
+      if (!item || leaving || saving) return;
       setLeaving(dir);
       setOther(false);
-      window.setTimeout(() => {
-        if (item.source === "camera") resolveReview(item.id, dir === "right" ? "yes" : "no");
+      swipeTimer.current = window.setTimeout(async () => {
+        if (item.source === "camera") await resolveReview(item.id, dir === "right" ? "yes" : "no");
         else resolvePost(item.id, dir === "right" ? "yes" : "no");
         setLeaving(null);
         setDrag({ x: 0, y: 0, active: false });
       }, reduceMotion ? 0 : FLY_MS);
     },
-    [item, leaving, resolveReview, resolvePost, reduceMotion],
+    [item, leaving, saving, resolveReview, resolvePost, reduceMotion],
   );
 
   useEffect(() => {
@@ -116,7 +120,7 @@ export function Review() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Stat label="Waiting" value={cams.length + posts.length} note={`${cams.length} from cameras, ${posts.length} social posts`} />
         <Stat label="AI was right" value={`${accuracy}%`} note={`${reviewed.accepted + reviewed.rejected} answers so far`} />
-        <Stat label="Learned this season" value="12" note="Logo variants and look-alikes" />
+        <Stat label="Learned this season" value={demo ? 12 : (live.snapshot?.learning?.templates_learned ?? 0) + (live.snapshot?.learning?.positive_keywords_learned ?? 0) + (live.snapshot?.learning?.negative_rules_learned ?? 0)} note="Logo variants and look-alikes" />
       </div>
 
       <div role="tablist" aria-label="What to review" className="flex self-start rounded-md border border-line bg-surface-2 p-0.5">
@@ -180,10 +184,14 @@ export function Review() {
             </button>
             {other && (
               <div className="flex flex-wrap justify-center gap-2">
-                {activeDeals(deals).filter((d) => d.partnerId !== p.id).map((d) => {
-                  const q = partner(d.partnerId);
+                {partners.filter(q => q.id !== p.id).map(q => {
                   return (
-                    <button key={d.id} type="button" onClick={() => { if (item.source === "camera") resolveReview(item.id, q.id); else resolvePost(item.id, "yes"); setOther(false); notify(`Counted for ${q.name}`); }} className="flex items-center gap-2 rounded-full border border-ink/[0.12] px-3 py-1.5 text-[13.5px] hover:border-accent">
+                    <button key={q.id} type="button" disabled={saving} onClick={async () => {
+                      if (item.source === "camera" && !await resolveReview(item.id, q.id)) return;
+                      if (item.source === "social") resolvePost(item.id, "yes");
+                      setOther(false);
+                      notify("Counted for " + q.name);
+                    }} className="flex items-center gap-2 rounded-full border border-ink/[0.12] px-3 py-1.5 text-[13.5px] hover:border-accent">
                       <BrandMark partner={q} size={20} /> {q.name}
                     </button>
                   );
@@ -196,6 +204,17 @@ export function Review() {
           </div>
         </div>
       )}
+      {!demo && <details className="rounded-xl border border-line bg-surface p-4 text-sm">
+        <summary className="cursor-pointer">Negative rules ({live.snapshot?.rules.length})</summary>
+        {live.snapshot?.rules.map(rule => <div key={rule.id} className="flex items-center gap-4 border-t border-line py-3">
+          <span>{rule.brand_name ?? partner(rule.brand_id).name} · {rule.rule_type === "negative_keyword" ? "Keyword" : "Image hash"}</span>
+          <span className="flex-1 break-all text-muted">{rule.value}</span>
+          <button onClick={async () => {
+            try { await request("/api/learning/rules/" + encodeURIComponent(rule.id), "DELETE"); await live.refresh(); }
+            catch { notify("Could not remove rule"); }
+          }}>Remove</button>
+        </div>)}
+      </details>}
     </div>
   );
 }
@@ -238,15 +257,17 @@ function CameraCard({ item, dim }: { item: Detection; dim?: boolean }) {
   const p = partner(item.guessPartnerId);
   return (
     <div className={cx("flex flex-col gap-4 rounded-3xl border border-ink/[0.06] bg-surface p-4 shadow-lift", dim && "pointer-events-none")}>
-      <Frame hue={item.hue + 200} label={`${cam?.name} · ${item.at}`} className="rounded-2xl" />
+      {item.detection ? <div className="grid aspect-video place-items-center overflow-hidden rounded-2xl bg-surface-2">
+        <MediaImage url={item.detection.crop_url || item.detection.evidence_url} alt={item.detection.matched_text || "Evidence unavailable"} className="h-full w-full object-contain" />
+      </div> : <Frame hue={item.hue + 200} label={`${cam?.name} · ${item.at}`} className="rounded-2xl" />}
       <div className={cx("flex flex-col gap-1 px-1 pb-1", dim && "opacity-0")}>
         <span className="text-[13px] text-muted">
-          Camera · {item.kind === "stand_visitors" ? "visitor at a stand" : "logo sighting"} · AI is {Math.round(item.confidence * 100)}% sure
+          {item.detection ? item.detection.kind.replaceAll("_", " ") : item.kind === "stand_visitors" ? "Camera · visitor at a stand" : "Camera · logo sighting"} · AI is {Math.round(item.confidence * 100)}% sure
         </span>
         <h2 className="flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-[-0.02em]">
           Is this <BrandMark partner={p} size={34} /> {p.name}?
         </h2>
-        <span className="text-[13.5px] text-muted">{zoneById(cam?.zoneId)?.name} · {assetById(cam?.assetId)?.name}</span>
+        <span className="text-[13.5px] text-muted">{item.detection ? [item.detection.source_name, item.detection.method, item.at].join(" · ") : <>{zoneById(cam?.zoneId)?.name} · {assetById(cam?.assetId)?.name}</>}</span>
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ShieldCheck } from "lucide-react";
+import { measured, metrics as metricName } from "../data/backend";
+import { livePace } from "../lib/kpi";
 import { useStore } from "../data/store";
 import { CAMERAS, CHANNELS, HOURS, TODAY_HOURLY, ZONES } from "../data/mock";
 import type { Deal, Deliverable, KpiKind } from "../data/types";
@@ -39,18 +41,18 @@ function rowsFor(deals: Deal[], scope: Scope, kind?: KpiKind): Row[] {
 }
 
 export function Overview() {
-  const { scope, setScope } = useStore();
+  const { scope, setScope, live, demo } = useStore();
   const [tab, setTab] = useState<Tab>("summary");
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <ScopePicker value={scope} onChange={setScope} />
+        {demo ? <ScopePicker value={scope} onChange={setScope} /> : <span className="text-sm font-semibold">Partner overview</span>}
         <span className="text-[13.5px] text-muted">
-          {scope === "season" ? `Day ${SEASON_DAY} of ${SEASON_DAYS}. About ${Math.round((SEASON_DAY / SEASON_DAYS) * 100)}% of the season is over.` : scopeNote(scope)}
+          {!demo ? live.snapshot?.summary?.active_feeds + " active feeds" : scope === "season" ? `Day ${SEASON_DAY} of ${SEASON_DAYS}. About ${Math.round((SEASON_DAY / SEASON_DAYS) * 100)}% of the season is over.` : scopeNote(scope)}
         </span>
       </div>
       <Tabs tabs={TABS} value={tab} onChange={setTab} label="Overview views" />
-      {tab === "summary" ? <Summary scope={scope} /> : <KpiBoard scope={scope} kind={tab} />}
+      {!demo ? <PartnerOverview tab={tab} /> : tab === "summary" ? <Summary scope={scope} /> : <KpiBoard scope={scope} kind={tab} />}
     </div>
   );
 }
@@ -296,4 +298,59 @@ function KpiBoard({ scope, kind }: { scope: Scope; kind: KpiKind }) {
       </div>
     </div>
   );
+}
+
+function PartnerOverview({ tab }: { tab: Tab }) {
+  const { live, partner } = useStore();
+  const { brands, summary } = live.snapshot!;
+  const total = (kind: KpiKind) => brands.reduce((n, b) => n + measured(b, kind), 0);
+  const visitors = total("stand_visitors");
+  const entered = brands.reduce((n, b) => n + (b.kpi_breakdown?.stand_visitors.total_entered ?? 0), 0);
+  const dwell = brands.reduce((n, b) => {
+    const stand = b.kpi_breakdown?.stand_visitors;
+    return n + (stand ? stand.avg_dwell_sec * stand.total_entered : 0);
+  }, 0);
+  const columns = tab === "summary" ? MAIN_KPIS : [tab];
+  const healthy = brands.filter(b => isGood(livePace[b.health])).length;
+  return <>
+    <PageHeader title={healthy + " of " + brands.length + " partners on pace or complete"}
+      subtitle={live.alerts.length + " open alerts · " + (summary?.pending_reviews_count ?? 0) + " detections waiting for review"} />
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Stat label="Stand visitors" value={fmtNum(visitors)} note="Counted by stand cameras" to="/stands" />
+      <Stat label="Average time at a stand" value={entered ? (dwell / entered).toFixed(1) + " s" : "—"} note={fmtNum(entered) + " entries"} />
+      <Stat label="Logo on camera" value={fmtValue(total("logo_screentime"), "s")} note={fmtNum(total("shoutouts")) + " stage shoutouts"} to="/stages" />
+      <Stat label="Social mentions" value={fmtNum(total("social_mentions"))} note={(summary?.monitored_channels ?? 0) + " monitored channels"} to="/social" />
+    </div>
+    <Card>
+      <SectionTitle title={tab === "summary" ? "Every partner goal at a glance" : KIND_LABEL[tab]}
+        sub="Measured results and contract targets" />
+      <div className="mt-4 max-h-80 overflow-auto">
+        <table className="w-full min-w-[560px] text-left text-[13px]">
+          <thead className="sticky top-0 bg-surface text-muted">
+            <tr><th>Partner</th>{columns.map(k => <th key={k}>{KIND_LABEL[k]}</th>)}<th>Status</th></tr>
+          </thead>
+          <tbody>{brands.map(b => {
+            const p = partner(b.id);
+            return <tr key={b.id} className="border-t border-line [&>td]:py-3 [&>td]:pr-4">
+              <td><Link to={"/partners/" + p.id} className="flex items-center gap-2 font-medium hover:underline">
+                <BrandMark partner={p} size={24} /> {p.name}
+              </Link></td>
+              {columns.map(k => {
+                const target = b.obligations.filter(ob => ob.metric_kind === metricName[k]).reduce((n, ob) => n + ob.target_value, 0);
+                const value = measured(b, k);
+                const unit = k === "logo_screentime" ? "s" : "";
+                return <td key={k} className="tabular-nums">
+                  {fmtValue(value, unit)}{target > 0 && " / " + fmtValue(target, unit)}
+                  {target > 0 && <PaceBar value={pct(value, target)} status={livePace[b.health]} label={KIND_LABEL[k]} height={3} />}
+                  {tab === "stand_visitors" && <div className="text-xs text-muted">{b.kpi_breakdown?.stand_visitors.avg_dwell_sec ?? 0} s average dwell</div>}
+                </td>;
+              })}
+              <td><PacePill status={livePace[b.health]} /></td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+    </Card>
+    {tab === "summary" && <PromenadeSection />}
+  </>;
 }

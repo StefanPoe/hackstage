@@ -13,7 +13,7 @@ import { AddCameraModal, PilotQuotaMeter, QuotaBanner } from "../components/Came
 import { useLiveCameras } from "../hooks/useLiveCameras";
 
 export function Live() {
-  const { deals, partner, notify, queueCount } = useStore();
+  const { deals, partner, notify, queueCount, demo, live: backend } = useStore();
   const { isSponsor } = useAuth();
   const {
     sources,
@@ -39,7 +39,8 @@ export function Live() {
   const activeBackendStands = liveBackendStands.filter((s) => s.state === "live");
 
   // Demo simulated stand cameras for unassigned NIBIRU stands
-  const standCams = CAMERAS.filter((c) => ASSETS.find((a) => a.id === c.assetId)?.kind === "stand");
+  const simulated = demo && !liveBackendStands.length;
+  const standCams = (simulated ? CAMERAS : []).filter((c) => ASSETS.find((a) => a.id === c.assetId)?.kind === "stand");
   const live = standCams.filter((c) => c.live || restarting.includes(c.id));
   const off = standCams.filter((c) => !c.live && !restarting.includes(c.id));
   const owners = (assetId?: string) =>
@@ -69,9 +70,9 @@ export function Live() {
         },
         {},
       ),
-  ).sort((a, b) => b.people / b.capacity - a.people / a.capacity);
+  ).sort((a, b) => simulated ? b.people / b.capacity - a.people / a.capacity : b.people - a.people);
   const counts = { Packed: 0, Busy: 0, Quiet: 0 } as Record<string, number>;
-  brands.forEach((b) => counts[level((b.people / b.capacity) * 100).label]++);
+  if (simulated) brands.forEach((b) => counts[level((b.people / b.capacity) * 100).label]++);
   const atStands = stands.reduce((n, r) => n + r.people, 0);
 
   const handleOpenAdd = () => {
@@ -111,17 +112,17 @@ export function Live() {
           tone={off.length ? "warn" : "good"}
           note={
             liveBackendStands.length > 0
-              ? `${activeBackendStands.length} live backend · ${live.length} simulated`
+              ? `${activeBackendStands.length} live stand feeds`
               : off.length
                 ? `${off.length} offline`
-                : "All streaming"
+                : simulated ? "All streaming" : "No stand feeds"
           }
         />
         <Stat label="People at stands now" value={fmtNum(atStands)} note={`At ${stands.length} stands and pitches`} />
         <Stat
-          label="Stopped to interact, last hour"
-          value={fmtNum(Math.round(atStands * 1.9))}
-          note="Stayed 5 s or more at a stand"
+          label={simulated ? "Stopped to interact, last hour" : "Counted visitors"}
+          value={fmtNum(simulated ? Math.round(atStands * 1.9) : backend.readings.filter(s => s.role === "stand").reduce((n, r) => n + r.counted_visitors, 0))}
+          note={simulated ? "Stayed 5 s or more at a stand" : "Current camera sessions"}
         />
         <Stat label="Waiting for review" value={queueCount} to="/review" note="Camera detections and social posts" />
       </div>
@@ -207,7 +208,7 @@ export function Live() {
             </div>
           )}
 
-          <div className="flex flex-col gap-4">
+          {simulated && <div className="flex flex-col gap-4">
             <SectionTitle
               title="Simulated venue stand cameras"
               sub="Demo NIBIRU stand views for unassigned pitches. Boxes are people the camera counts at the stand."
@@ -263,7 +264,7 @@ export function Live() {
                 </ul>
               </Card>
             )}
-          </div>
+          </div>}
         </div>
 
         <Card className="flex flex-col gap-3 xl:sticky xl:top-24 xl:max-h-[calc(100vh-8rem)] xl:self-start">
@@ -281,7 +282,7 @@ export function Live() {
               options={[{ value: "all", label: "All areas" }, ...areas.map((a) => ({ value: a, label: a }))]}
             />
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted">
+          {simulated && <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted">
             {(["Packed", "Busy", "Quiet"] as const).map((l) => (
               <span key={l} className="inline-flex items-center gap-1.5">
                 <span
@@ -291,10 +292,10 @@ export function Live() {
                 <span>{l}</span> <span className="font-semibold text-ink tabular-nums">{counts[l]}</span>
               </span>
             ))}
-          </div>
+          </div>}
           <ul className="-mx-2 flex flex-col overflow-y-auto">
             {brands.map((b) => {
-              const pct = Math.round((b.people / b.capacity) * 100);
+              const pct = b.capacity ? Math.round((b.people / b.capacity) * 100) : null;
               const p = partner(b.partnerId);
               const where = [...new Set(b.stands.map((r) => r.area))].join(", ");
               return (
@@ -303,7 +304,7 @@ export function Live() {
                     to={`/partners/${b.partnerId}`}
                     className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-ink/[0.04] focus-visible:bg-ink/[0.04]"
                   >
-                    <Gauge pct={pct} />
+                    {pct !== null && <Gauge pct={pct} />}
                     <BrandMark partner={p} size={24} />
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-[13.5px] font-semibold">{p.name}</span>
@@ -313,11 +314,11 @@ export function Live() {
                     </div>
                     <span
                       className="w-[56px] shrink-0 text-right text-[12px] text-muted tabular-nums"
-                      title={`${b.people} people, comfortable for ${b.capacity}`}
+                      title={b.people + " people"}
                     >
                       <span className="font-semibold text-ink">{b.people}</span>
                       {b.trend > 0 ? " ↑" : b.trend < 0 ? " ↓" : ""}
-                      <br />/ {b.capacity}
+                      {b.capacity ? <><br />/ {b.capacity}</> : " now"}
                     </span>
                   </Link>
                 </li>

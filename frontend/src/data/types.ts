@@ -52,6 +52,8 @@ export interface Asset {
 }
 
 export interface Partner {
+  artworkId?: string;
+  logo?: string | null;
   id: Id;
   name: string;
   category: string;
@@ -62,6 +64,7 @@ export interface Partner {
 }
 
 export interface Deliverable {
+  health?: import("../types/contracts").BrandHealth;
   id: Id;
   kind: DeliverableKind;
   label: string;
@@ -88,6 +91,7 @@ export interface ActivityItem {
 }
 
 export interface Deal {
+  health?: import("../types/contracts").BrandHealth;
   id: Id;
   partnerId: Id;
   season: number;
@@ -117,6 +121,7 @@ export interface Camera {
 }
 
 export interface ReviewItem {
+  detection?: import("../types/contracts").PendingReview;
   id: Id;
   cameraId: Id;
   guessPartnerId: Id;

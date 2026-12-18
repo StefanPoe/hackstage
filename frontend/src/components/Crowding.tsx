@@ -1,6 +1,8 @@
-// How full each stand is right now (demo numbers that drift like a live count),
+// Current stand occupancy from camera telemetry, with simulated values on an empty database,
 // shared by the Live page and the partner Cameras tab, plus the small radial gauge.
 import { useEffect, useState } from "react";
+import { useStore } from "../data/store";
+import { isRemoteLiveStream } from "./RemoteStreamPreview";
 import { ASSETS } from "../data/mock";
 import { ACTIVATIONS } from "../data/promenade";
 import type { Deal } from "../data/types";
@@ -34,10 +36,14 @@ function initial(deals: Deal[]): StandRow[] {
   });
 }
 
-/** Every stand with its live crowd. Numbers drift a little every few seconds. */
+/** Only demo stands have configured capacities. */
 export function useStandCrowding(deals: Deal[]) {
+  const { live, demo } = useStore();
+  const feeds = live.readings.filter(s => s.role === "stand");
+  const simulate = demo && !feeds.length && !live.snapshot?.sources.some(s => s.role !== "stage" && isRemoteLiveStream(s));
   const [stands, setStands] = useState<StandRow[]>(() => initial(deals));
   useEffect(() => {
+    if (!simulate) return;
     let tick = 0;
     const t = window.setInterval(() => {
       tick++;
@@ -50,8 +56,13 @@ export function useStandCrowding(deals: Deal[]) {
       }));
     }, 3000);
     return () => window.clearInterval(t);
-  }, []);
-  return stands;
+  }, [simulate]);
+  if (simulate) return stands;
+  // No capacity is configured for remote cameras. Show the measured count alone.
+  return feeds.filter(s => s.connected).map((s): StandRow => ({
+    id: s.source_id, name: s.source_name ?? s.source_id, area: s.source_name ?? "Stand",
+    partnerId: s.brand_id ?? undefined, people: s.inside_perimeter, capacity: 0, trend: s.trend ?? 0,
+  }));
 }
 
 /** All of one brand's stands added together. */

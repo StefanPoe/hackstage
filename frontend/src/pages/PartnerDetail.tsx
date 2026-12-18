@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Cctv, CheckCircle2, Circle, Download, ExternalLink, Mail, MapPin, Radio, Send, Webcam } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Cctv, CheckCircle2, Circle, ExternalLink, Mail, MapPin, Radio, Send, Webcam } from "lucide-react";
 import { useStore } from "../data/store";
 import { useAuth } from "../context/AuthContext";
-import { downloadWithAuth } from "../lib/auth";
+import { LivePerformance, LiveProof, ReportDownloads, useMiniDash } from "../components/PilotReport";
 import { RemoteStreamPreview, isRemoteLiveStream } from "../components/RemoteStreamPreview";
 import type { BrandMiniDash } from "../types/contracts";
 import { CAMERAS, HOURS, TODAY_HOURLY } from "../data/mock";
@@ -22,65 +22,19 @@ import { TIER_LABEL } from "./Partners";
 
 type Tab = "performance" | "cameras" | "contract" | "proof" | "reports" | "contact";
 
-function normalizeBrandKey(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-function matchPartnerByName(partners: Partner[], name?: string | null): Partner | undefined {
-  if (!name) return undefined;
-  const norm = normalizeBrandKey(name);
-  if (norm.includes("bancatransilvania") || norm === "bt") {
-    return partners.find((x) => x.id === "p-bt");
-  }
-  return partners.find((x) => {
-    const pn = normalizeBrandKey(x.name);
-    return pn === norm || pn.includes(norm) || norm.includes(pn);
-  });
-}
-
 export function PartnerDetail() {
   const { id } = useParams();
-  const { partners, deals } = useStore();
+  const navigate = useNavigate();
+  const { partners, deals, live, demo, saving, renamePartner, deletePartner } = useStore();
   const { isSponsor } = useAuth();
-  const [miniDash, setMiniDash] = useState<BrandMiniDash | null>(null);
-  const [loadingMiniDash, setLoadingMiniDash] = useState(false);
-
-  const directPartner = partners.find((x) => x.id === id);
-
-  useEffect(() => {
-    if (!id) return;
-    let cancelled = false;
-    if (!directPartner) setLoadingMiniDash(true);
-    fetch(`/api/brands/${encodeURIComponent(id)}/mini-dash`)
-      .then((res) => (res.ok ? (res.json() as Promise<BrandMiniDash>) : null))
-      .then((data) => {
-        if (!cancelled) setMiniDash(data);
-      })
-      .catch(() => {
-        if (!cancelled) setMiniDash(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingMiniDash(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [id, directPartner]);
-
-  const p = directPartner ?? matchPartnerByName(partners, miniDash?.brand.name);
-  const partnerId = p?.id ?? id;
+  const p = partners.find(x => x.id === id);
+  const partnerId = p?.id;
+  const miniDash = useMiniDash(partnerId);
+  const brand = miniDash?.brand ?? live.snapshot?.brands.find(b => b.id === partnerId);
   const [tab, setTab] = useState<Tab>("performance");
   const [scope, setScope] = useState<Scope>("season");
-  const deal = deals.find((d) => d.partnerId === partnerId && d.season === 2026 && (d.status === "active" || d.status === "completed"));
+  const deal = deals.find((d) => d.partnerId === partnerId && d.season === 2026 && (d.status === "active" || d.status === "completed")) ?? (!demo ? deals.find(d => d.partnerId === partnerId) : undefined);
   const otherDeals = deals.filter((d) => d.partnerId === partnerId && d.id !== deal?.id);
-
-  if (!p && loadingMiniDash) {
-    return <Empty title="Loading partner portal..." />;
-  }
-
-  if (!p && miniDash) {
-    return <BackendBrandPortal miniDash={miniDash} isSponsor={isSponsor} />;
-  }
 
   if (!p) return <Empty title="Partner not found" action={!isSponsor ? <Button to="/partners">Back to partners</Button> : undefined} />;
 
@@ -100,29 +54,21 @@ export function PartnerDetail() {
             <BrandMark partner={p} size={56} /> {p.name}
           </span>
         }
-        subtitle={deal ? `${TIER_LABEL[deal.tier]} tier · ${p.category} · partner since ${p.since}` : `${p.category} · no deal this season`}
-        actions={
-          deal ? (
-            <>
-              {!isSponsor && <Button to={`/deals/${deal.id}`}>Open contract</Button>}
-              {miniDash && (
-                <Button
-                  onClick={() =>
-                    void downloadWithAuth(
-                      `/api/status/brands/${encodeURIComponent(miniDash.brand.id)}/report.pdf`,
-                      `${miniDash.brand.name.toLowerCase().replace(/\s+/g, "_")}_report.pdf`,
-                    )
-                  }
-                >
-                  <Download className="h-4 w-4" /> Pilot PDF
-                </Button>
-              )}
-              <Button variant="primary" to={`/report/${deal.id}/${scope}`}><Send className="h-4 w-4" /> Report for {p.name}</Button>
-            </>
-          ) : !isSponsor ? (
-            <Button variant="primary" to={`/deals/new?partner=${p.id}`}>Start a deal</Button>
-          ) : undefined
-        }
+        subtitle={brand ? brand.tier + " · " + brand.contract_completion_pct + "% contract completion" : deal ? TIER_LABEL[deal.tier] + " tier · " + p.category + " · partner since " + p.since : p.category}
+        actions={<>
+          {!isSponsor && !demo && <>
+            <Button disabled={saving} onClick={() => {
+              const name = window.prompt("Partner name", p.name)?.trim();
+              if (name && name !== p.name) void renamePartner(p, name);
+            }}>Edit partner</Button>
+            <Button variant="danger" disabled={saving} onClick={async () => {
+              if (window.confirm("Delete " + p.name + " and all their deals and detections?") && await deletePartner(p.id)) navigate("/partners");
+            }}>Delete partner</Button>
+          </>}
+          {!isSponsor && (deal ? <Button to={"/deals/" + deal.id}>Open contract</Button> : <Button to={"/deals/new?partner=" + p.id}>Start a deal</Button>)}
+          <ReportDownloads id={p.id} />
+          {(deal || brand) && <Button variant="primary" to={"/report/" + (brand?.id ?? deal?.id) + "/" + scope}><Send className="h-4 w-4" /> Report for {p.name}</Button>}
+        </>}
       />
 
       {deal ? (
@@ -149,21 +95,21 @@ export function PartnerDetail() {
             onChange={setTab}
             tabs={[
               { id: "performance", label: "Performance" },
-              { id: "cameras", label: `Cameras (${camerasFor(deal).length + (miniDash?.cctv_sources.filter(isRemoteLiveStream).length ?? 0)})` },
+              { id: "cameras", label: `Cameras (${demo ? camerasFor(deal).length : miniDash?.cctv_sources.length ?? 0})` },
               { id: "contract", label: "What they get" },
               { id: "proof", label: "Proof" },
               { id: "reports", label: "Reports" },
-              { id: "contact", label: "Contact & deals" },
+              ...(!isSponsor ? [{ id: "contact" as const, label: "Contact & deals" }] : []),
             ]}
           />
-          {tab === "performance" && <Performance deal={deal} scope={scope} />}
+          {tab === "performance" && (brand ? <LivePerformance brand={brand} /> : <Performance deal={deal} scope={scope} />)}
           {tab === "cameras" && <PartnerCameras deal={deal} isSponsor={isSponsor} backendSources={miniDash?.cctv_sources ?? []} />}
           {tab === "contract" && <Contract deal={deal} scope={scope} isSponsor={isSponsor} />}
-          {tab === "proof" && <Proof deal={deal} scope={scope} />}
-          {tab === "reports" && <PartnerReports deal={deal} backendBrandId={miniDash?.brand.id} backendBrandName={miniDash?.brand.name} />}
+          {tab === "proof" && (!demo ? <LiveProof dash={miniDash} /> : <Proof deal={deal} scope={scope} />)}
+          {tab === "reports" && <PartnerReports deal={deal} backendBrandId={brand?.id} />}
           {tab === "contact" && <Contact deal={deal} others={otherDeals} isSponsor={isSponsor} />}
         </>
-      ) : (
+      ) : brand ? <><LivePerformance brand={brand} /><LiveProof dash={miniDash} /></> : (
         <Card>
           <SectionTitle title="Deals" />
           <ul className="mt-3 flex flex-col divide-y divide-ink/[0.06]">
@@ -370,44 +316,15 @@ function Proof({ deal, scope }: { deal: Deal; scope: Scope }) {
   );
 }
 
-function PartnerReports({ deal, backendBrandId, backendBrandName }: { deal: Deal; backendBrandId?: string; backendBrandName?: string }) {
+function PartnerReports({ deal, backendBrandId }: { deal: Deal; backendBrandId?: string }) {
   const { sentReports } = useStore();
+  if (backendBrandId) return <Card><SectionTitle title="Pilot report" action={<ReportDownloads id={backendBrandId} />} /></Card>;
   const scopes = ["season", ...new Set(deal.deliverables.map((x) => x.scope).filter((s) => s !== "season"))];
-  const slug = (backendBrandName ?? deal.partnerId).toLowerCase().replace(/[^a-z0-9]+/g, "_");
   return (
     <Card>
       <SectionTitle
         title="Reports for this partner"
         sub="One per festival, plus a season report. Open one to preview, print or send."
-        action={
-          backendBrandId ? (
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                onClick={() =>
-                  void downloadWithAuth(
-                    `/api/status/brands/${encodeURIComponent(backendBrandId)}/report.csv`,
-                    `${slug}_report.csv`,
-                  )
-                }
-              >
-                <Download className="h-3.5 w-3.5" /> CSV
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() =>
-                  void downloadWithAuth(
-                    `/api/status/brands/${encodeURIComponent(backendBrandId)}/report.pdf`,
-                    `${slug}_report.pdf`,
-                  )
-                }
-              >
-                <Download className="h-3.5 w-3.5" /> PDF
-              </Button>
-            </div>
-          ) : undefined
-        }
       />
       <ul className="mt-3 flex flex-col divide-y divide-ink/[0.06]">
         {scopes.map((s) => {
@@ -502,7 +419,7 @@ const CAM_ICON = { stand: Cctv, cctv: Cctv, webcam: Webcam, livestream: Radio } 
 const CAM_KIND = { stand: "Stand camera", cctv: "CCTV", webcam: "Webcam", livestream: "Livestream" } as const;
 
 function PartnerCameras({ deal, isSponsor, backendSources = [] }: { deal: Deal; isSponsor: boolean; backendSources?: BrandMiniDash["cctv_sources"] }) {
-  const { partner, partners, deals } = useStore();
+  const { partner, partners, deals, demo, live: { refresh } } = useStore();
   const stands = useStandCrowding(deals);
   const crowd = brandCrowd(stands, deal.partnerId);
   const standPct = (poiId?: string) => {
@@ -510,10 +427,12 @@ function PartnerCameras({ deal, isSponsor, backendSources = [] }: { deal: Deal; 
     return r ? Math.round((r.people / r.capacity) * 100) : undefined;
   };
   const p = partner(deal.partnerId);
-  const rows = camerasFor(deal);
+  const rows = demo ? camerasFor(deal) : [];
   const liveRemoteSources = backendSources.filter(isRemoteLiveStream);
   const [selId, setSelId] = useState(rows[0]?.id);
   const sel = rows.find((r) => r.id === selId) ?? rows[0];
+  if (!sel && backendSources.length && !liveRemoteSources.length) return <Card>{backendSources.map(src =>
+    <p key={src.id} className="py-2 text-sm">{src.name} · {src.state}</p>)}</Card>;
   if (!sel && liveRemoteSources.length === 0) return <Empty title="No cameras yet">No camera measures anything for {p.name} this season.</Empty>;
   const live = rows.filter((r) => r.live).length + liveRemoteSources.filter((s) => s.state === "live").length;
   const others = sel ? rows.filter((r) => r.id !== sel.id) : [];
@@ -529,6 +448,7 @@ function PartnerCameras({ deal, isSponsor, backendSources = [] }: { deal: Deal; 
                 source={src}
                 brandName={p.name}
                 editablePerimeter={!isSponsor && src.role !== "stage"}
+                onSourceUpdated={() => void refresh()}
               />
               <div className="flex items-center justify-between gap-2 px-1">
                 <span className="truncate text-[14px] font-semibold">{src.name}</span>
@@ -538,7 +458,8 @@ function PartnerCameras({ deal, isSponsor, backendSources = [] }: { deal: Deal; 
           ))}
         </div>
       )}
-      {crowd.stands.length > 0 && (
+      {!demo && !!crowd.stands.length && <Card>{crowd.people} people at the stand now</Card>}
+      {demo && crowd.stands.length > 0 && (
         <Card className="flex flex-wrap items-center gap-x-6 gap-y-4 !py-4">
           <div className="flex min-w-[260px] flex-1 items-center gap-4">
           <Gauge pct={crowd.pct} size={56} />
@@ -635,106 +556,6 @@ function FeaturedCamera({ cam: r, pct, isSponsor }: { cam: CamRow; pct?: number;
           </span>
         )}
       </div>
-    </div>
-  );
-}
-
-/** Fallback live brand portal for backend-seeded sponsor accounts not in the static NIBIRU mock list. */
-function BackendBrandPortal({ miniDash, isSponsor }: { miniDash: BrandMiniDash; isSponsor: boolean }) {
-  const { brand, cctv_sources } = miniDash;
-  const slug = brand.name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-  const remoteStreams = cctv_sources.filter(isRemoteLiveStream);
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        crumbs={isSponsor ? undefined : [{ to: "/partners", label: "Partners" }, { label: brand.name }]}
-        title={brand.name}
-        subtitle={`${brand.tier} tier · ${brand.contract_completion_pct.toFixed(1)}% contract completion · Exposure score ${fmtNum(Math.round(brand.exposure_score))}`}
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              onClick={() =>
-                void downloadWithAuth(
-                  `/api/status/brands/${encodeURIComponent(brand.id)}/report.csv`,
-                  `${slug}_report.csv`,
-                )
-              }
-            >
-              <Download className="h-4 w-4" /> Export CSV
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() =>
-                void downloadWithAuth(
-                  `/api/status/brands/${encodeURIComponent(brand.id)}/report.pdf`,
-                  `${slug}_report.pdf`,
-                )
-              }
-            >
-              <Download className="h-4 w-4" /> Export PDF
-            </Button>
-          </div>
-        }
-      />
-
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Card className="flex flex-col gap-1">
-          <span className="text-[12.5px] text-muted">Stand visitors</span>
-          <span className="text-[26px] font-semibold tabular-nums">{fmtNum(brand.stand_people_count)}</span>
-        </Card>
-        <Card className="flex flex-col gap-1">
-          <span className="text-[12.5px] text-muted">Logo screentime</span>
-          <span className="text-[26px] font-semibold tabular-nums">{Math.round(brand.logo_screentime_sec)} s</span>
-        </Card>
-        <Card className="flex flex-col gap-1">
-          <span className="text-[12.5px] text-muted">Social mentions</span>
-          <span className="text-[26px] font-semibold tabular-nums">{fmtNum(brand.social_mentions)}</span>
-        </Card>
-        <Card className="flex flex-col gap-1">
-          <span className="text-[12.5px] text-muted">Completion</span>
-          <span className="text-[26px] font-semibold tabular-nums">{brand.contract_completion_pct.toFixed(1)}%</span>
-        </Card>
-      </div>
-
-      {remoteStreams.length > 0 && (
-        <Card className="flex flex-col gap-4">
-          <SectionTitle title="Live camera feeds" sub="Real-time monitored streams assigned to this partner." />
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {remoteStreams.map((src) => (
-              <div key={src.id} className="flex flex-col gap-2">
-                <RemoteStreamPreview
-                  source={src}
-                  brandName={brand.name}
-                  editablePerimeter={!isSponsor && src.role !== "stage"}
-                />
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="font-semibold">{src.name}</span>
-                  <Pill tone={src.state === "live" ? "success" : "neutral"}>{src.state}</Pill>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-
-      <Card>
-        <SectionTitle title="Contract obligations" />
-        <ul className="mt-4 flex flex-col divide-y divide-ink/[0.06]">
-          {brand.obligations.length === 0 && (
-            <li className="py-4 text-[13.5px] text-muted">No obligations configured yet.</li>
-          )}
-          {brand.obligations.map((ob) => (
-            <li key={ob.id} className="flex items-center justify-between gap-4 py-3 text-[13.5px]">
-              <span className="font-medium">{ob.label}</span>
-              <span className="font-mono text-[12.5px] text-muted tabular-nums">
-                {fmtNum(Math.round(ob.current_value))} / {fmtNum(Math.round(ob.target_value))} {ob.unit}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
     </div>
   );
 }
