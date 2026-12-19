@@ -35,7 +35,7 @@ demo.sponsurf.ro {
 	# The demo backend has no login. Restrict its public surface to showcase reads.
 	@public {
 		method GET HEAD
-		path /api/health /api/auth/me /api/dashboard/summary /api/cv/status /api/cv/sources /api/cv/sources/* /api/cv/detections /api/status/brands /api/status/alerts /api/status/feedback /api/brands/*/mini-dash /api/venue/cameras /media/* /ws/events /ws/live
+		path /api/health /api/auth/me /api/dashboard/summary /api/cv/status /api/cv/sources /api/cv/sources/* /api/cv/detections /api/status/brands /api/status/alerts /api/status/feedback /api/brands/*/mini-dash /api/venue/cameras /api/learning/queue /api/learning/summary /api/learning/rules /api/channels /api/channels/* /media/* /ws/events /ws/live
 	}
 	handle @public {
 		reverse_proxy demo:8000

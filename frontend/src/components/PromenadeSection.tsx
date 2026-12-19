@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Cctv, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { PARTNERS } from "../data/mock";
@@ -7,7 +7,9 @@ import {
   ACTIVATIONS, ALL_POIS, cameraForPoi, STAGE_POIS, type PromCam, DEMO_CLIPS, KIND_LABEL, type Poi, type PoiKind,
 } from "../data/promenade";
 import type { Deal } from "../data/types";
-import { Promenade3D } from "./Promenade3D";
+const Promenade3D = lazy(() =>
+  import("./Promenade3D").then((m) => ({ default: m.Promenade3D })),
+);
 import { Select } from "./Select";
 import { BrandMark, Button, Card, cx, inputCls, PaceBar, PacePill, SectionTitle } from "./ui";
 import { expectedNow, fmtEur, fmtValue, isKpi, pace, pct } from "../lib/kpi";
@@ -116,7 +118,14 @@ export function PromenadeSection() {
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-3">
           <Card pad={false} className="relative overflow-hidden">
-            <Promenade3D
+            <Suspense
+              fallback={
+                <div className="flex h-[min(66vh,680px)] min-h-[440px] w-full items-center justify-center text-sm text-muted">
+                  Loading 3D Promenade...
+                </div>
+              }
+            >
+              <Promenade3D
               key={theme}
               look={theme === "dark" ? "night" : "day"}
               partners={partners}
@@ -137,6 +146,7 @@ export function PromenadeSection() {
               onCameraToggleSize={() => setCamExpanded((v) => !v)}
               className="h-[min(66vh,680px)] min-h-[440px] w-full rounded-2xl"
             />
+            </Suspense>
             <div className="pointer-events-none absolute top-3 left-3 max-w-[calc(100%-80px)] rounded-xl bg-[#1b1a23]/80 px-3 py-2 text-[12.5px] text-white backdrop-blur">
               {placing
                 ? "Click the map where the new camera goes"

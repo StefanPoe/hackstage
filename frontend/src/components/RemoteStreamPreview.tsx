@@ -68,7 +68,7 @@ export function RemoteStreamPreview({
       }
     };
     void poll();
-    const timer = window.setInterval(() => void poll(), 2500);
+    const timer = window.setInterval(() => void poll(), 500);
     return () => {
       cancelled = true;
       window.clearInterval(timer);

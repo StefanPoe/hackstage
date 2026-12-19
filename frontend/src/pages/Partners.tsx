@@ -87,9 +87,9 @@ export function Partners() {
         <Empty title="No partners here" action={<Button variant="primary" to="/deals/new">New deal</Button>}>Try another search, or start a deal with a new brand.</Empty>
       ) : (
         <Card pad={false} className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-separate border-spacing-0 text-left text-[13px]">
+          <table className="w-full min-w-[740px] border-separate border-spacing-0 text-left text-[13px]">
             <thead>
-              <tr className="text-[12px] text-muted [&>th]:border-b [&>th]:border-line [&>th]:bg-surface-2/60 [&>th]:px-3 [&>th]:py-2 [&>th]:font-normal">
+              <tr className="text-[12px] text-muted [&>th]:border-b [&>th]:border-line [&>th]:bg-surface-2/60 [&>th]:px-2.5 [&>th]:py-2 [&>th]:font-normal">
                 <th className="pl-4">Partner</th>
                 <th>Tier</th>
                 <th>Where</th>
@@ -110,7 +110,7 @@ export function Partners() {
                   <tr
                     key={p.id}
                     onClick={() => navigate(`/partners/${p.id}`)}
-                    className="cursor-pointer transition-colors hover:bg-surface-2/70 [&>td]:border-b [&>td]:border-line [&>td]:px-3 [&>td]:py-2.5 last:[&>td]:border-0"
+                    className="cursor-pointer transition-colors hover:bg-surface-2/70 [&>td]:border-b [&>td]:border-line [&>td]:px-2.5 [&>td]:py-2.5 last:[&>td]:border-0"
                   >
                     <td className="pl-4">
                       <Link to={`/partners/${p.id}`} onClick={(e) => e.stopPropagation()} className="flex items-center gap-3">
@@ -125,7 +125,7 @@ export function Partners() {
                       <>
                         <td>{brand && !brand.nibiru && !TIERS.some(t => t === brand.tier.toLowerCase())
                           ? <Pill>{brand.tier}</Pill> : <TierBadge tier={d26.tier} />}</td>
-                        <td className="max-w-[240px] text-muted">{evs}</td>
+                        <td className="max-w-[180px] text-muted">{evs}</td>
                         <td className="text-muted">{d26.exclusivity ?? <span className="text-muted/50">—</span>}</td>
                         <td className="text-right font-mono text-[12.5px] tabular-nums">{brand && !brand.nibiru ? "—" : fmtEur(d26.fee + d26.inKind)}</td>
                         <td className="text-right font-mono text-[12.5px] tabular-nums">{h?.total ? <>{h.good}<span className="text-muted">/{h.total}</span></> : "—"}</td>
