@@ -79,6 +79,7 @@ _DATA_DIR: Path = Path(
 MODELS_DIR: Path = _DATA_DIR / "models"
 DEFAULT_DETECTOR_MODEL: str = "yolo11n.onnx"
 SUPPORTED_DETECTOR_MODELS: tuple[str, ...] = (
+    "rtdetr-l-960.onnx",
     "rtdetr-l.onnx",
     "yolo11s.onnx",
     "yolo11m.onnx",
@@ -91,6 +92,7 @@ _YOLO_MODEL_FILENAMES: tuple[str, ...] = (
     "yolo11s.onnx",
     "yolo11m.onnx",
     "rtdetr-l.onnx",
+    "rtdetr-l-960.onnx",
 )
 
 try:  # pragma: no cover - macOS PyObjC frameworks

@@ -46,14 +46,14 @@ PY
 )"
 export LD_LIBRARY_PATH="${TORCH_CUDA_LIBS}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
-echo "[3/6] Preparing RT-DETR-L ONNX model and verifying CUDAExecutionProvider..."
+echo "[3/6] Preparing RT-DETR-L (960px Pilot) ONNX model and verifying CUDAExecutionProvider..."
 mkdir -p backend/data/models
-if [ ! -f backend/data/models/rtdetr-l.onnx ]; then
-  python -c "from ultralytics import RTDETR; RTDETR('rtdetr-l.pt').export(format='onnx', imgsz=640, opset=17)"
-  mv rtdetr-l.onnx backend/data/models/rtdetr-l.onnx
+if [ ! -f backend/data/models/rtdetr-l-960.onnx ]; then
+  python -c "from ultralytics import RTDETR; RTDETR('rtdetr-l.pt').export(format='onnx', imgsz=960, opset=17)"
+  mv rtdetr-l.onnx backend/data/models/rtdetr-l-960.onnx
 fi
 
-export SPONSURF_DETECTOR_MODEL="${SPONSURF_DETECTOR_MODEL:-rtdetr-l.onnx}"
+export SPONSURF_DETECTOR_MODEL="${SPONSURF_DETECTOR_MODEL:-rtdetr-l-960.onnx}"
 PYTHONPATH="$REPO_ROOT/backend" python - <<'PY'
 from cv_engine.people import _get_onnx_detector
 providers = _get_onnx_detector()._ensure_session().get_providers()

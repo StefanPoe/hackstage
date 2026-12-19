@@ -170,7 +170,10 @@ export const fmtEur = (eur: number) => {
 export const fmtEurFull = (eur: number) => withCurrency(Math.round(toShown(eur)).toLocaleString(numLocale()));
 export function fmtValue(v: number, unit: string) {
   if (unit === "s") {
-    if (v >= 3600) return `${Math.floor(v / 3600)} h ${Math.round((v % 3600) / 60)} min`;
+    if (v >= 3600) {
+      const totalMin = Math.round(v / 60);
+      return `${Math.floor(totalMin / 60)} h ${totalMin % 60} min`;
+    }
     if (v >= 120) return `${Math.round(v / 60)} min`;
     return `${Math.round(v)} s`;
   }

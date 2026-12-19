@@ -50,6 +50,7 @@ Edit `.env.prod` locally. Keep it out of Git and logs. Generate **three independ
 - Set `SPONSURF_ADMIN_EMAIL` and `SPONSURF_ADMIN_PASSWORD` for first boot. Use a unique random password. To bootstrap a sponsor, supply all three sponsor fields, including the intended brand ID. A missing brand will be created. Leave all three blank to skip.
 - Leave `SPONSURF_MAX_CAMERAS=5` for the pilot. Set optional notification destinations only for the pilot. Use single quotes for Compose values containing literal dollar signs.
 - The image contains `yolo11n.onnx`. To use another supported detector, mount its ONNX file read-only under `/app/data/models/` in both GPU services and set `SPONSURF_DETECTOR_MODEL` to its filename. Check logs for fallback warnings.
+  - **5-Camera Pilot (`rtdetr-l-960.onnx`):** On a single L4 GPU, you can export Apache-2.0 RT-DETR-L at `960×960` for sharper dense-stand detection (`python -c "from ultralytics import RTDETR; RTDETR('rtdetr-l.pt').export(format='onnx', imgsz=960, opset=17)" && mv rtdetr-l.onnx rtdetr-l-960.onnx`), mount it under `/app/data/models/rtdetr-l-960.onnx`, and set `SPONSURF_DETECTOR_MODEL=rtdetr-l-960.onnx`.
 - Leave `DEMO_CAMERA_SOURCE=publisher` for RTSP push, or use a permitted public RTSP or HLS upstream reachable from the relay. The application never needs the upstream password when using the relay path.
 
 ## 4. Build and start
